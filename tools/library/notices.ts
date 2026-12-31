@@ -6,15 +6,15 @@ import type { Plugin } from 'vite'
 const root = join(import.meta.dirname, '../..'), text = (file: string) => readFileSync(join(root, file), 'utf8').trim()
 export const filesOf = (dir: string): string[] => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? filesOf(`${dir}/${f.name}`) : [`${dir}/${f.name}`])).sort()
 
-/** The texts in docs/licences, and every LICENSE-*.txt that lies beside data in src. three.js counts only where it is packed too. */
-export const licenses = (withThree: boolean): string[] => [...filesOf('docs/licences').filter((f) => withThree || !f.endsWith('/three.txt')), ...filesOf('src').filter((f) => /\/LICENSE[^/]*\.txt$/.test(f))]
+/** The texts in docs/licences, and every LICENSE-*.txt that lies beside data in src. three.js and the letters of the start are on the page and not in the package. */
+export const licenses = (onPage: boolean): string[] => [...filesOf('docs/licences').filter((f) => onPage || !/\/(three|anton|bricolage-grotesque)\.txt$/.test(f)), ...filesOf('src').filter((f) => /\/LICENSE[^/]*\.txt$/.test(f))]
 const partsOf = (onPage: boolean): string[] => [...(onPage ? ['LICENSE'] : []), 'NOTICE', ...(onPage ? ['THIRD_PARTY.md'] : []), ...licenses(onPage)]
 export const notices = (onPage: boolean): string => `${partsOf(onPage).map(text).join(`\n\n${'='.repeat(100)}\n\n`)}\n`
 
 // ---- the same texts as a page that a phone can read
 
 const NAMES: Record<string, string> = {
-  LICENSE: 'humanbuilder3d', NOTICE: 'Notice', 'THIRD_PARTY.md': 'Where the data comes from',
+  'anton.txt': 'Anton', 'bricolage-grotesque.txt': 'Bricolage Grotesque', LICENSE: 'humanbuilder3d', NOTICE: 'Notice', 'THIRD_PARTY.md': 'Where the data comes from',
   'cc-by-4.0.txt': 'Creative Commons Attribution 4.0', 'data.txt': 'Open data', 'gnm-head.txt': 'GNM Head', 'mhr.txt': 'MHR', 'three.txt': 'three.js', 'LICENSE-staystill.txt': 'StayStill', 'LICENSE-CMU.txt': 'CMU motion capture',
 }
 const base = (file: string) => file.split('/').pop()!
