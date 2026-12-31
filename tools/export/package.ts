@@ -1,0 +1,37 @@
+/** From the repository root, under the calculation queue. Exercise the public API and binary without any CMU files. */
+import { deepStrictEqual, ok } from 'node:assert'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+mkdirSync('out', { recursive: true })
+const dir = mkdtempSync(join(process.cwd(), 'out/consumer-')), pack = join(dir, 'node_modules/humanbuilder3d')
+try {
+  execFileSync(process.execPath, ['tools/library/build.ts', pack], { stdio: ['ignore', 'ignore', 'inherit'] })
+  const built = JSON.parse(readFileSync(join(pack, 'package.json'), 'utf8'))
+  for (const file of ['run.json', 'acts.json', 'steps.json']) rmSync(join(pack, 'dist/data', file))
+  writeFileSync(join(dir, 'example.ts'), `import { createCharacter, writeCharacter } from 'humanbuilder3d'
+import { exportGLB, boneMaps } from 'humanbuilder3d/export'
+import { writeFileSync } from 'node:fs'
+const who = createCharacter({ person: { seed: 141 }, move: { name: 'walk', speed: 1.5 } })
+const result = await exportGLB(who, { size: 'medium' })
+writeFileSync('from-api.glb', result.glb)
+writeFileSync('who.json', writeCharacter(who))
+console.log(JSON.stringify(boneMaps()))
+`)
+  execFileSync(join(process.cwd(), 'node_modules/.bin/tsc'), ['--ignoreConfig', '--noEmit', '--strict', '--target', 'es2023', '--module', 'esnext', '--moduleResolution', 'bundler', '--types', 'node', '--skipLibCheck', 'example.ts'], { cwd: dir, stdio: 'inherit' })
+  const maps = JSON.parse(execFileSync(process.execPath, ['example.ts'], { cwd: dir, encoding: 'utf8' }))
+  const cli = join(pack, built.bin['humanbuilder3d-export'])
+  execFileSync(cli, ['who.json', 'out.glb', '--size', 'medium'], { cwd: dir, stdio: 'inherit' })
+  const file = readFileSync(join(dir, 'out.glb'))
+  ok(file.equals(readFileSync(join(dir, 'from-api.glb'))), 'The CLI and entry must write identical bytes.')
+  for (const [key, map] of Object.entries(maps)) {
+    for (const path of [join(dir, 'out.' + key + '.json'), join(pack, 'dist/maps', key + '.json')]) deepStrictEqual(JSON.parse(readFileSync(path, 'utf8')), map)
+  }
+  for (const name of ['run', 'crouch']) {
+    const denied = spawnSync(cli, ['who.json', 'out.glb', '--moves', name], { cwd: dir, encoding: 'utf8' })
+    ok(denied.status === 1 && /CMU/.test(denied.stderr))
+    ok(file.equals(readFileSync(join(dir, 'out.glb'))))
+  }
+  console.log('Installed types, all four maps, identical API and CLI files, restricted requests refused without overwriting. No CMU file present.')
+} finally { rmSync(dir, { recursive: true, force: true }) }

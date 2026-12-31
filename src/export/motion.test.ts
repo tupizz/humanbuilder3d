@@ -45,4 +45,3 @@ test('target slots name bones that actually exist', () => {
     expect(Object.values(map).every(n => BONES.includes(n))).toBe(true)
   }
 })
-
