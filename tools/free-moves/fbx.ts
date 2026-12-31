@@ -1,10 +1,8 @@
 /** Offline, skeleton-only. The sample is a set of angles, never a model or a bone transform. */
 import { AnimationMixer, LoopOnce, Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
-import type { Arm } from '../../src/body/joints.ts'
-import { clamp } from '../../src/person/person.ts'
+import { armAngles, chestAxes, unit, wristRise, type Measured } from './arms.ts'
 
-type Measured = Required<Pick<Arm, 'flex' | 'abd' | 'rot' | 'elbow'>> & Pick<Arm, 'pronation' | 'wrist' | 'deviation'>
 export type Sample = {
   l: Measured; r: Measured
   chest: Quaternion; head: Quaternion
@@ -45,61 +43,32 @@ export function readArms(buffer: ArrayBuffer, fps = 30): Sample[] {
   const mixer = new AnimationMixer(root), action = mixer.clipAction(clip)
   action.clampWhenFinished = true
   action.setLoop(LoopOnce, 1).play()
-  const unit = (v: Vector3) => {
-    if (!(v.length() > 1e-7)) throw new Error('Missing or degenerate bone axis')
-    return v.normalize()
-  }
   const out: Sample[] = []
-  const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1)
   const orientation = (o: Object3D) => o.getWorldQuaternion(new Quaternion())
   let axes: Quaternion | undefined
   const last = Math.ceil(clip.duration * fps - 1e-5)
   for (let i = 0; i <= last; i++) {
     mixer.setTime(i === last ? clip.duration : i / fps)
     root.updateMatrixWorld(true)
-    const x = unit(pos(l.shoulder).sub(pos(r.shoulder))), z = unit(x.clone().cross(pos(neck).sub(pos(hip)))), y = z.clone().cross(x)
-    const inChest = (a: Object3D, b: Object3D) => {
-      const v = unit(pos(b).sub(pos(a)))
-      return new Vector3(v.dot(x), v.dot(y), v.dot(z))
-    }
-    const arm = ({ sign, shoulder, elbow: joint, wrist, index, little }: typeof l, prev?: Measured): Measured => {
-      const up = inChest(shoulder, joint), lower = inChest(joint, wrist)
-      const flex = Math.atan2(up.z, -up.y), abd = Math.asin(clamp(up.x * sign, -1, 1))
-      const inUpper = (v: Vector3) => v.applyAxisAngle(X, flex).applyAxisAngle(Z, -sign * abd)
-      const fore = inUpper(lower), elbow = Math.acos(clamp(-fore.y, -1, 1))
-      // The bending plane is undefined on a straight arm.
-      const rot = Math.sin(elbow) < 1e-4 ? (prev?.rot ?? 0) : Math.atan2(-sign * fore.x, fore.z)
-      const a: Measured = { flex, abd, rot, elbow }
-      if (index && little) {
-        // Unwind the elbow before decomposing the palm in the engine's Y-Z-X order.
-        const local = (v: Vector3) => inUpper(v).applyAxisAngle(Y, sign * rot).applyAxisAngle(X, elbow)
-        const palm = unit(inChest(wrist, index).add(inChest(wrist, little)))
-        const down = local(palm), thumb = local(inChest(little, index))
-        const across = unit(thumb.cross(down)), ahead = across.clone().cross(down).negate()
-        a.pronation = -sign * Math.atan2(-across.z, across.x)
-        a.wrist = -sign * Math.asin(clamp(across.y, -1, 1))
-        a.deviation = -Math.atan2(-ahead.y, -down.y)
-      }
-      return a
-    }
+    const top = pos(neck), base = pos(hip), frame = chestAxes(pos(l.shoulder), pos(r.shoulder), top, base)
+    const limb = ({ shoulder, elbow, wrist, index, little }: typeof l) => ({
+      shoulder: pos(shoulder), elbow: pos(elbow), wrist: pos(wrist), index: index && pos(index), little: little && pos(little),
+    })
+    const left = limb(l), right = limb(r)
     // Calibrate once, including files whose pelvis bone has a non-anatomical local basis.
     if (!axes) {
-      const left = l.thigh && r.thigh ? unit(pos(l.thigh).sub(pos(r.thigh))) : x
-      const front = unit(left.clone().cross(pos(spine ?? neck).sub(pos(hip))))
-      const basis = new Matrix4().makeBasis(left, front.clone().cross(left), front)
+      const across = l.thigh && r.thigh ? unit(pos(l.thigh).sub(pos(r.thigh))) : frame.x
+      const front = unit(across.clone().cross(pos(spine ?? neck).sub(pos(hip))))
+      const basis = new Matrix4().makeBasis(across, front.clone().cross(across), front)
       axes = orientation(hip).invert().multiply(new Quaternion().setFromRotationMatrix(basis))
     }
     const pelvis = orientation(hip).multiply(axes).invert(), torso = orientation(chest)
-    const rise = ({ shoulder, elbow, wrist }: typeof l) => {
-      const length = pos(shoulder).distanceTo(pos(elbow)) + pos(elbow).distanceTo(pos(wrist))
-      return 1 + pos(wrist).sub(pos(shoulder)).dot(unit(pos(neck).sub(pos(hip)))) / length
-    }
     const reach = ({ shoulder, clavicle }: typeof l) => clavicle
       ? unit(pos(shoulder).sub(pos(clavicle))).applyQuaternion(torso.clone().invert()) : new Vector3()
     out.push({
-      l: arm(l, out.at(-1)?.l), r: arm(r, out.at(-1)?.r),
+      l: armAngles(1, left, frame, out.at(-1)?.l), r: armAngles(-1, right, frame, out.at(-1)?.r),
       chest: pelvis.clone().multiply(torso), head: pelvis.multiply(orientation(head)),
-      rise: { l: rise(l), r: rise(r) }, reach: { l: reach(l), r: reach(r) },
+      rise: { l: wristRise(left, top, base), r: wristRise(right, top, base) }, reach: { l: reach(l), r: reach(r) },
     })
   }
   return out
