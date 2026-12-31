@@ -758,10 +758,14 @@ export class Learned {
     // --- arms
     const arm = (side: Side): ArmGoal => {
       const own = at[side]!.arm!, when = side === 'l' ? p : p + 0.5
+      // As the elbow opens through the walking steps, give the knuckles room to pass the trouser seam.
+      const { hip, waist, biacromial } = this.rig.measures.breadth
+      const wider = Math.max(0, Math.max(hip, waist) - 0.8 * biacromial) / (1.5 * L)
+      const room = r instanceof Fukuchi ? (4 * deg * (1 - bent) + wider) * g : 0
       return {
         ...own,
-        flex: onto2('armFlex', own.flex ?? 0, when, side), abd: onto2('armAbd', own.abd ?? 0, when, side),
-        rot: onto2('armRot', own.rot ?? 0, when, side), elbow: onto2('elbow', own.elbow ?? 0, when, side),
+        flex: onto2('armFlex', own.flex ?? 0, when, side), abd: onto2('armAbd', own.abd ?? 0, when, side) + room,
+        rot: onto2('armRot', own.rot ?? 0, when, side) - room, elbow: onto2('elbow', own.elbow ?? 0, when, side),
         wrist: mix(own.wrist ?? 0, 5 * deg, g) + this.palm[side].wrist, deviation: (own.deviation ?? 0) * (1 - g) + this.palm[side].deviation,
       }
     }
