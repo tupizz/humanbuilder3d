@@ -2,12 +2,13 @@
 import { strict as assert } from 'node:assert'
 import { patterns } from '../../src/clothes/middle.ts'
 import { dressLayers } from '../../src/clothes/layers.ts'
-import { layerLevels } from '../../src/clothes/levels.ts'
+import { layerLevels, loadClothLevels } from '../../src/clothes/levels.ts'
 import { shapeWhole } from '../../src/person/whole.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
 import { base, cut, data, plan } from '../levels/people.ts'
 import { bodies } from './cases.ts'
 
+await loadClothLevels()
 const design = patterns(data, cut)
 for (const [id, person] of bodies.entries()) {
   const { body: joined, measures } = shapeWhole(data, base, plan, person)

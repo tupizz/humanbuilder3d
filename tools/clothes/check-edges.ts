@@ -1,11 +1,12 @@
 import { shapeWhole } from '../../src/person/whole.ts'
-import { closeShirt, layerLevels } from '../../src/clothes/levels.ts'
+import { closeShirt, layerLevels, loadClothLevels } from '../../src/clothes/levels.ts'
 import { patterns } from '../../src/clothes/middle.ts'
 import { outfit } from '../../src/clothes/outfit.ts'
 import { base, cut, data, plan } from '../levels/people.ts'
 import { bodies } from './cases.ts'
 import { deviation, rim } from './edges.ts'
 
+await loadClothLevels()
 const design = patterns(data, cut)
 for (const id of [12, 15, 0, 3]) {
   const { body, measures } = shapeWhole(data, base, plan, bodies[id])

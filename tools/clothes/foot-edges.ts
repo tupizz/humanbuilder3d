@@ -1,13 +1,14 @@
 /** Measure both sides of the two openings on each foot independently. */
 import { patterns } from '../../src/clothes/middle.ts'
 import { dressLayers } from '../../src/clothes/layers.ts'
-import { layerLevels } from '../../src/clothes/levels.ts'
+import { layerLevels, loadClothLevels } from '../../src/clothes/levels.ts'
 import { shapeWhole } from '../../src/person/whole.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
 import { base, cut, data, plan } from '../levels/people.ts'
 import { bodies } from './cases.ts'
 import { deviation, rim } from './edges.ts'
 
+await loadClothLevels()
 const design = patterns(data, cut)
 let worst = 0
 for (const id of process.argv[2]?.split(',').map(Number) ?? bodies.map((_, i) => i)) {

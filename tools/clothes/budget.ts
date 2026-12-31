@@ -4,6 +4,7 @@ import type { SkinnedMesh } from 'three/webgpu'
 import { MARK } from '../../src/body/skin.ts'
 import { SHOE_VERTICES } from '../../src/body/shoe.ts'
 import { dressLayers } from '../../src/clothes/layers.ts'
+import { loadClothLevels } from '../../src/clothes/levels.ts'
 import { patterns } from '../../src/clothes/middle.ts'
 import { outfit } from '../../src/clothes/outfit.ts'
 import { HIGH, WIDE } from '../../src/clothes/relief.ts'
@@ -16,6 +17,7 @@ import { clothe } from '../../src/render/cloth.ts'
 import { base, cut, data, folds, mark, plan } from '../levels/people.ts'
 import { bodies, outfits, sample } from './cases.ts'
 
+await loadClothLevels()
 const design = patterns(data, cut), { levels } = await readLevels(readFileSync(new URL('../../src/levels/data/levels-1.bin', import.meta.url)))
 const numbers: number[][] = []
 for (const id of process.argv[2]?.split(',').map(Number) ?? bodies.map((_, i) => i)) {

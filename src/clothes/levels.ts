@@ -4,7 +4,12 @@ import { vertexNormals } from '../person/part.ts'
 import type { Garment } from './drape.ts'
 import type { Layer } from './footwear.ts'
 import type { Outfit } from './outfit.ts'
-import { maps } from './maps.ts'
+
+let maps: typeof import('./maps.ts').maps
+/** Plain clothes only need the two signed levels sent by the worker. */
+export async function loadClothLevels() {
+  maps ??= (await import('./maps.ts')).maps
+}
 
 const cache = new Map<string, Uint16Array>()
 function collapse(name: keyof typeof maps, level: number, count: number) {
@@ -31,7 +36,7 @@ function collapse(name: keyof typeof maps, level: number, count: number) {
 export function garmentLevels(worn: Outfit, levels: Onto[]) {
   return {
     shirt: levels.map((map, i) => worn.long ? collapse('long', i + 1, worn.shirt.positions.length / 3) : map.shirt),
-    trousers: levels.map((_, i) => collapse(worn.ankle[0] < 0 ? 'short' : 'legs', i, worn.trousers.positions.length / 3)),
+    trousers: levels.map((map, i) => worn.ankle[0] < 0 ? collapse('short', i, worn.trousers.positions.length / 3) : map.trousers),
   }
 }
 

@@ -15,20 +15,23 @@ import { skinMesh } from '../render/bodyMesh.ts'
 import { clothe } from '../render/cloth.ts'
 import type { Level } from '../render/levels.ts'
 import { readLevels } from './file.ts'
-import { reduced } from './thin.ts'
+import { garmentLevels, loadClothLevels, reducedCloth } from '../clothes/levels.ts'
+import { patterns } from '../clothes/middle.ts'
 
+await loadClothLevels()
 const { levels } = await readLevels(readFileSync(new URL('data/levels-1.bin', import.meta.url)))
 /** Arms and legs swung by `angle`. */
 const swung = (angle: number): Pose => ({ translation: [0, 0, 0], rotations: BONES.map((_, i) => {
   const way = i === bone('thigh_l') || i === bone('upperarm_r') ? 1 : i === bone('thigh_r') || i === bone('upperarm_l') ? -1 : 0
   return [Math.sin((way * angle) / 2), 0, 0, Math.cos(angle / 2)]
 }) })
-const dressed = () => { const shape = shapeWhole(data, base, plan, createPerson(101)); return { shape, worn: outfit(cut, shape.body, shape.measures) } }
+const design = patterns(data, cut)
+const dressed = (long = false) => { const shape = shapeWhole(data, base, plan, createPerson(101)); return { shape, worn: outfit(design({ long, short: long, shoe: 'plain', sock: undefined }), shape.body, shape.measures) } }
 
-describe('the normals of clothes in fewer triangles', () => {
-  const { shape, worn } = dressed(), rest = restJoints(shape.measures), matrices = skinMatrices(rest, forward(rest, swung(0.5)))
+for (const long of [false, true]) describe(`normals in fewer triangles, ${long ? 'long sleeves and shorts' : 'plain cut'}`, () => {
+  const { shape, worn } = dressed(long), rest = restJoints(shape.measures), matrices = skinMatrices(rest, forward(rest, swung(0.5)))
   for (const [name, indices] of [['shirt', worn.shirt.indices], ['trousers', worn.worn]] as const) for (const level of [1, 2]) it(`${name}, version ${level}: each point that is drawn has the one it has close by, and no other is worked out`, () => {
-    const g = worn[name], face = facing(g), drawn = reduced(g, indices, levels.map((l) => l[name]))[level - 1], all = new Float32Array(g.positions.length), some = new Float32Array(all.length).fill(9)
+    const g = worn[name], face = facing(g), drawn = reducedCloth(g, indices, garmentLevels(worn, levels)[name], long && name === 'shirt')[level - 1], all = new Float32Array(g.positions.length), some = new Float32Array(all.length).fill(9)
     face(Float32Array.from(g.positions), matrices, all)
     face(Float32Array.from(g.positions), matrices, some, partOf(g, drawn))
     const seen = new Set(drawn), off: number[] = []

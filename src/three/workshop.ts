@@ -5,6 +5,8 @@ import type { Placed, WornMouth } from '../person/whole.ts'
 import type { Ends, Near } from '../worker/near.ts'
 import type { Mips } from '../hair/atlas.ts'
 import type { Answer, Asked, Fixed, Hung, Lap, Lids, Made } from '../worker/people.ts'
+import { loadClothLevels } from '../clothes/levels.ts'
+import type { Order as Dressed } from '../clothes/style.ts'
 import type { Moves } from '../clothes/moves.ts'
 import type { Onto } from '../levels/thin.ts'
 import { shared } from '../motion/files.ts'
@@ -158,14 +160,16 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     /** The curves everybody of this workshop moves by. Without a `base` the whole page has one copy. */
     movement: placed ? curves(placed) : shared(),
     /** `hung`, `lids` and `moves` come later, one after the other, and at last `built.lap`. Forgetting stops them. Whoever is only `expected` comes after all that somebody waits for, until they are `wanted`. */
-    make(person: Person, later: Pick<Wait, 'hung' | 'lids' | 'moves' | 'untaught'>, { painted, expected }: Making = {}): Order {
+    make(person: Dressed, later: Pick<Wait, 'hung' | 'lids' | 'moves' | 'untaught'>, { painted, expected }: Making = {}): Order {
       const id = ++last
       const made = new Promise<Made>((yes, no) => {
         if (broken) return no(broken)
         waiting.set(id, { made: yes, failed: no, lap: (lap) => void built.then((one) => (one.lap = lap)), ...later })
         send({ make: person, id, painted, expected })
       })
-      const built: Promise<Built> = Promise.all([made, fixed, atlas, levels]).then(([one, all, atlas, levels]) => ({ ...one, ...all, atlas, levels }))
+      const { cut } = person
+      const extra = !painted && (cut?.long || cut?.short || cut?.sock) ? loadClothLevels() : undefined
+      const built: Promise<Built> = Promise.all([made, fixed, atlas, levels, extra]).then(([one, all, atlas, levels]) => ({ ...one, ...all, atlas, levels }))
       return {
         built,
         forget: () => void (waiting.delete(id) && send({ forget: id })),

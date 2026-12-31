@@ -10,7 +10,7 @@ import { separate, underShorts } from '../../src/clothes/bend.ts'
 import { at, everyShare } from '../../src/clothes/drape.ts'
 import { legOpening, neckFold } from '../../src/clothes/finish.ts'
 import { dressLayers } from '../../src/clothes/layers.ts'
-import { closeShirt, layerLevels } from '../../src/clothes/levels.ts'
+import { closeShirt, layerLevels, loadClothLevels } from '../../src/clothes/levels.ts'
 import { patterns } from '../../src/clothes/middle.ts'
 import { fitter, learning, moving } from '../../src/clothes/moves.ts'
 import { outfit } from '../../src/clothes/outfit.ts'
@@ -27,6 +27,7 @@ import { deviation, rim } from './edges.ts'
 import { collarPoses, poses } from './poses.ts'
 import { gapBetween, ruler, type Hit, type Surface } from './ruler.ts'
 
+await loadClothLevels()
 const design = patterns(data, cut)
 const indices = (all: Uint32Array, keep: (t: number) => boolean) => all.filter((_, i) => keep((i / 3) | 0))
 const original = indices(data.worn.indices, (t) => mark[t] === MARK.shoe && (data.worn.indices[3 * t] - data.count) % SHOE_VERTICES < (LAST_SHAPE.collar + 1) * LAST_SHAPE.ring)
