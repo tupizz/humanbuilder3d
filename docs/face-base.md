@@ -174,6 +174,32 @@ What comes back from the walls is red, and as much as came in: with the lips jus
 The fold in which the lips end is finer than the map of shadows, so `src/skin/paint.ts` paints its shade.
 Teeth have a wet shine, a warm neck and an edge that lets some light through.
 
+## Eight expressions
+
+`src/head/moods.ts` holds them as amounts of the moves that the model knows: at ease, a light smile, an open smile, a laugh, attention, doubt, worry and tiredness.
+Each lies over the rest of its owner, so a mouth that is level or not at rest stays so in a smile, and nothing is drawn from the seed again.
+In all smiles the cheek and the lower lid come with the mouth, or it would be a mask.
+All eight do a little more on one side than on the other, doubt most of all.
+
+Lids, eyes, head and skin take part as well.
+A tired lid comes down to rest on the pupil, by a share of how far it stands open in this person: over 96 people more than half of the pupil stays in sight, and the eye looks low, so no white shows under the iris.
+A doubtful eye goes aside unless there is a finger to follow, and the head tilts while the eyes stay on what they look at.
+The skin folds across the forehead, between the brows, beside the eyes and from the nose to the mouth by a number of its own, apart from the age: `folds` in `src/render/skin.ts`.
+Young skin folds less deeply than old skin, and what the years have folded stays.
+
+`src/head/acting.ts` takes a face from one expression to the next:
+
+- The brow and the eye begin, the cheek follows, then the corners of the mouth, and the jaw comes last.
+- A smile needs 0.60 s and its two sides differ by 0.17 s, a brow 0.74 s and 0.07 s. These were measured on people (Schmidt, Bhattacharya and Denlinger 2009, in [SOURCES.md](SOURCES.md)). The order was set by eye.
+- Every move sets off and arrives with the least jerk, and one that is called back half-way goes on from where it is, as fast as it was.
+- A blink falls into the turn of the eyes, or hides half of the other changes.
+- What is held gives a little of itself back and stirs by less than three hundredths.
+
+The lighter versions and the crowd rest their faces.
+Whoever becomes small in the picture lets go of the expression over half a second, and takes it up again when they come near, so the change of version shows no jump.
+
+`node tools/faces/moods.ts` takes pictures of them on our page, `node tools/faces/film.ts` films a face that goes from one to the next at sixty pictures a second, and `node tools/faces/moods-cost.ts` says what it costs.
+
 ## On the body
 
 `src/person/whole.ts` builds one person from the learned body and this head, off the main thread.
