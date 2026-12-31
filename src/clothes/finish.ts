@@ -24,11 +24,12 @@ export function neckFold({ shirt, long, rest }: Outfit) {
     if (!bow && !lift[0] && !lift[1]) return
     for (let i = 0; i < band.length; i += 4) {
       const v = band[i], amount = bow * band[i + 1]
-      const ahead = smooth(-0.045, 0.055, band[i + 2] * x + band[i + 3] * z)
+      const ahead = smooth(0.004, 0.075, band[i + 3]) * smooth(-0.02, 0.055, band[i + 2] * x + band[i + 3] * z)
       cloth[v + 1] -= amount * ahead * 0.032
       cloth[v + 2] += amount * ahead * 0.016
       const dx = band[i + 2], dz = band[i + 3] - 0.012
-      const room = lift[+(dx < 0)] * band[i + 1] * 0.012 / Math.max(0.04, Math.hypot(dx, dz))
+      const nape = 0.006 * bow * smooth(0.055, -0.03, dz)
+      const room = (lift[+(dx < 0)] * 0.012 + nape) * band[i + 1] / Math.max(0.04, Math.hypot(dx, dz))
       cloth[v] += dx * room
       cloth[v + 2] += dz * room
     }
