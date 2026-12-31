@@ -227,6 +227,8 @@ const tasks: [string, () => Promise<void>][] = [
     await page.locator(`.acts .create.of-${star.id}`).tap()
     await page.waitForURL((url) => url.pathname === '/demo')
     await page.locator('canvas[aria-busy=false]').waitFor({ timeout: 90_000 })
+    // the builder writes the address up to 120 ms after a change
+    await page.waitForTimeout(200)
     const there = fromLink(page.url()), here = star.character, name = await page.locator('main .name').inputValue()
     const wanted = { name: here.name, clothes: here.clothes, mood: here.mood, move: here.move, ...said }, got = { name: there.name, clothes: there.clothes, mood: there.mood, move: there.move, height: there.person.height, weight: Math.round(weigh(personOf(there))), age: there.person.age }
     if (JSON.stringify(wanted) !== JSON.stringify(got)) wrong.push(`create a character: ${JSON.stringify(got)} came, and it was ${JSON.stringify(wanted)}`)

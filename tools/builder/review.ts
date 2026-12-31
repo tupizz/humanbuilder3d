@@ -10,7 +10,8 @@ const mode = process.argv[2], site = await serve(process.argv[3] ?? 'dist')
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
 const observations: unknown[] = [], errors: string[] = []
 const phone = { width: 390, height: 844 }, desktop = { width: 1280, height: 800 }
-const ready = (page: Page) => page.locator('canvas[aria-busy=false]').waitFor()
+// site/demo.ts writes the address up to 120 ms after a change, so nobody reads it sooner than that.
+const ready = async (page: Page) => { await page.locator('canvas[aria-busy=false]').waitFor(); await page.waitForTimeout(200) }
 const shot = async (page: Page, name: string) => {
   const image = await page.screenshot({ path: 'out/pr/' + name + '.png' })
   console.log(name)
