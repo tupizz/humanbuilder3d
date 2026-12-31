@@ -134,9 +134,9 @@ async function work(): Promise<void> {
   try {
     const { body, base, plan, folds, cut, told } = await shop
     for (;;) {
-      const feels = later[0]?.step === 'hung' ? undefined : feeling.shift()
+      const feels = later[0]?.step === 'hung' || people.length || fits.some(({ now }) => now) ? undefined : feeling.shift()
       if (feels) {
-        // the moves are the same for everybody, and are told before the first who needs them
+        // whoever waits for somebody new does not wait for a mouth as well; the moves are the same for everybody, and are told before the first who needs them
         if (!toldMuscles) { const all = muscles(base, plan); toldMuscles = true; answer({ muscles: all }, all) }
         try {
           const mouth = mouthOf(base, plan, feels.person, feels.at)
