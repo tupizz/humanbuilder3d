@@ -11,19 +11,17 @@ export function boneMaps() {
   for (const name of BONES) {
     const match = /^(.+)_([lr])$/.exec(name), part = match?.[1] ?? name, side = match?.[2] === 'l' ? 'Left' : 'Right'
     blender[name.replace(/_([lr])$/, (_, s) => '.' + s.toUpperCase())] = name
-    if (!/half|scapula|twist|eye|jaw|neck_02|metacarpal/.test(name)) unreal[name] = name
+    // UE4 mannequin has the first twist joint only.
+    if (!/half|scapula|twist_0[2-5]|eye|jaw|neck_02|metacarpal/.test(name)) unreal[name] = name
     if (name === 'root') godot.Root = name
     const slot = trunk[name] ?? (limb[part] && side + limb[part])
     if (slot) unity[slot] = godot[slot] = name
-    const digit = /^(\w+)_(0[123]|metacarpal)$/.exec(part)
+    const digit = /^(\w+)_(0[123])$/.exec(part)
     if (!digit || !fingers[digit[1]]) continue
     const finger = side + fingers[digit[1]], joint = Number(digit[2]) - 1
-    if (digit[2] === 'metacarpal') godot[finger + 'Metacarpal'] = name
-    else {
-      const phalanx = ['Proximal', 'Intermediate', 'Distal'][joint]
-      unity[finger + phalanx] = name
-      godot[finger + (digit[1] === 'thumb' ? ['Metacarpal', 'Proximal', 'Distal'][joint] : phalanx)] = name
-    }
+    const phalanx = ['Proximal', 'Intermediate', 'Distal'][joint]
+    unity[finger + phalanx] = name
+    godot[finger + (digit[1] === 'thumb' ? ['Metacarpal', 'Proximal', 'Distal'][joint] : phalanx)] = name
   }
   return { unity, unreal, godot, blender }
 }
