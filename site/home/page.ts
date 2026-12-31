@@ -117,8 +117,8 @@ export function homePage(lang: Lang): string {
       ${FILMS.filter(({ id }) => there(`${id}-${lang}.mp4`)).map((one) => film(one, lang)).join('')}
       ${RANGES.filter(({ id }) => there(`${id}.webp`)).map((one) => range(one, lang)).join('')}
       <section class="use" id="use">${heading(w.use)}
-        <div class="steps">${box(paint(INSTALL, 'sh'), w.copy, ' data-kind="sh"')}${box(paint(program(person, first.character.person), 'ts'), w.copy, ' id="made"')}</div>
-        <p class="ways"><a href="${address('/docs', lang)}">${w.start}</a><a href="/examples">${w.examples}</a></p>
+        <div class="steps">${box(paint(INSTALL, 'sh'), w.copy, ' data-kind="sh"')}${box(paint(program(person, first.character.person), 'ts'), w.copy, ' id="made"')}
+          <p class="ways"><a href="${address('/docs', lang)}">${w.start}</a><a href="/examples">${w.examples}</a></p></div>
       </section>
       <section class="license">${heading(w.free, w.license)}
         <div><p>${w.terms}</p>${box(CREDIT, w.copy, ' data-kind="sh"')}<details><summary>${w.details}</summary>${DETAILS[lang].map((text) => `<p>${text}</p>`).join('')}</details></div>
