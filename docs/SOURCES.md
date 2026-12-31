@@ -103,6 +103,9 @@ One row per source. Each session adds its own rows.
 | `src/motion/real/data/gait.json` | Van Criekinge, and Lencioni for other speeds | CC0 |
 | `tools/base-movimento/data/band-walk.json` | Van Criekinge and Lencioni; used by a test, not in the package | CC0 |
 | `src/motion/real/data/stairs.json` | Lencioni | CC0 |
+| `src/motion/real/data/wave.json` | Microsoft Rocketbox | MIT |
+| `src/motion/real/data/talk.json` | Microsoft Rocketbox | MIT |
+| `src/motion/real/data/point.json` | University of Bath, BATH-01594 | CC BY 4.0 |
 | `src/motion/gaitData.ts` | Fukuchi 2018 | CC BY 4.0 |
 | `src/motion/studies.ts` | Fukuchi 2017, Reznick 2021 and Lencioni 2019, numbers from the articles and their data | articles and the data of Fukuchi CC BY 4.0, data of the other two CC0 |
 
