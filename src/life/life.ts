@@ -7,10 +7,10 @@ import type { Ask, Hand } from '../motion/ask.ts'
 import type { Frame, Side } from '../motion/mover.ts'
 import type { Rig } from '../motion/solver.ts'
 import type { Measures } from '../person/measure.ts'
-import type { Person } from '../person/person.ts'
+import { clamp, type Person } from '../person/person.ts'
 import { Attend, feetHeading } from './attend.ts'
-import { createChance, Soft, wrap, type Chance } from './chance.ts'
-import { lay, withArms } from './lay.ts'
+import { createChance, deg, Soft, wrap, type Chance } from './chance.ts'
+import { lay, twistOf, withArms, type Upper } from './lay.ts'
 import { mannerOf, type Manner } from './manner.ts'
 import { Notice, type Seen } from './notice.ts'
 import type { Ball } from './shape.ts'
@@ -26,6 +26,11 @@ const QUIET = 2, STIRRED = 0.7
 const STEPS = 1.3
 /** a small adjustment while nothing happens: how far a loose hand closes and bends, the trunk straightens, radians, and the hips shift, metres */
 const SMALL = { fist: 0.25, wrist: 0.16, turn: 0.12, trunk: 0.022, sway: 0.012 }
+
+/** Radians a second that the chest turns over the hips at most, and how fast it closes in, while a hand lies on a hip: the shirt goes with the chest, and would be drawn away under that hand. And both when none does. */
+const CHEST = { held: 8.5 * deg, closing: 5, free: 300 * deg, at: 60 }
+/** how much a leg that swings draws at the shirt over the hip, of what a trunk that bends does */
+const SWINGS = 0.25
 
 export class Life {
   now: { resting: Resting; looking: string; why: string }
@@ -53,6 +58,9 @@ export class Life {
   private readonly trunk = new Soft(1)
   private readonly look = new Soft(1, 0.5)
   private readonly arms = new Soft(1)
+  /** how far the chest was turned in the tick before, and how trunk and legs were bent */
+  private twist?: number
+  private bent: number[] = []
   /** the way the learned back takes for straight ahead */
   private readonly facing = new Soft(0)
   /** how far trunk and arms take the centre of mass from where the engine had it, metres to the left and ahead of the feet */
@@ -184,21 +192,32 @@ export class Life {
     if (Math.max(taken.trunk, taken.head, taken.arms) < 0.001) {
       this.touch?.forget()
       this.arm = undefined
+      this.twist = undefined
       return this.clear(rig, frame)
     }
     // bent arms close the fingers a little
     const small = this.adjusting, { trunk } = this.moment.upper, upper = { ...this.moment.upper, trunk: { ...trunk, flex: trunk.flex - SMALL.trunk * small } }
     const hang = (arm: Arm, own: Hand, by: number): Arm => ({ ...arm, wrist: own.wrist! + SMALL.wrist * by, deviation: own.deviation, pronation: own.turn! + SMALL.turn * by, fist: SMALL.fist * by + 0.06 + 0.4 * own.curl + 0.1 * Math.min(1, (arm.elbow ?? 0) / 1.4) })
-    const own = { ...upper, l: hang(upper.l, l, this.small.side === 'l' ? small : 0), r: hang(upper.r, r, this.small.side === 'r' ? small : 0) }, first = lay(rig, frame, own, facing, { ...taken, arms: 1 })
+    const own = { ...upper, l: hang(upper.l, l, this.small.side === 'l' ? small : 0), r: hang(upper.r, r, this.small.side === 'r' ? small : 0) }, twist = this.turned(twistOf(frame, own, facing, taken), frame, own, dt), first = lay(rig, frame, own, facing, { ...taken, arms: 1 }, twist)
     this.learn()
     const arms = (this.arm = this.touch?.free(first.world, own.l, own.r, hold, dt, near) ?? own)
-    const done = lay(rig, frame, { ...upper, l: arms.l, r: arms.r }, facing, taken)
+    const done = lay(rig, frame, { ...upper, l: arms.l, r: arms.r }, facing, taken, twist)
     const x = done.com[0] - frame.com[0], z = done.com[2] - frame.com[2], sin = Math.sin(facing), cos = Math.cos(facing)
     // on the way round the engine has its own balance
     const settled = taken.trunk ** 2
     this.carried[0].step((x * cos - z * sin) * settled, dt)
     this.carried[1].step((x * sin + z * cos) * settled, dt)
     return taken.arms > 0.999 ? done : this.clear(rig, done)
+  }
+
+  /** The chest goes round slowly while a hand lies on a hip, and slower still while trunk or legs draw at the shirt too; head and neck make up for it. */
+  private turned(to: number, { angles }: Frame, { trunk }: Upper, dt: number): number {
+    const { l, r } = this.moment.hold, held = Math.max(l.hip, r.hip), was = this.bent
+    this.bent = [(angles.spine?.flex ?? 0) + trunk.flex * this.trunk.value, trunk.side, ...[angles.l, angles.r].flatMap((side) => [side?.leg?.flex ?? 0, side?.leg?.abd ?? 0].map((v) => v * SWINGS))]
+    if (!held || this.twist === undefined) return (this.twist = to)
+    const bends = Math.hypot(...this.bent.map((v, i) => v - was[i])) / dt, slow = Math.sqrt(Math.max(CHEST.held ** 2 - bends ** 2, deg ** 2))
+    const most = slow ** held * CHEST.free ** (1 - held) * dt, share = Math.min(1, CHEST.closing ** held * CHEST.at ** (1 - held) * dt)
+    return (this.twist += clamp((to - this.twist) * share, -most, most))
   }
 
   /** A leg that swings out in a turn meets the arm the engine lets hang. */

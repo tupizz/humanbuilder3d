@@ -1,5 +1,6 @@
 /**
- * How far a hand that rests on something slides over it: node tools/life-slip.ts [hip|face] [group] [seconds]
+ * How far a hand that rests on something slides over it: node tools/life-slip.ts [hip|face] [group] [seconds], everybody kept in that hold,
+ * or node tools/life-slip.ts lived <group> <seconds>, hands on the hip as people wait, nothing kept: each time one has come to rest there, until it leaves.
  * When the hand has come to rest, the place nearest to its palm of what it lies on, clothes or bare skin, is remembered, and the palm is followed as seen from there.
  */
 import { readFileSync } from 'node:fs'
@@ -17,7 +18,7 @@ import { Wait } from '../src/life/wait.ts'
 import { Waiting } from '../src/life/waiting.ts'
 import { here } from '../src/motion/analyse.ts'
 import type { Vec3 } from '../src/person/vec.ts'
-import { onPage } from './life-clay.ts'
+import { fitted, onPage } from './life-clay.ts'
 import { FOLDS } from './preview/subjects/learned.ts'
 import { outfitOf } from './worn.ts'
 
@@ -100,7 +101,44 @@ export function slips(name: string, group: number, seconds: number, given?: Fit[
   })
 }
 
+/** The same of hands on the hip as people live: how long they lie there, how long they slide further than `limit` within a second, and the most that any does. */
+export function lived(group: number, seconds: number, limit: number) {
+  const members = cast(group), figures = members.map((m) => onPage(m.person)), skins = figures.map((f) => clothedSkin(f.joined, f.rest, FOLDS, f.body.scale, outfitOf(f)))
+  const fits = group ? figures.map((f) => fitted(f, outfitOf(f))) : unpack(readFileSync(new URL('../src/life/data/fits-1.bin', import.meta.url))).kept.map((k) => k.fit)
+  const asked = new Map<Wait, Pick<Hold, 'l' | 'r'>>(), step = Wait.prototype.step
+  const hands = members.flatMap((m, k) => SIDES.map((side) => ({ who: `${m.id} ${side}`, k, side, since: 0, seen: undefined as ReturnType<typeof follow> | undefined, path: [] as Vec3[], rests: 0, lies: 0, over: 0, within: 0, when: 0 })))
+  Wait.prototype.step = function (...given) {
+    const moment = step.apply(this, given)
+    asked.set(this, moment.hold)
+    return moment
+  }
+  try {
+    const waiting = new Waiting(members, true, undefined, fits, here), order = [...asked.keys()]
+    for (let i = 0; i < seconds * 60; i++) {
+      waiting.step()
+      for (const h of hands) {
+        if (asked.get(order[h.k])![h.side].hip < 1) {
+          Object.assign(h, { since: i, seen: undefined, path: [] })
+          continue
+        }
+        if (i - h.since < 60 || i % (LOOK * 60)) continue
+        const world = forward(figures[h.k].rest, waiting.people[h.k].frame.pose)
+        if (!h.seen) (h.seen = follow(skins[h.k], world, h.side, /^(pelvis|spine|hip_half|thigh)/)), h.rests++
+        const p = h.seen(world), far = Math.max(0, ...h.path.map((q) => long(less(p, q)) * 1000))
+        h.path = [...h.path, p].slice(-Math.round(1 / LOOK))
+        h.lies += LOOK
+        if (far > limit) h.over += LOOK
+        if (far > h.within) (h.within = far), (h.when = i / 60)
+      }
+    }
+  } finally {
+    Wait.prototype.step = step
+  }
+  return hands
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [name, group = '0', seconds = '20'] = process.argv.slice(2)
-  for (const way of name ? [name] : Object.keys(HOLDS)) for (const { who, within, when, all } of slips(way, +group, +seconds)) console.log(who.padEnd(12), `${within.toFixed(1)} mm in a second, at ${when.toFixed(1)} s; ${all.toFixed(1)} mm in all`)
+  if (name === 'lived') for (const h of lived(+group, +seconds, 9)) console.log([group, h.who, `${h.rests} rests`, `${h.lies.toFixed(1)} s`, `over 9 mm for ${h.over.toFixed(1)} s`, `${h.within.toFixed(1)} mm in a second at ${h.when.toFixed(1)} s`].join('\t'))
+  else for (const way of name ? [name] : Object.keys(HOLDS)) for (const { who, within, when, all } of slips(way, +group, +seconds)) console.log(who.padEnd(12), `${within.toFixed(1)} mm in a second, at ${when.toFixed(1)} s; ${all.toFixed(1)} mm in all`)
 }

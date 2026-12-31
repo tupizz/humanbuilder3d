@@ -26,11 +26,14 @@ export const mixArm = (own: Arm, learned: Arm, t: number): Arm => {
   return out
 }
 
-export function lay(rig: Rig, frame: Frame, upper: Upper, facing: number, taken: Taken): Frame {
+/** How far the chest is turned from the hips. */
+export const twistOf = (frame: Frame, upper: Upper, facing: number, taken: Taken): number =>
+  mix(frame.angles.spine?.twist ?? 0, upper.trunk.twist - ((frame.angles.pelvis?.turn ?? 0) - facing), taken.head)
+
+export function lay(rig: Rig, frame: Frame, upper: Upper, facing: number, taken: Taken, twist = twistOf(frame, upper, facing, taken)): Frame {
   const own = frame.angles, hips = own.pelvis ?? {}, back = own.spine ?? {}, neck = own.neck ?? {}, head = own.head ?? {}
   const flex = upper.trunk.flex * taken.trunk
   const side = mix(back.side ?? 0, upper.trunk.side + (hips.list ?? 0), taken.trunk)
-  const twist = mix(back.twist ?? 0, upper.trunk.twist - ((hips.turn ?? 0) - facing), taken.head)
   // a look at something keeps its direction whatever the back does below it
   const nod = mix(-flex, -upper.head.pitch, taken.head) / 2
   const lean = (at: number) => mix(at - (side - (back.side ?? 0)) / 2, upper.head.side / 2, taken.head)

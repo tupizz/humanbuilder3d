@@ -163,7 +163,7 @@ describe('a ball behind eight groups, at three moments each', () => {
   test('people take as many steps as were counted, and hardly ever leave the head behind for longer than recorded people do', () => {
     const turns = all.flat()
     expect(turns.length).toBeGreaterThan(50)
-    expect(turns.filter(({ steps }) => steps < 2 || steps > 5).length / turns.length).toBeLessThan(0.05)
+    expect(turns.filter(({ steps }) => steps < 2 || steps > 5).length / turns.length).toBeLessThan(0.02)
     expect(turns.filter(({ late }) => late >= 0.4).length / turns.length).toBeLessThan(0.05)
     expect(Math.max(...turns.map(({ late }) => late))).toBeLessThan(0.5)
   })

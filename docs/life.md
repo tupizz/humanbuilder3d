@@ -46,6 +46,7 @@ An empty `Ask` puts everybody in the same places as no `Ask`: `src/motion/golden
 - A hand that rests holds one place: a point and two directions, chosen for the body once and kept as seen from what carries it, which is the cloth's own mix of bones on the trunk, the other hand, upper arm or forearm, or the head. In every tick the arm is solved for that place, so the shoulder and the forearm take up what the body does and the hand does not slide. Only the cloth coming out or in moves it, slowly, and not before the hand is there. The cloth is measured where the hand is laid, not where the arm happens to be. What the arm went round on its way is let go of as the hand arrives.
 - A hand is put on its place only once it is beside it: drawn there from further off, the forearm went straight through the trunk or the other arm. Until then it goes round, and under an elbow only once that arm is up. While either arm is on its way, the one below waits rather than go further into the other.
 - Cloth goes over the bones as legs and trunk move, and the skin of an elbow as that arm bends and turns. Both are measured on each body, and the place goes along. The hand under an elbow turns about the very skin that touches.
+- While a hand lies on a hip the chest turns over the hips at 8.5 degrees a second at most, and slower while the trunk bends or a leg swings, because each of these draws the shirt away under that hand. Neck and head make up for it: nine tenths of the time the head points within 7 degrees of where it did without this, and at most 24 away for a moment. The speed is our choice, by the slide it leaves.
 - An elbow is kept out of the shirt by its real width, put right by what was measured on each body.
 - Every hold is judged as it is lived in, with the last push that takes an arm out of the body.
 - Until somebody's fit is known their arms hang loose: they breathe, look and shift their weight, and draw only pieces with both hands down. From the next change on they rest anywhere.
@@ -103,7 +104,8 @@ node tools/life-check.ts                # rests, order of the turn, feet, force;
 node tools/life-hands.ts                # every hold large as three people live in it, with the gap to what the hand lies on, out/life/hands.png
 node tools/life-hands.ts wait 0         # the same in movement: one arm in the other, two people, the fastest hand
 node tools/life-fits.ts                # the file of ready fits, after every change to bodies, clothes or hands
-node tools/life-slip.ts hip 0 30          # how far resting hands go over what they lie on in any second
+node tools/life-slip.ts face 0 30         # how far a hand under an elbow goes over that arm in any second
+node tools/life-slip.ts lived 0 180       # the same of hands on the hip, as people wait
 node tools/life-touch.ts [gl]           # the page on a phone-sized screen
 ```
 
@@ -136,7 +138,7 @@ The scenarios are simulated: the page and a real phone are not part of them.
 
 ## Limits
 
-- The shirt hangs free from the chest to the hip, so it turns with the chest while the hand on the hip stays with the pelvis. The cloth shears under the hand, and no hand that keeps its form can follow all of it: the best one still slides 4 to 8 mm over some part of the shirt in a second. Ours mostly stays under 9 mm there in any second, against 5 in the other holds, but not always: of 113 hands on hips, in 63 people, 18 went further at some moment, for 0.8 % of the time together, and the worst 29 mm. The tip of the thumb, furthest up, slides up to 34 mm. A real hand would hold the cloth in place. Ours does not pull it along.
+- The shirt hangs free from the chest to the hip, so it turns with the chest while the hand on the hip stays with the pelvis. The cloth shears under the hand, and no hand that keeps its form can follow all of it: the best one still slides 4 to 8 mm over some part of the shirt in a second. Ours stays under 9 mm there in any second, against 5 in the other holds. Of 112 hands on hips, in 63 people who waited for 90 seconds or more, two went 0.1 and 0.3 mm further, for 0.4 s of 3981 together. The tip of the thumb, furthest up, slides up to 34 mm. A real hand would hold the cloth in place. Ours does not pull it along.
 - On the way to a hold a hand may brush cloth, skin or the other arm by up to 15 mm, for at most 0.35 s.
 - Nobody folds their arms or has their hands behind the back or together in front, though arms spent 22, 8 and 7 % of the recorded time so. In about one fold in a hundred one arm went through the other on the way there, in plain sight; kept from that, some people stopped halfway. `touch.ts` still works the folded arms out, because the shirt under the arm that props a chin is measured in them. Behind the back one hand went up to 3 cm through the other wrist on the way there, on some bodies. In front the hand on top held nothing: it hung 2 to 22 mm off the other wrist, which slid up to 26 mm under it in a second. The recorded pieces with any of them are left out.
 - With the arms just hanging, the hem of a shirt can reach 7.7 mm into a hand, over 5 mm for 2.7 s of 40. It does not show.
