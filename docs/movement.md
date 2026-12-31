@@ -546,6 +546,7 @@ rui.do('talk', { turn: 1 })
 Give a wave a width between 0 and 1.
 Without a speed it continues the preceding walk at the requested pace or starts from standing.
 A wave inherits the walk's destination and keeps going after the feet stop.
+A wave without a speed interrupts a run and brakes to a stop, including during the walking steps at the end of a run.
 A new width for the same hand or an updated pointing target leaves the current gesture clock running.
 A point accepts either coordinates or an object with an `at` property in world metres.
 The target takes precedence over `look` while the order runs.
@@ -758,6 +759,11 @@ The fit is `-6.38 + 0.1051 × azimuth`, in degrees towards the pointing arm.
 One pair of median angles per person and panel column gives each cell equal weight.
 At each tick the player reads the target direction relative to the pelvis, clamps the angle to -3° through 76° and adds the same seeded offset to the fitted turn.
 The engine checks the bearing again when the person stops walking, then on every tick.
+Within 50 cm horizontally, the feet use their planned centre to measure direction so shifting weight does not reverse a short reach.
+Inside 25 cm, the arm aims 25 cm straight ahead at the target height and the feet hold their heading.
+This lasts until the horizontal distance reaches 30 cm.
+The eyes still follow the original target.
+A change of more than 15° during a turn redirects the feet even if the new target lies within reach.
 A target more than 76° off centre prompts a turn before the reach.
 We allow a further 3° while the hand is up and resume at 68° during a turn to prevent repeated switches near the boundary.
 Crossing more than 10° to the other side prompts a change of hand.

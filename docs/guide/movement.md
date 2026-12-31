@@ -64,6 +64,7 @@ const greeting = ana.do('wave', { side: 'left', width: 0.6 })
 ```
 
 Ana stops walking at the destination and keeps waving.
+During a `run`, a wave without a speed cancels the run and brings Ana to a stop, even if she is walking the last few steps.
 The walk job ends as `'interrupted'` when the wave takes over.
 Call `greeting.stop()` to end the wave.
 Width ranges from 0 for a small wave to 1 for a broad one.

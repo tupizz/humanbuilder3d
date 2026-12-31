@@ -64,6 +64,7 @@ const greeting = ana.do('wave', { side: 'left', width: 0.6 })
 ```
 
 Ao chegar, Ana para de andar e continua acenando.
+Se Ana estiver correndo (`run`), um aceno sem velocidade cancela a corrida e ela freia, mesmo que já esteja andando nos últimos metros.
 Quando começa o aceno, a tarefa de andar termina com `'interrupted'`.
 Para encerrar o aceno, chame `greeting.stop()`.
 A amplitude (`width`) vai de 0 para um aceno discreto a 1 para um aceno amplo.
