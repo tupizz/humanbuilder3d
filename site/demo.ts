@@ -10,7 +10,7 @@ import type { Builder, Part } from '../src/builder/index.ts'
 const query = new URLSearchParams(location.search)
 const view = query.get('view'), action = query.get('do')
 const tools = document.querySelector<HTMLTemplateElement>('#tools')!
-const special = query.has('t') || query.get('ui') === '0' || query.has('measure') || query.has('prova') || query.has('pose')
+const special = query.get('studio') === '1' || query.has('t') || query.get('ui') === '0' || query.has('measure') || query.has('prova') || query.has('pose')
   || view === 'life' || action === 'up' || action === 'down' || query.has('focus') || query.has('az') || query.has('clay')
 
 function character(): Character {
@@ -60,6 +60,9 @@ if (special || (invalid && !query.has('character'))) {
     if (loading && pt) Object.assign(loading.querySelector<HTMLElement>('.said')!.dataset, { making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta' })
     builder?.dispose()
     home.href = pt ? '/pt' : '/'
+    const scenes = document.querySelector<HTMLAnchorElement>('.scenes')!
+    scenes.href = pt ? '/demo?view=life&lang=pt' : '/demo?view=life'
+    scenes.textContent = pt ? 'Cenas' : 'Scenes'
     document.querySelector('.terms')!.textContent = pt ? 'Licenças' : 'Licenses'
     introduce(character?.name)
     builder = createBuilder(document.querySelector('main')!, {

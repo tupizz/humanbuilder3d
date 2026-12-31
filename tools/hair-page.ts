@@ -5,6 +5,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+import { fromLink } from '../src/index.ts'
 
 const server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
 await server.listen()
@@ -19,7 +20,7 @@ try {
   const problems: string[] = []
   page.on('pageerror', (e) => problems.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
-  await page.goto(`${server.resolvedUrls!.local[0]}demo?view=face&s=4&sx=0&a=30&hr.type=wavy&hr.length=long${gl ? '&gl=1' : ''}`)
+  await page.goto(`${server.resolvedUrls!.local[0]}demo?studio=1&view=face&s=4&sx=0&a=30&hr.type=wavy&hr.length=long${gl ? '&gl=1' : ''}`)
   await page.waitForFunction(there)
   const choice = (label: string) => page.getByRole('combobox', { name: label, exact: true })
   const seen = async (step: string, ok: boolean, more: object = {}) => {
@@ -44,7 +45,7 @@ try {
   await seen('a kind the cut does not suit brings cuts that do', offered.includes('bigafro') && !offered.includes('longbangs'), { cut: await choice('Cut').inputValue() })
   await pick('Cut', 'boxbraids')
   await seen('braids', (await choice('Cut').inputValue()) === 'boxbraids')
-  await page.waitForFunction(() => location.search.includes('hr.style=boxbraids'))
+  await page.waitForURL((url) => fromLink(url.search).person.hair.style === 'boxbraids')
   await page.evaluate('window.PERSON = false')
   await page.reload()
   await page.waitForFunction(there)

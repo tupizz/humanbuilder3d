@@ -15,7 +15,8 @@ document.documentElement.lang = locale() === 'pt-BR' ? 'pt-BR' : 'en'
 const portuguese = () => document.documentElement.lang === 'pt-BR'
 const name = () => {
   take.textContent = take.dataset.name = portuguese() ? 'Copiar código' : 'Copy code'
-  home.href = portuguese() ? '/pt' : '/'
+  home.textContent = portuguese() ? 'Construtor' : 'Builder'
+  home.href = portuguese() ? '/demo?lang=pt' : '/demo'
 }
 new MutationObserver(name).observe(document.documentElement, { attributeFilter: ['lang'] })
 name()

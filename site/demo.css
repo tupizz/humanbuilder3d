@@ -4,10 +4,15 @@ body:has(> main) {
   padding-top: env(safe-area-inset-top);
   font: 14px/1.2 system-ui, sans-serif;
 }
-nav { display: flex; align-items: center; justify-content: space-between; padding: 0 clamp(14px,5vw,26px); border-bottom: 1px solid #ffffff1a }
+nav { display: flex; align-items: center; gap: clamp(10px, 3.5vw, 24px); padding: 0 clamp(12px,4vw,26px); border-bottom: 1px solid #ffffff1a }
 nav a, nav button { display: flex; align-items: center; color: inherit; min-height: 44px; padding: 0; text-decoration: none; cursor: pointer }
 nav a { font-size: 16px; font-weight: 720; letter-spacing: -.6px }
-nav .terms { margin-left: auto; margin-right: clamp(12px,4vw,24px); font: inherit; letter-spacing: 0 }
+nav .scenes { margin-left: auto }
+nav :is(.scenes, .terms) { font: inherit; letter-spacing: 0 }
+@media (max-width: 365px) {
+  nav { font-size: 13px; gap: 10px; padding: 0 10px }
+  nav a:first-child { font-size: 14px }
+}
 nav button { font: inherit; background: transparent; border: none }
 nav :hover { text-decoration: underline; text-underline-offset: 3px }
 body:has(> [role=alert]) { grid-template-rows: auto auto minmax(0,1fr) }

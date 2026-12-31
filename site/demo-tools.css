@@ -1,4 +1,4 @@
-/* What the site adds to the demo: the way home and the code of the person in sight. */
+/* What the site adds to the demo: the way back to the builder and the code of the person in sight. */
 #home { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 16px; display: flex; align-items: center; height: 50px; color: #f7f6f3; font-weight: 650; text-decoration: none; }
 #home:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 /* their words come with the script */

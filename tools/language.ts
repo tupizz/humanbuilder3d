@@ -5,13 +5,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium, type Page } from 'playwright'
 import { createServer } from 'vite'
+import { fromLink } from '../src/index.ts'
 
 const sizes = { phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, desktop: { viewport: { width: 1280, height: 800 } } }
 const size = process.argv[2] === 'desktop' ? 'desktop' : 'phone'
 const TABS = { person: '', body: 'view=body&measure=1', face: 'view=face&s=4&sx=0&a=30', move: 'view=move', life: 'view=life', measure: 'view=life&measure=3', pairs: 'view=life&prova=1' }
 const server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
 await server.listen()
-const base = `${server.resolvedUrls!.local[0]}demo`
+const base = `${server.resolvedUrls!.local[0]}demo?studio=1`
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
 mkdirSync('out/language', { recursive: true })
 const results: { step: string; ok: boolean; more?: unknown }[] = []
@@ -30,7 +31,7 @@ const look = (page: Page) => page.evaluate(() => {
 })
 const problems: string[] = []
 const open = async (query: string, page: Page) => {
-  await page.goto(`${base}${query && '?'}${query}`)
+  await page.goto(`${base}${query && '&'}${query}`)
   await page.waitForFunction('window.PERSON === true', undefined, { timeout: 120000 })
 }
 const context = async () => {
@@ -62,19 +63,24 @@ try {
     await page.context().close()
   }
   const choice = async () => {
-    const page = await context(), has = (parts: string[]) => page.waitForFunction((all) => all.every((p) => location.search.includes(p)), parts, { timeout: 15000 }).then(() => true, () => false)
+    const page = await context()
+    const has = (lang: string, height: number) => page.waitForURL((url) => {
+      if (url.searchParams.get('lang') !== lang || !url.searchParams.has('character')) return false
+      const { person } = fromLink(url.search)
+      return person.seed === 3 && person.height === height
+    }, { timeout: 15000 }).then(() => true, () => false)
     await open('lang=pt', page)
     await open('', page)
     check('remembers Portuguese from the address', (await look(page)).lang === 'pt-BR')
     await open('lang=en&s=3&view=body', page)
     check('an old address with lang=en is English', (await look(page)).lang === 'en')
     await page.getByRole('slider', { name: 'Height', exact: true }).fill('180')
-    check('a moved slider keeps lang=en in the address', await has(['lang=en', 's=3', 'h=1.8']), page.url())
+    check('a moved slider keeps lang=en in the address', await has('en', 1.8), page.url())
     await page.locator('#language').click()
     const turned = await look(page)
     check('the button changes the words, keeps the tab and the person', turned.lang === 'pt-BR' && turned.title === 'humanbuilder3d: pessoas 3D para three.js' && turned.description.startsWith('humanbuilder3d faz') && turned.button === 'English' && turned.words.includes('Altura') && turned.words.includes('180 cm') && !turned.words.includes('Height'), turned)
     await page.getByRole('slider', { name: 'Altura', exact: true }).fill('176')
-    check('a moved slider keeps lang=pt in the address', await has(['lang=pt', 's=3', 'h=1.76']), page.url())
+    check('a moved slider keeps lang=pt in the address', await has('pt', 1.76), page.url())
     await open('', page)
     check('remembers the button', (await look(page)).lang === 'pt-BR')
     await page.context().close()
@@ -83,7 +89,7 @@ try {
     for (const [lang, said] of [['en', 'The person did not load'], ['pt', 'A pessoa não carregou']] as const) {
       const lost = await (await browser.newContext(sizes[size])).newPage()
       await lost.route('**/*.bin*', (route) => route.fulfill({ status: 404, body: '' }))
-      await lost.goto(`${base}?lang=${lang}`)
+      await lost.goto(`${base}&lang=${lang}`)
       await lost.waitForFunction("document.querySelector('#panel').children.length === 0 && document.querySelector('#panel').textContent", undefined, { timeout: 60000 })
       const text = await lost.locator('#panel').textContent()
       check(`failed load ${lang}`, text!.startsWith(said), text)
