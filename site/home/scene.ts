@@ -13,14 +13,19 @@ import { createStretch } from './stretch.ts'
 
 type Progress = (step: { part: Part; share: number }) => void
 /**
- * How somebody is framed on the first screen: how much of them the picture shows from top to bottom, how far down it their crown is, both as shares, and from which side they are seen.
+ * How somebody is framed on the first screen: how much of them the picture shows from top to bottom, how far down it their crown is, both as shares, from which side they are seen, and how many meters before their feet the middle of them is: arms hang before the body, so whoever is seen from the side would stand beside the middle of the picture.
  * site/media.ts draws the pictures of the cast through the same window, a little larger on all sides, as `.figure` in home.css says.
  */
-export const FRAME = { shows: 0.8, crown: 0.14, side: 20 }
+export const FRAME = { shows: 0.8, crown: 0.14, side: 20, middle: 0.06 }
 /** What the pictures of the cast show of that window: from this share of it above its top, and this many times its height. */
 export const PICTURE = { above: 0.035, tall: 1.5 }
+/** How wide somebody is from hand to hand, for the root of their weight in kilos over their height in meters: measured on the eight of the cast, 0.079 to 0.089. And the pixels that a narrow screen keeps free on both sides. */
+const BROAD = { each: 0.085, free: 26 }
 /** Below the first screen: meters that stand between the bar and the feet, so that a tall person is seen to be taller, and the pixels kept free above and below. */
 const WHOLE = { meters: 2.04, above: 60, below: 34 }
+
+/** Milliseconds in which the picture has gone most of the way after somebody who shifts their weight. */
+const AFTER = 250
 
 /** Eyes and head to the camera, in the half second in which nobody blinks yet. The pictures of the cast are taken right after it too. */
 export function meet(human: Human, people: People, { camera }: Studio): void {
@@ -54,11 +59,16 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
 
   // ---- the camera
   /** The height of whoever the first screen is framed for. */
-  let base = person.height, seen = ''
+  let base = person.height, broad = 0, seen = ''
+  const measure = () => {
+    base = person.height
+    broad = BROAD.each * Math.sqrt(weigh(person) / base)
+  }
+  measure()
   const root = document.documentElement, panel = hero.querySelector<HTMLElement>('.panel')!, picture = hero.querySelector<HTMLElement>('.figure')!
   /** From the first screen to the whole person, as far as the page has been scrolled. */
   const frame = () => {
-    const { clientWidth: wide, clientHeight: tall } = canvas, gone = Math.max(0, -hero.getBoundingClientRect().top), covered = panel.offsetHeight, now = [wide, tall, covered, gone, base].join()
+    const { clientWidth: wide, clientHeight: tall } = canvas, gone = Math.max(0, -hero.getBoundingClientRect().top), covered = panel.offsetHeight, now = [wide, tall, covered, gone, base, broad].join()
     if (!tall || now === seen) return
     seen = now
     const way = calm.matches ? Number(gone > covered / 2) : Math.min(1, gone / (covered + innerHeight * 0.2)), share = way * way * (3 - 2 * way)
@@ -66,13 +76,13 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     root.classList.toggle('low', way > 0.15)
     const { above, below } = WHOLE
     /** pixels of a meter, and how far down the picture the floor is */
-    const near = tall / (FRAME.shows * base), far = Math.max(1, tall - covered - below - above) / WHOLE.meters, pixels = near * (far / near) ** share
+    const most = tall / (FRAME.shows * base), near = Math.min(most, (wide - 2 * BROAD.free) / broad), far = Math.max(1, tall - covered - below - above) / WHOLE.meters, pixels = near * (far / near) ** share
     const floor = (FRAME.crown * tall + base * near) * (1 - share) + (tall - covered - below) * share
-    studio.look([0, (floor - tall / 2) / pixels, 0], tall / pixels, FRAME.side)
+    studio.look([0, (floor - tall / 2) / pixels, FRAME.middle], tall / pixels, FRAME.side)
     framed()
     // the picture that stands in for somebody who is on their way goes along
-    const size = pixels / near, crown = floor - base * pixels
-    picture.style.transform = share ? `translate(-50%, ${crown + PICTURE.above * tall - (FRAME.crown + PICTURE.above) * tall * size}px) scale(${size})` : ''
+    const size = pixels / most, crown = floor - base * pixels
+    picture.style.transform = share || near < most ? `translate(-50%, ${crown + PICTURE.above * tall - (FRAME.crown + PICTURE.above) * tall * size}px) scale(${size})` : ''
   }
 
   /** Who is on the screen, and what the scene was last told that they do. */
@@ -94,17 +104,26 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
 
   // The person looks at whoever opened the page, and stands still until they are seen, so that they are in the pose of the picture.
   meet(human, people, studio)
-  let live = false, spot = [human.at[0], human.at[2]]
+  let live = false, body = human.object.children[0]
+  /** Where the weight of whoever is here lies on the floor, and where it lay when they came. */
+  let spot = [human.at[0], human.at[2]]
+  const home = spot
+  let last = 0
   studio.onFrame((ms) => {
     frame()
-    if (!live) return people.step(0)
+    if (!live) return void (last = ms, people.step(0))
     people.update(ms)
     if (human.doing !== doing) name()
     // for whoever measures the page: when the first step came
     if (!canvas.dataset.walked && human.speed > 0.05) canvas.dataset.walked = String(performance.now())
-    // whoever walks stays before the camera, and whoever stands keeps their feet on the ground
+    // Whoever walks stays before the camera. Whoever stands shifts their weight from leg to leg, and the picture goes after them slowly, so that a phone has as much room on their left as on their right.
+    // A body that comes in begins where the weight of the last one was, a little before its feet: it is taken back, or the twentieth person would stand at the edge
     const [x, , z] = human.at, { position, scale } = people.object
-    if (!walks && human.speed <= 0.05) spot = [x * scale.x + position.x, z * scale.z + position.z]
+    if (!walks && human.speed <= 0.05 && body === human.object.children[0]) spot = [x * scale.x + position.x, z * scale.z + position.z]
+    body = human.object.children[0]
+    const stays = Math.exp((last - ms) / AFTER)
+    last = ms
+    spot = spot.map((v, i) => home[i] + (v - home[i]) * stays)
     // somebody else who is on their way does not pull at the one who is still here
     if (person.seed === human.shown.seed) tall = person.height
     stretch(tall)
@@ -175,7 +194,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     }
     said = wish
     // back on the first screen they are framed for the height they have now
-    base = person.height
+    measure()
     tell()
     // the body under the finger goes before anybody who may come later
     preparing.abort()
@@ -212,7 +231,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     said = {}
     clothes = clothesOf(star.character)
     person = personOf(star.character)
-    base = person.height
+    measure()
     if (walks) walk.click()
     else tell()
     backdrop()

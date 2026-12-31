@@ -132,6 +132,26 @@ const words = () => {
   }
   return [...found.values()]
 }
+/** In the page: behind the person one color that nobody wears, and nothing over them. */
+const alone = () => {
+  const { scene } = (window as unknown as { PERSONVIEW: { stage: { scene: { backgroundNode: unknown; background: unknown; traverse(what: (o: { isLight?: boolean; color?: { constructor: new (r: number, g: number, b: number) => unknown } }) => void): void } } } }).PERSONVIEW.stage
+  scene.backgroundNode = null
+  scene.traverse((o) => { if (o.isLight) scene.background = new o.color!.constructor(1, 0, 1) })
+  document.head.append(Object.assign(document.createElement('style'), { textContent: '.bar, .acts, .lettering { visibility: hidden !important }' }))
+}
+/** How many pixels of the screen are free to the left and to the right of the person, from the chest to the thighs. */
+async function margins(page: Page): Promise<[number, number]> {
+  const png = (await page.screenshot({ clip: { x: 0, y: 0, ...(await page.evaluate(() => { const { width, height } = document.querySelector('.stage')!.getBoundingClientRect(); return { width, height } })) } })).toString('base64')
+  return page.evaluate(async (png) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), { width, height } = image, to = new OffscreenCanvas(width, height).getContext('2d')!
+    to.drawImage(image, 0, 0)
+    const top = Math.round(height * 0.36), { data } = to.getImageData(0, top, width, height - top), ground = to.getImageData(2, 2, 1, 1).data
+    let left = width, right = -1
+    for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - ground[0]) + Math.abs(data[i + 1] - ground[1]) + Math.abs(data[i + 2] - ground[2]) > 60) { const x = (i / 4) % width; left = Math.min(left, x); right = Math.max(right, x) }
+    const scale = width / document.querySelector('.stage')!.getBoundingClientRect().width
+    return [Math.round(left / scale), Math.round((width - 1 - right) / scale)] as [number, number]
+  }, png)
+}
 const tasks: [string, () => Promise<void>][] = [
   // the longest and the shortest name that a cast may have, and the ones it has
   ...[['Jô', 'Maximiliana'], CAST.map(({ character }) => character.name!)].map((names): [string, () => Promise<void>] => [`the name: ${names}`, async () => {
@@ -226,6 +246,28 @@ const tasks: [string, () => Promise<void>][] = [
       if (share === 0 || share === 1) await photo(page, `${meters.toFixed(2)}m-${width}x${height}${share ? '-below' : ''}`)
     }
     say(where, seen.join(' | '))
+    await context.close()
+  }])),
+  // everybody stands in the middle of a phone, as soon as they are there and while they wait, also after many others
+  ...([[390, 844], [360, 740]] as const).flatMap(([width, height]) => [0, 1].map((half): [string, () => Promise<void>] => [`in the middle, ${width}x${height} ${half + 1}`, async () => {
+    const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage()
+    await page.goto(server.base)
+    await until(page)
+    await page.evaluate(alone)
+    const here = async (id: string) => { await page.evaluate(`document.querySelector('#who-${id}').click()`); await page.waitForFunction(`!document.documentElement.classList.contains('changing')`, undefined, { timeout: 60_000 }) }
+    const watch = async (who: string) => {
+      const seen: [number, number][] = [], from = Date.now()
+      for (let i = 0; i < 5; i++) { await page.waitForTimeout(Math.max(0, from + i * 2000 - Date.now())); seen.push(await margins(page)) }
+      if (seen.some(([a, b]) => Math.abs(a - b) > 24 || Math.min(a, b) < 12)) wrong.push(`${who} stands beside the middle at ${width}x${height}: ${seen.map((s) => s.join(' and ')).join(', ')} px are free`)
+      say(`the middle of ${width}`, who.padEnd(14), seen.map((s) => s.join(' ')).join(' | '))
+    }
+    if (half) for (const { id } of [...CAST, ...CAST]) await here(id)
+    for (const { id } of CAST.filter((_, i) => i % 2 === half)) { await here(id); await watch(id) }
+    const [id, meters] = ENDS[half]
+    await here(id)
+    await page.evaluate(`(() => { const height = document.querySelector('#height'); height.value = ${meters}; height.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+    await page.waitForFunction((meters) => document.querySelector('.stage canvas')!.getAttribute('aria-label')!.replaceAll(',', '.').includes(meters), meters.toFixed(2), { timeout: 60_000 })
+    await watch(`${id} at ${meters} m`)
     await context.close()
   }])),
   ...([[390, 844], [1440, 900]] as const).map(([width, height]): [string, () => Promise<void>] => [`words of the code, ${width}x${height}`, async () => {

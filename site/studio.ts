@@ -207,7 +207,7 @@ Object.assign(window, { STUDIO: {
     for (const human of people.humans.values()) people.remove(human)
     still = true
     const star = CAST[at], { height } = star.character.person, human = await people.add(personOf(star.character), { clothes: clothesOf(star.character) })
-    studio.look([0, height * (1 - (0.5 - FRAME.crown) * FRAME.shows), 0], FRAME.shows * height, FRAME.side)
+    studio.look([0, height * (1 - (0.5 - FRAME.crown) * FRAME.shows), FRAME.middle], FRAME.shows * height, FRAME.side)
     const open = eyes()
     meet(human, people, studio)
     awake(open)
