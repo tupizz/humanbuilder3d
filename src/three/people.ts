@@ -1,6 +1,6 @@
 /** People in a three.js scene: `People` makes and moves them, `Human` is one of them. */
 import * as THREE from 'three/webgpu'
-import { clothesOf, createCharacter, personOf, readCharacter, type Character, type CharacterMood, type CharacterMove } from '../character/character.ts'
+import { clothesOf, createCharacter, personOf, readCharacter, type Character, type CharacterClothes, type CharacterMood, type CharacterMove } from '../character/character.ts'
 import { MOVES } from '../character/lists.ts'
 import type { Action, Actions, Doing, Flight, Held, Job, Spot, Target, Vec3 } from '../human/act.ts'
 import { changePerson, createPerson, isPerson, type PersonOptions } from '../human/fields.ts'
@@ -14,6 +14,7 @@ import { createGaze, type Gaze } from '../head/gaze.ts'
 import { MOODS, type MoodName } from '../head/moods.ts'
 import type { Person } from '../person/person.ts'
 import type { Vec3 as Point } from '../person/vec.ts'
+import { orderFor, styleOf } from '../clothes/style.ts'
 import { coloursOf, SHOES } from '../clothes/colors.ts'
 import { dye } from '../render/dye.ts'
 import { hairSpec } from '../hair/spec.ts'
@@ -55,8 +56,8 @@ export interface PrepareOptions {
   /** Stops it, and drops whoever was not ready yet. */
   signal?: AbortSignal
 }
-/** Colors of the clothes. What you leave out is drawn from the seed. */
-export interface Clothes { shirt?: THREE.ColorRepresentation; trousers?: THREE.ColorRepresentation; shoes?: THREE.ColorRepresentation }
+/** A complete outfit from a character, with optional color overrides. Omitted clothes come from the seed. */
+export interface Clothes { pieces?: CharacterClothes; shirt?: THREE.ColorRepresentation; trousers?: THREE.ColorRepresentation; shoes?: THREE.ColorRepresentation }
 export interface AddOptions extends Spot {
   /** Name to find this human by in `people.humans`. */
   id?: string
@@ -269,7 +270,12 @@ export class Human {
     const { person, clothes } = this.worn, drawn = coloursOf(person.seed), color = (of: THREE.ColorRepresentation) => ({ color: `#${new THREE.Color(of).getHexString()}` })
     return createCharacter({
       name: this.called, person, mood: this.felt, move: this.going?.job.status === 'running' ? this.going.move : undefined,
-      clothes: { top: color(clothes.shirt ?? drawn.shirt), bottom: color(clothes.trousers ?? drawn.trousers), shoes: color(clothes.shoes ?? SHOES) },
+      clothes: {
+        ...clothes.pieces,
+        top: { ...clothes.pieces?.top, ...color(clothes.shirt ?? clothes.pieces?.top.color ?? drawn.shirt) },
+        bottom: { ...clothes.pieces?.bottom, ...color(clothes.trousers ?? clothes.pieces?.bottom.color ?? drawn.trousers) },
+        shoes: { ...clothes.pieces?.shoes, ...color(clothes.shoes ?? clothes.pieces?.shoes.color ?? SHOES) },
+      },
     })
   }
   /** Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`. */
@@ -359,7 +365,7 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
     if (!dropped) shown?.wear(moves)
     void learnt.then(done)
   }
-  const order = shop.make(person, {
+  const order = shop.make(orderFor(person, clothes.pieces), {
     hung(hung) {
       hangs = hung
       if (!dropped) shown?.hang(hung)
@@ -548,7 +554,7 @@ export class People {
       }
       await ready
       // where a finger is followed, whoever comes next will be too
-      if (this.held) this.shop.fit(person)
+      if (this.held) this.shop.fit(orderFor(person, clothes.pieces))
       tell(key, 'upload', 1)
     }))
   }
@@ -584,8 +590,9 @@ export class People {
     if (this.all.get(human.id) !== human) throw new Error(`"${human.id}" is not one of these people.`)
     const had = this.changes.get(human), from = had ?? human, wish: Wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: { ...from.clothes, ...clothes }, stop: new AbortController() }
     const body = hidden.get(human)!
-    // nothing but colors, and those are only values
-    if (body.exact && keyOf(wish.person, {}) === keyOf(human.person, {})) {
+    // Colors and the weave can change in place. A different cut needs its own fit and learned movements.
+    const sameCut = JSON.stringify(styleOf(wish.clothes.pieces)) === JSON.stringify(styleOf(human.clothes.pieces))
+    if (sameCut && body.exact && keyOf(wish.person, {}) === keyOf(human.person, {})) {
       this.changes.delete(human)
       had?.stop.abort()
       return body.dye(wish.clothes)
@@ -603,7 +610,7 @@ export class People {
       setTimeout(() => this.inform())
     }
     try {
-      if (wish.person.seed === human.person.seed && !this.kept.has(keyOf(wish.person, wish.clothes))) {
+      if (sameCut && wish.person.seed === human.person.seed && !this.kept.has(keyOf(wish.person, wish.clothes))) {
         if (this.held === human && this.shop.follows) {
           void this.trail(human)
           await new Promise((rest) => setTimeout(rest, REST))
