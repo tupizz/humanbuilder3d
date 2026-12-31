@@ -13,8 +13,8 @@ import { distance, type Vec3 } from '../../src/person/vec.ts'
 import { viewer } from './sight.ts'
 
 export const seeds = [3, 7, 11, 19]
-const digits = BONES.flatMap((n, i) => /^(thumb|index|middle|ring|pinky)_/.test(n) ? [i] : [])
-const angle = (a: Quat, b: Quat) => 2 * Math.acos(Math.min(1, Math.abs(a.reduce((s, x, j) => s + x * b[j], 0)))) / deg
+export const digits = BONES.flatMap((n, i) => /^(thumb|index|middle|ring|pinky)_/.test(n) ? [i] : [])
+export const angle = (a: Quat, b: Quat) => 2 * Math.acos(Math.min(1, Math.abs(a.reduce((s, x, j) => s + x * b[j], 0)))) / deg
 export const arc = (a: number, r = 3): Vec3 => [r * Math.sin(a), 1.42, r * Math.cos(a)]
 const lengths = { orbit: 840, pass: 480, reverse: 480, walk: 540, box: 420, switch: 420, crouch: 420 }
 export type Scene = keyof typeof lengths
