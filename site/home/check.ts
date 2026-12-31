@@ -245,6 +245,17 @@ const tasks: [string, () => Promise<void>][] = [
     await photo(page, 'no-scene')
     await context.close()
   }],
+  ['what is copied', async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }), page = await context.newPage()
+    for (const path of ['/', '/pt']) {
+      await page.goto(server.base + path)
+      await page.locator('.use .copy').first().click()
+      const copied = await page.evaluate(() => navigator.clipboard.readText())
+      if (copied !== 'npm install humanbuilder3d three@0.188') wrong.push(`${path}: the button copied ${copied}`)
+      say('what is copied', path, copied)
+    }
+    await context.close()
+  }],
   ['old addresses', async () => {
     const page = await browser.newPage()
     for (const [from, path] of [['/?s=7&h=1.8', '/demo?s=7&h=1.8'], ['/?view=face', '/demo?view=face'], ['/?lang=pt', '/pt'], ['/pt?s=7', '/demo?s=7'], ['/pt', '/pt'], ['/#use', '/#use']]) {

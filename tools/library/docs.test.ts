@@ -3,7 +3,9 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { program as handOut, programOf } from '../../site/code.ts'
+import { INSTALL } from '../../site/address.ts'
+import { program as handOut, programFrom, programOf } from '../../site/code.ts'
+import { cast } from '../../src/character/cast/index.ts'
 import { createCharacter, createPerson, toLink } from '../../src/index.ts'
 import { api, character, parameters } from './reference.ts'
 import { links, PAGES, portuguese, program, snippets } from './snippets.ts'
@@ -28,7 +30,7 @@ describe('the public pages', () => {
     code.forEach((s, i) => writeFileSync(join(made, `${i}.ts`), program(s)))
     // what the site hands out: with options, walking, and as the text of an address
     const people = [createPerson({ seed: 7 }), createPerson({ seed: 5, skin: { melanin: 0.9 } })]
-    const handed = [handOut(people[0], { seed: 7 }), handOut(people[0], { seed: 7 }, true), handOut(people[1], { seed: 5, skin: { melanin: 0.9 } }), handOut(people[1]), programOf(toLink(createCharacter({ name: "D'Ávila", person: people[0], move: { name: 'walk' } })))]
+    const handed = [handOut(people[0], { seed: 7 }), handOut(people[0], { seed: 7 }, true), handOut(people[1], { seed: 5, skin: { melanin: 0.9 } }), handOut(people[1]), programOf(toLink(createCharacter({ name: "D'Ávila", person: people[0], move: { name: 'walk' } }))), programFrom(cast[0]), programFrom(cast[7], { height: 2.08, weight: 90, age: 50 }, true)]
     handed.forEach((text, i) => writeFileSync(join(made, `site-${i}.ts`), text))
     const flags = '--noEmit --strict --target es2023 --module esnext --moduleResolution bundler --lib es2023,dom,dom.iterable --types three --skipLibCheck'.split(' ')
     const { stdout } = spawnSync(join(root, 'node_modules/.bin/tsc'), ['--ignoreConfig', ...flags, ...code.map((_, i) => `${i}.ts`), ...handed.map((_, i) => `site-${i}.ts`)], { cwd: made, encoding: 'utf8' })
@@ -52,7 +54,8 @@ describe('the public pages', () => {
     for (const s of of('sh')) for (const line of s.code.split('\n')) {
       const run = line.match(/^npm run ([\w:-]+)/)?.[1], where = `${s.page}:${s.line} ${line}`
       if (run) expect(s.page.startsWith('examples/') ? { dev: '' } : scripts, where).toHaveProperty(run)
-      if (/^npm install .*humanbuilder3d/.test(line)) expect(line, where).toContain(PACKAGE)
+      // the README and the start already have the name it gets on npm
+      if (/^npm install .*humanbuilder3d/.test(line)) s.page === 'README.md' ? expect(line, where).toBe(INSTALL) : expect(line, where).toContain(PACKAGE)
     }
   })
 

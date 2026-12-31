@@ -10,7 +10,7 @@ Each one has a height, weight, age, face, skin and hair that you choose. They wa
 ## Start
 
 ```sh
-npm install three@0.188 https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz
+npm install humanbuilder3d three@0.188
 ```
 
 In a page with a `<canvas>` that has a height:
