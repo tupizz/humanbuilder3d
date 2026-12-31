@@ -36,7 +36,10 @@ export function neckFold({ shirt, long, rest }: Outfit) {
       const dx = band[i + 2], dz = band[i + 3] - 0.012
       const nape = 0.006 * bow * smooth(0.055, -0.03, dz)
       const ease = 0.0045 * smooth(0.025, 0.055, Math.abs(dx)) * smooth(0.055, 0.02, dz)
-      const room = (lift[+(dx < 0)] * 0.012 + nape + ease) * band[i + 1] / Math.max(0.04, Math.hypot(dx, dz))
+      // When a clavicle rises it also picks up the side of the collar.
+      const raised = lift[+(dx < 0)]
+      cloth[v + 1] += raised * 0.004 * band[i + 1] * smooth(0.04, 0.1, Math.abs(dx))
+      const room = (raised * 0.012 + nape + ease) * band[i + 1] / Math.max(0.04, Math.hypot(dx, dz))
       cloth[v] += dx * room
       cloth[v + 2] += dz * room
     }
