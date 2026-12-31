@@ -1,6 +1,6 @@
 /**
  * node site/media.ts [cast|people|reel|body|age|hair|skin|walk|look|feel|demo|options|examples ...] : makes the pictures and films of the site from living people, with the library as it is now.
- * `cast` is everybody the start can show, and the bones the one who opens the page forms from; run it again when the cast, the light or the framing changes.
+ * `cast` is everybody the start can show, and the bones the one who opens the page forms from; run it again when the cast, the light or the framing changes. Names after it, as in `cast hugo clara`, are the only ones it takes then.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -110,7 +110,9 @@ try {
   // everybody of the start: whole and at rest for the moment before they come alive, and their face for the row
   if (wants('cast')) {
     const whole = await open(420, 800, 2 * FINER), face = await open(450, 260, FINER)
+    const some = CAST.filter(({ id }) => wanted.includes(id))
     for (const [i, star] of CAST.entries()) {
+      if (some.length && !some.includes(star)) continue
       const { id } = star, figure = await whole.evaluate(`STUDIO.star(${i})`) as object
       await whole.waitForTimeout(500)
       webp(`cast-${id}.webp`, await cut(whole, true), 72, FINER, 100)
