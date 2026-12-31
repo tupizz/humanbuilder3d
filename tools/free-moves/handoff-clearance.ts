@@ -1,15 +1,14 @@
 /** node tools/free-moves/handoff-clearance.ts
  * Nearest signed distance in mm from either hand's skin vertices to the deformed
  * thigh and knee triangles on the way up. A negative value is inside the skin.
- * Only look within 30 mm. This cannot detect crossings between sampled vertices. */
+ * The full scan looks within 65 mm. This cannot detect crossings between sampled vertices. */
 import { Box3, Triangle, Vector3 } from 'three'
 import { bone, BONES } from '../../src/body/skeleton.ts'
 import type { Pose } from '../../src/body/pose.ts'
 import { figure, type Figure } from '../preview/subjects/learned.ts'
 import { handoff, people } from './handoffs.ts'
 
-const reach = 0.03
-export function probe(f: Figure) {
+export function probe(f: Figure, reach = 0.03) {
   const { indices, skinIndex, skinWeight, positions } = f.joined
   const names = Array.from({ length: positions.length / 3 }, (_, v) => {
     let best = 4 * v
@@ -60,7 +59,7 @@ export function probe(f: Figure) {
 }
 
 if (import.meta.main) for (const person of people) {
-  const gap = probe(figure(person))
+  const gap = probe(figure(person), 0.065)
   for (const change of [94, 150]) {
     const { mind, tick } = handoff(person, 'crouch', change), rows = []
     for (let t = 0; t < change + 120; t++) {
