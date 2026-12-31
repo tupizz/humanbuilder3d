@@ -5,11 +5,11 @@ import { mkdirSync } from 'node:fs'
 import { render, type PreviewMesh, type Picture } from '../preview/raster.ts'
 import { label } from '../preview/sheet.ts'
 import { writePng } from '../preview/png.ts'
-export async function film(name: string, count: number, frame: (i: number) => Picture) {
+export async function film(name: string, count: number, frame: (i: number) => Picture, fps = 60) {
   mkdirSync('out/pr', { recursive: true })
   const first = frame(0)
   const { width, height } = first
-  const encoder = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${width}x${height}`, '-r', '60', '-i', '-', '-filter_threads', '1', '-c:v', 'libx264', '-threads', name.startsWith('close') ? '1' : '2', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `out/pr/${name}.mp4`], { stdio: ['pipe', 'ignore', 'inherit'] })
+  const encoder = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${width}x${height}`, '-r', String(fps), '-i', '-', '-filter_threads', '1', '-c:v', 'libx264', '-threads', name.startsWith('close') ? '1' : '2', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `out/pr/${name}.mp4`], { stdio: ['pipe', 'ignore', 'inherit'] })
   const done = once(encoder, 'close')
   try {
     for (let i = 0; i < count; i++) {
