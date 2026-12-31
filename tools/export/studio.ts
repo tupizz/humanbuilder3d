@@ -48,27 +48,36 @@ if (sheet.mood) {
 }
 
 const model = await new GLTFLoader().loadAsync(file + '.glb')
+const before = query.has('before') ? await new GLTFLoader().loadAsync(file.replace('/pr/', '/before/') + '.glb') : undefined
 const stage = await createStage(document.querySelector('canvas')!, { forceWebGL: true, time: 0 })
-stage.scene.add(original.object, model.scene)
-model.scene.traverse(obj => {
-  if ((obj as THREE.Mesh).isMesh) obj.castShadow = obj.receiveShadow = true
-})
+stage.scene.add(original.object)
+for (const glb of before ? [before, model] : [model]) {
+  stage.scene.add(glb.scene)
+  glb.scene.traverse(obj => {
+    if ((obj as THREE.Mesh).isMesh) obj.castShadow = obj.receiveShadow = true
+  })
+}
 const mixer = new THREE.AnimationMixer(model.scene)
+const previous = before && new THREE.AnimationMixer(before.scene)
 const lay = lying(worn, shape.body, measures, folds, whole.scale)
 const [walk] = await motions(person, measures, requested(await allowed(), sheet.move?.name === 'walk' ? sheet.move : { name: 'walk' }, []).selections, curve)
 const pause = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 async function show(picture: string, exported: boolean) {
-  const name = picture === 'walk' || picture === 'armsUp' ? picture : 'stand'
+  const shoulder = picture === 'shoulder' || picture === 'nape'
+  const name = shoulder ? 'armsUp' : picture === 'walk' || picture === 'armsUp' ? picture : 'stand'
   const step = name === 'walk' ? Math.round(walk.poses.length / 4) : 0
   const pose = name === 'walk' ? walk.poses[step] : grounded(measures, POSES[name])
   const world = forward(rest, pose)
-  original.object.visible = !exported
+  original.object.visible = !before && !exported
+  if (before) before.scene.visible = !exported
   model.scene.visible = exported
+  const active = before && !exported ? before : model
+  const player = previous && !exported ? previous : mixer
   const controls: Record<string, number> = picture === 'blink' ? { eyeBlinkLeft: 1, eyeBlinkRight: 1 } : picture === 'jaw' ? { jawOpen: 0.7 } : {}
-  if (file.endsWith('-editable')) {
+  if (file.endsWith('-editable') && (picture === 'blink' || picture === 'jaw')) {
     original.express(picture === 'jaw' ? { jaw_drop: 0.7 } : {})
     let hits = 0
-    model.scene.traverse(obj => {
+    active.scene.traverse(obj => {
       const mesh = obj as THREE.Mesh
       if (!mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return
       mesh.morphTargetInfluences.fill(0)
@@ -81,24 +90,33 @@ async function show(picture: string, exported: boolean) {
     })
     if (Object.keys(controls).length && !hits) throw new Error('No visible face controls.')
   }
-  if (!exported) {
+  if (!exported && !before) {
     original.hang({ pose, clothes: lay(pose) })
     original.pose(pose)
     original.look({ head: { yaw: 0, pitch: 0, roll: 0 }, eyes: [{ yaw: 0, pitch: 0 }, { yaw: 0, pitch: 0 }], shut: picture === 'blink' ? 1 : 0 })
   }
-  mixer.stopAllAction()
-  const clip = model.animations.find(a => a.name === name)!
-  mixer.clipAction(clip).play()
-  mixer.setTime(step / RATE)
-  model.scene.updateMatrixWorld(true)
-  const delta = BONES.map((joint, i) => model.scene.getObjectByName(joint)!.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(...world.position[i])) * 1000)
+  player.stopAllAction()
+  const clip = active.animations.find(a => a.name === name)!
+  player.clipAction(clip).play()
+  player.setTime(step / RATE)
+  const jawAngle = picture === 'jawBone' ? 0.26 : 0
+  if (jawAngle) {
+    if (!before) throw new Error('Use --before to compare the jaw bone on two GLBs.')
+    active.scene.getObjectByName('jaw')!.rotateX(jawAngle)
+  }
+  active.scene.updateMatrixWorld(true)
+  const delta = BONES.map((joint, i) => active.scene.getObjectByName(joint)!.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(...world.position[i])) * 1000)
   const high = person.height * (name === 'armsUp' ? 1.28 : 1.04), portrait = ['face', 'laugh', 'blink', 'jaw'].includes(picture)
   stage.reframe()
-  stage.look(portrait ? [0, person.height - 0.135, 0.055] : [0, high * 0.5, 0], portrait ? 0.41 : high * 1.09, name === 'walk' ? 45 : 12)
+  const neck = new THREE.Vector3(...world.position[BONES.indexOf('neck_01')])
+  if (shoulder) stage.look([0, person.height - 0.215, 0], 0.5, picture === 'nape' ? 154 : 38)
+  else if (picture === 'jawBone') stage.look([0, person.height - 0.215, 0.10], 0.27, 54)
+  else if (picture === 'neck') stage.look([0, neck.y + 0.052, neck.z + 0.04], 0.19, 8)
+  else stage.look(portrait ? [0, person.height - 0.135, 0.055] : [0, high * 0.5, 0], portrait ? 0.41 : high * 1.09, name === 'walk' ? 45 : 12)
   await pause()
   await pause()
   return {
-    name, step, controls, maxMM: Math.max(...delta), positions: Object.fromEntries(BONES.map((b, i) => [b, world.position[i]])),
+    name, step, controls, jawAngle, maxMM: Math.max(...delta), positions: Object.fromEntries(BONES.map((b, i) => [b, world.position[i]])),
     lights: [KEY, RIM].map(lamp => ({ direction: towards(lamp), color: new THREE.Color(lamp.color).toArray(), power: lamp.intensity })),
     camera: { position: stage.camera.position.toArray(), quaternion: stage.camera.quaternion.toArray(), fov: stage.camera.fov },
   }
