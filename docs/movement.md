@@ -497,7 +497,7 @@ The page has no button for taking and carrying yet: `do('take')` of the library 
 
 The studies describe real people.
 The times for our transitions and the angles for the gestures below are design targets unless attributed to a study.
-No source supplies a model, a skeleton or a face.
+Only angular samples enter the gesture player.
 
 | Action | Preparation | Stroke and hold | Release and support |
 | --- | --- | --- | --- |
@@ -575,6 +575,59 @@ That measures a toe joint, not the sole of a shoe.
 Dense keys, little high frequency noise and an almost identical cycle are consistent with baking and smoothing.
 None of those observations identifies how the original motion was made.
 
+### Measured gestures
+
+`node tools/free-moves/reach.ts` compares the first 4.1 seconds of each gesture across 24 bodies.
+The wrist height is the height of the hand joint divided by stature.
+The time is measured from the order to the highest wrist position, including the stroke.
+
+| Action | Median time to peak | Wrist height at peak, range | Median elbow bend at that instant |
+| --- | --- | --- | --- |
+| Small wave | 1.60 s | 79.4% to 86.9% | 98.9° |
+| Broad wave | 1.57 s | 97.7% to 107.0% | 44.1° |
+| Talk | 1.55 s | 68.4% to 78.2% | 91.4° |
+
+With six targets per person, 4 m ahead and 2.3 m to either side, the largest pointing error at 1.5 s was below 0.37°.
+The elbow retained 13.9° of bend.
+The targets were at heights of 0.6, 1.5 and 2.4 m.
+A separate test checks the order of the eye, head and shoulder responses against the same people at rest.
+The arm player caps retargeted angular speeds at 1.45 times the fastest sample of that channel for the action.
+The test measures the result, including the release, against a limit of 1.5.
+Pronation stops at 82° and wrist flexion and extension at 60°.
+For a hanging hand, the space beside the thigh now allows 56% of the length of the hand, with a minimum of 100 mm.
+That allowance is a fit correction.
+The old constant left a finger up to 3.72 mm inside a trouser leg for 0.80 s after returning to rest.
+
+`tools/free-moves/survey.ts` tests 20 starting ticks on each of 24 bodies for each action at 60 Hz.
+A second mover gets the same walk or rest with no gesture.
+The test follows both through the stop.
+The full matrix uses 920,760 frames.
+The table gives maxima across each group of 480 starts.
+
+| Action | Foot drift, mm | Into floor, mm | Largest acceleration, g |
+| --- | --- | --- | --- |
+| Small wave | 0.101 | 0.001 | 19.43 |
+| Broad wave | 0.101 | 0.001 | 19.87 |
+| Wave while walking | 2.94 | 0.022 | 38.14 |
+| Point | 0.101 | 0.001 | 9.52 |
+| Talk | 0.101 | 0.001 | 8.93 |
+
+The hand test uses vertices of the deformed hand and fingers against the trunk, legs and the outer surfaces of a fitted shirt and trousers.
+Depth is lateral and a crossing between vertices can escape the test.
+With `EVERY=36`, the sampling tick shifts between starts.
+It checks 25,704 poses across the five actions.
+The `dense` option checks all 2,921 frames of seven selected starts, including the person whose fingers touched the trousers.
+
+A final check uses `node tools/free-moves/watch.ts talk contacts`, or `wave`, `walk` and `point` in place of `talk`.
+It applies the clothing solver at every tick of the filmed orders, including the full 30 seconds of alternating turns and the return to rest.
+The 5,790 poses of the filmed people, the seven traces and the larger sample all had zero measured hand penetration.
+All 2,400 orders ended standing, with no joint outside its limits.
+The largest difference in foot positions against the control was below 0.001 mm.
+There were 328 starts with a one-frame reversal in a walking leg and one with a knee speed of 1.53 times the reference.
+After 31 conversations the centre of mass was a little behind the reference range for standing.
+All 360 findings occurred at the same time and with the same magnitude in the controls without gestures.
+Those gait and stance issues remain.
+
 ### Running trial and decision
 
 `Known.running(gait)` builds a separate study with only the open walk and no recorded starts or stops.
@@ -601,5 +654,8 @@ The maximum drift of a sole point while the planner marked it planted was 1.81 m
 The independent floor test also counts toes that skim the ground.
 It found 21.46 mm and 21.47 mm respectively.
 Neither run passed all the transition checks.
+The open trial also failed the clothing check.
+In four full traces after a wider sample, a hand entered a trouser leg by up to 12.18 mm and a shirt by 6.70 mm.
+The longest total contact in a trace lasted 0.52 s.
 The trial stays separate.
 The public run and its existing terms are unchanged.
