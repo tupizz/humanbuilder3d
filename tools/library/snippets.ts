@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 const root = join(import.meta.dirname, '../..')
 /** The pages for people who use the library; the others in docs/ are for people who work on it. */
-export const PAGES = ['README.md', 'CONTRIBUTING.md', 'examples/README.md', ...['api', 'character', 'install', 'parameters', 'serving-files', 'troubleshooting', 'webgl-renderer', ...['start', 'people', 'face', 'movement', 'life', 'light', 'many'].flatMap((p) => [`guide/${p}`, `guide/pt/${p}`]), ...['install', 'serving-files', 'troubleshooting', 'webgl-renderer'].map((p) => `pt/${p}`)].map((p) => `docs/${p}.md`)]
+export const PAGES = ['README.md', 'CONTRIBUTING.md', 'examples/README.md', ...['api', 'character', 'export', 'install', 'parameters', 'serving-files', 'troubleshooting', 'webgl-renderer', ...['start', 'people', 'face', 'movement', 'life', 'light', 'many'].flatMap((p) => [`guide/${p}`, `guide/pt/${p}`]), ...['install', 'serving-files', 'troubleshooting', 'webgl-renderer'].map((p) => `pt/${p}`)].map((p) => `docs/${p}.md`)]
 export const portuguese = (page: string) => page.includes('/pt/')
 
 export interface Snippet { page: string; line: number; lang: string; code: string; whole: boolean }

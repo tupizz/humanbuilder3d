@@ -12,6 +12,8 @@ npx --no-install humanbuilder3d-export person.json person.glb --size medium --ex
 From this repository, use `npm run export -- person.json person.glb --size medium --expressions`.
 The command runs locally in Node and needs no browser or graphics card.
 It writes the GLB, `person.credits.txt` and four JSON bone maps next to the GLB.
+The command writes all six files to a temporary folder beside the destination before replacing any file.
+It replaces the GLB last.
 Choose a fresh output name to keep previous exports.
 
 ## Use the library
@@ -33,7 +35,7 @@ const { glb, credits, maps, skipped } = await exportGLB(character, {
 
 The function accepts the character object or its JSON text.
 It returns the GLB as a `Uint8Array`, the credits as text and one map per program.
-In a browser, serve the package's data files and licences with its modules.
+In a browser, serve the package's data files and licenses with its modules.
 The exporter builds the meshes on the calling thread, so a web worker is a good place to call it.
 Show `CharacterError.message` as text, since it can quote the file.
 
@@ -51,8 +53,9 @@ Each GLB contains one level, so choose the size for the closest view in your sce
 
 The sheet's move always counts as a request, even with `--moves none`.
 For a still character, leave `move` out of the sheet and request no extras.
-The file uses metres, Y up and +Z forward.
+The file uses meters, Y up and +Z forward.
 The left hand is on the +X side.
+If the sheet names a garment the exporter cannot draw yet, it stops and names the garment.
 
 ## Play a clip
 
@@ -93,7 +96,7 @@ Use the destination's rest pose tools to align another rig's axes and limb angle
 
 Godot can set up the map in a script.
 
-```gdscript
+```text
 var slots = JSON.parse_string(FileAccess.get_file_as_string("res://person.godot.json"))
 var map = BoneMap.new()
 map.profile = SkeletonProfileHumanoid.new()
@@ -108,7 +111,11 @@ Keep helpers and twist bones in the skeleton even when a target has no slot for 
 ## What changes in the picture
 
 Skin pigment, creases and facial hair use vertex colors.
-PNG textures carry skin detail, the iris, hair coverage and the weave.
+PNG textures carry skin detail, the iris, hair coverage, brows and the weave.
+A second UV set places a normal map along the hems.
+The close and medium meshes also keep the cloth folds.
+The smaller meshes simplify the teeth, gums and tongue.
+For a distant character with closed lips and no editable shapes, the exporter leaves out the inside of the mouth and the lashes.
 The exported material uses ordinary metallic-roughness shading.
 Viewers that ignore `KHR_materials_specular` can show a gray sheen on hair, the eyes and the inside of the mouth.
 The eye has a painted reflection, hair cards keep a fixed orientation, and the cloth keeps the folds of the initial pose.
@@ -118,7 +125,8 @@ For parts that stay still during an expression, the exporter stores one zero dis
 The Unreal Engine 5.9 importer source shows that a target with no backing data can make the importer skip the entire face.
 We have not run that import in Unreal.
 
-The face stores its target names in `meshes[].extras.targetNames`.
+The face stores a normal change only where the expression turns a surface normal by more than one degree.
+It stores its target names in `meshes[].extras.targetNames`.
 If an importer separates the face by material, drive the same target on each part.
 Use `eyeBlinkLeft` and `eyeBlinkRight` for the lids and `jawOpen` to move the chin, lower teeth and tongue together.
 When driving the jaw bone directly, leave `jawOpen` at zero to avoid applying the movement twice.
@@ -155,6 +163,6 @@ godot --path tools/export/godot --script check.gd -- "$PWD/out/pr"
 ```
 
 Godot needs a display to take the pictures.
-The scripts import each GLB, render the poses with camera references and write per-joint distances in millimetres to `blender.json` and `godot.json`.
+The scripts import each GLB, render the poses with camera references and write per-joint distances in millimeters to `blender.json` and `godot.json`.
 They report an error for a difference over 1 mm.
 The Godot check also binds a native arm animation through the humanoid map and measures how far the hand moves.
