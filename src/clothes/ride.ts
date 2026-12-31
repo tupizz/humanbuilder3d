@@ -438,7 +438,7 @@ export function lifted(shoulder: Vec3, elbow: Vec3, down: Vec3): number {
 export const onLap = (z: number) => { const t = Math.min(1, Math.max(0, (z + 0.16) / 0.25)); return 0.7 * t + 0.3 * t * t * (3 - 2 * t) }
 
 /** Triangles of the garment beneath that lie well inside the hem of the one above, which rises with the arms and, in front, on the lap. */
-export function tucked(below: Garment, hem: number, front: number): Uint8Array {
+export function tucked(below: Garment, hem: number): Uint8Array {
   const P = below.positions
-  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => { const v = below.indices[t * 3 + k] * 3; return P[v + 1] > hem + 0.08 + front * smooth(-0.13, 0.02, P[v + 2]) }))
+  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => { const v = below.indices[t * 3 + k] * 3; return P[v + 1] > hem + 0.08 + 0.12 * smooth(-0.13, 0.02, P[v + 2]) }))
 }

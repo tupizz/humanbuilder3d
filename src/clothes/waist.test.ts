@@ -1,18 +1,19 @@
 /** A closed waist can still have a long flap or jump up between frames. */
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
+import { combinations, models, reference, steps, type Reference } from '../../tools/clothes/steps.ts'
 import { openings, subjects } from '../../tools/clothes/waist.ts'
+import * as bend from './bend.ts'
 
 const actions = ['take', 'put', 'crouch', 'squat'] as const
-// Maximum opening (mm²) and largest 60 Hz step of any hem stitch (mm),
-// measured on 4f90e5f2 in the order above. Steps rounded up to a micron.
-const limits: Record<number, number[][]> = {
-  7: [[0, 35.036], [0, 35.754], [0, 10.343], [0, 0]],
-  101: [[9, 34.737], [0, 34.895], [0, 13.205], [0, 0]],
-  76: [[0, 12.844], [0, 12.927], [0, 9.504], [0, 0]],
-  2: [[0, 83.856], [0, 81.829], [108, 109.299], [9, 0]],
-  10: [[0, 13.056], [0, 13.017], [0, 6.945], [0, 0]],
+// Maximum projected openings (mm²) on 4f90e5f2, in action order.
+const limits: Record<number, number[]> = {
+  7: [0, 0, 0, 0],
+  101: [9, 0, 0, 0],
+  76: [0, 0, 0, 0],
+  2: [0, 0, 108, 9],
+  10: [0, 0, 0, 0],
 }
 
 // Every outer front vertex, in tenths of a millimetre, from tools/clothes/front.ts.
@@ -34,12 +35,55 @@ for (const seed of subjects) describe('plain T-shirt and trousers on ' + seed, (
       for (let k = 0; k < length; k += 3) worst = Math.max(worst, Math.hypot(error(k), error(k + 1), error(k + 2)))
       expect(worst + Math.sqrt(3) * 0.05).toBeLessThanOrEqual(3)
     })
-    test(action + ' keeps the opening and the hem step within the live limits', () => {
+    test(action + ' keeps the opening within the live limit', () => {
       const rows = samples.result.filter(v => v.action === action)
-      const [opening, step] = limits[seed][i]
       expect(rows.length).toBeGreaterThan(0)
-      expect.soft(Math.max(...rows.map(v => v.area)), 'mm² at the waist').toBeLessThanOrEqual(opening)
-      expect.soft(Math.max(...rows.map(v => v.step)), 'mm per frame').toBeLessThanOrEqual(step)
+      expect.soft(Math.max(...rows.map(v => v.area)), 'mm² at the waist').toBeLessThanOrEqual(limits[seed][i])
     })
   }
 })
+
+// Peak descent and return on 91207e6c, rounded up to 1 micron. The
+// accepted deep bend already rested on the lap, unlike 774695ce.
+const crouch: Record<number, number[]> = {
+  7: [29.935, 32.735], 101: [19.905, 28.049], 76: [29.966, 29.420],
+  2: [27.469, 43.472], 77: [30.650, 36.536], 78: [49.595, 22.934], 80: [20.560, 26.493],
+}
+
+// A raised knee must not lift the front onto a non-existent lap. Checking
+// just the hem misses the sides. A maximum over the clip misses isolated
+// jumps on quiet frames. Compare every vertex with its own 60 Hz step.
+for (const { seed } of models) for (const cut of combinations) {
+  // Run the full matrix against an external capture. In the regular suite
+  // replay the regressions without relying on a second checkout.
+  const brief = seed === 7 && cut === 'plain' ? ['up', '1'] as const :
+    seed === 76 && cut === 'plain' ? ['run'] as const :
+    seed === 101 && cut === 'plain' ? ['0.25'] as const :
+    seed === 76 && cut !== 'plain' ? ['box'] as const : undefined
+  const sequence = process.env.CHECK_STEPS ? undefined : brief
+  if (!process.env.CHECK_STEPS && !sequence) continue
+  test('front and side steps on ' + seed + ' in ' + cut, async () => {
+    let live: Reference | undefined
+    if (cut === 'plain') {
+      // CHECK_STEPS points to the values measured on 774695ce by steps.ts.
+      // With no external files replay the hanging fit without lap support.
+      live = reference(String(seed))
+      if (!live) {
+        live = new Map()
+        const hanging = vi.spyOn(bend, 'lapSupport').mockReturnValue({ weight: 0, reach: 0, drop: 0 })
+        try { await steps(seed, cut, sequence, undefined, live) }
+        finally { hanging.mockRestore() }
+      }
+    }
+    const rows = await steps(seed, cut, sequence, live)
+    if (process.env.STEP_LOGS) writeFileSync(process.env.STEP_LOGS + '/' + seed + '-' + cut + '.csv',
+      rows.map(row => [seed, cut, ...Object.values(row)].join(',')).join('\n') + '\n')
+    for (const name of new Set(rows.map(row => row.name))) {
+      const deep = name === '1' || name === '1-stop'
+      const key = !live || deep ? 'peak' : 'extra'
+      const worst = rows.filter(row => row.name === name).reduce((a, b) => a[key] > b[key] ? a : b)
+      const limit = !live ? 40 : deep ? crouch[seed][Number(name === '1-stop')] : 5
+      expect.soft(worst[key], name + '#' + worst.frame + ' vertex ' + (key === 'peak' ? worst.vertex : worst.where)).toBeLessThanOrEqual(limit)
+    }
+  }, 600_000)
+}

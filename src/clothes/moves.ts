@@ -107,8 +107,9 @@ export function fitter(worn: Outfit, joined: JoinedPerson, measures: Measures, f
     for (let i = 0; i < count; i++) bent[i] = joined.positions[i] + offset[i]
     skin(bent, joined.skinIndex, joined.skinWeight, matrices, skinned)
     vertexNormals(skinned, joined.indices, normals)
-    const q = fit(skinned, normals, offset, matrices, world)
-    unbent(worn.shirt, q.shirt, matrices, out.subarray(0, first))
+    const shirt = out.subarray(0, first)
+    const q = fit(skinned, normals, offset, matrices, world, shirt)
+    unbent(worn.shirt, q.shirt, matrices, shirt)
     unbent(worn.trousers, q.trousers, matrices, out.subarray(first))
     return out
   }
