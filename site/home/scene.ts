@@ -60,15 +60,20 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   // ---- the camera
   /** The height of whoever the first screen is framed for. */
   let base = person.height, broad = 0, seen = ''
+  /** How much broader than in their picture whoever is asked for shall be, for their height. */
+  let stout = 1
+  const girth = (who: typeof person) => Math.sqrt(weigh(who) / who.height)
   const measure = () => {
     base = person.height
-    broad = BROAD.each * Math.sqrt(weigh(person) / base)
+    broad = BROAD.each * girth(person)
+    const usual = personOf(star.character)
+    stout = Math.sqrt((girth(person) / base) / (girth(usual) / usual.height))
   }
   measure()
   const root = document.documentElement, panel = hero.querySelector<HTMLElement>('.panel')!, picture = hero.querySelector<HTMLElement>('.figure')!
   /** From the first screen to the whole person, as far as the page has been scrolled. */
   const frame = () => {
-    const { clientWidth: wide, clientHeight: tall } = canvas, gone = Math.max(0, -hero.getBoundingClientRect().top), covered = panel.offsetHeight, now = [wide, tall, covered, gone, base, broad].join()
+    const { clientWidth: wide, clientHeight: tall } = canvas, gone = Math.max(0, -hero.getBoundingClientRect().top), covered = panel.offsetHeight, now = [wide, tall, covered, gone, base, broad, stout].join()
     if (!tall || now === seen) return
     seen = now
     const way = calm.matches ? Number(gone > covered / 2) : Math.min(1, gone / (covered + innerHeight * 0.2)), share = way * way * (3 - 2 * way)
@@ -80,9 +85,9 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     const floor = (FRAME.crown * tall + base * near) * (1 - share) + (tall - covered - below) * share
     studio.look([0, (floor - tall / 2) / pixels, FRAME.middle], tall / pixels, FRAME.side)
     framed()
-    // the picture that stands in for somebody who is on their way goes along
+    // the picture that stands in for somebody who is on their way goes along, and answers the finger as well as a picture can
     const size = pixels / most, crown = floor - base * pixels
-    picture.style.transform = share || near < most ? `translate(-50%, ${crown + PICTURE.above * tall - (FRAME.crown + PICTURE.above) * tall * size}px) scale(${size})` : ''
+    picture.style.transform = share || near < most || stout !== 1 ? `translate(-50%, ${crown + PICTURE.above * tall - (FRAME.crown + PICTURE.above) * tall * size}px) scale(${size * stout}, ${size})` : ''
   }
 
   /** Who is on the screen, and what the scene was last told that they do. */
@@ -163,6 +168,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     canvas.dataset.shown = `${shown.seed} ${Math.round(weigh(shown))}`
   }
   mark()
+  /** How often somebody else was asked for, and whether the last of them is still on the way. */
+  let asked = 0, coming = false
   const follow = async () => {
     const next = person
     await people.change(human, next, clothes)
@@ -199,6 +206,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     // the body under the finger goes before anybody who may come later
     preparing.abort()
     clearTimeout(soon)
+    // whoever is on their way comes first as they are, and then goes after the finger: begun anew with every step of it, they would never be there
+    if (coming) return
     soon = window.setTimeout(() => void ahead(), 1200)
     void follow()
   }
@@ -235,13 +244,23 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     if (walks) walk.click()
     else tell()
     backdrop()
-    const mine = person
-    await follow().catch((why) => console.error(why))
-    if (mine !== person) return
+    const mine = ++asked, first = person
+    coming = true
+    await people.change(human, first, clothes).catch((why) => console.error(why))
+    if (mine !== asked) return
+    shown = first
+    mark()
+    coming = false
+    if (person !== first) {
+      // the finger was on them before they came: their picture goes when their body is as it was asked for, or nearly
+      void follow()
+      for (const until = performance.now() + 500; human.shown === first && mine === asked && performance.now() < until; ) await new Promise(requestAnimationFrame)
+    }
     await drawn(studio)
     await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)))
-    if (mine !== person) return
+    if (mine !== asked) return
     root.classList.remove('changing')
+    if (walks) void say()
     settle()
   }
   hero.querySelector('.cast')!.addEventListener('change', () => void pick())
