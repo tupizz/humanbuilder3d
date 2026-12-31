@@ -3,6 +3,7 @@ import { signature } from './sign.ts'
 import { writeFileSync } from 'node:fs'
 import { patterns } from '../../src/clothes/middle.ts'
 import { outfit } from '../../src/clothes/outfit.ts'
+import { collarShell } from '../../src/clothes/levels.ts'
 import { rings } from '../../src/clothes/cut.ts'
 import { dressLayers } from '../../src/clothes/layers.ts'
 import type { Style } from '../../src/clothes/style.ts'
@@ -16,15 +17,12 @@ import { base, cut, data, plan } from '../levels/people.ts'
 
 const design = patterns(data, cut)
 const shapes = [0, 1].flatMap((sex) => [0.16, 0.42].map((fat) => shapeWhole(data, base, plan, createPerson(17, { sex, fat, age: 36 }))))
-function collapse(name: string, positions: Float32Array[], lists: Uint32Array[], targets: number[], hems: number[][] = [], folds: number[][] = [], full?: Uint32Array, band?: Uint8Array) {
+function collapse(name: string, positions: Float32Array[], lists: Uint32Array[], targets: number[], hems: number[][] = [], collar?: { indices: Uint32Array, band: Uint8Array }) {
   const count = positions[0].length / 3
   return targets.map((target, level) => {
     const idx = lists[level]
     const tri = Array.from({ length: idx.length / 3 }, (_, t) => [...idx.subarray(t * 3, t * 3 + 3)])
-    // Keep each row of the rolled edge on its own chain. In particular
-    // a stitch on the outside cannot slide onto the turned-in lining.
     const loops = rings(idx)
-    if (level === targets.length - 1) loops.push(...folds)
     const chains = loops.flatMap((ring) => ring.map((v, i): [number, number] => [v, ring.at(i - 1)!]))
     const sock = name !== 'long' && name !== 'short' && name !== 'legs'
     // Keep both sock openings at normal distance. Farther away pin a few
@@ -32,29 +30,35 @@ function collapse(name: string, positions: Float32Array[], lists: Uint32Array[],
     const preserve = name === 'long' && level <= 1 || name === 'legs' && level === 0 || sock && level === 1
     const ends = sock && level === 2 ? loops.flatMap(r => r.filter((_, i) => i % 4 === 0)) : []
     const keep = new Set(preserve ? chains.flat() : level === 0 ? hems.flat() : ends)
-    const extra = level === targets.length - 1 && folds.length
+    // Space the remaining stitches evenly around the two tightest
+    // outlines. A long chord can cut through the neck or wrist.
+    if (collar && level === 2) for (const ring of loops) {
+      const stride = collar.band[ring[0]] ? 5 : 8
+      for (let i = 0; i < ring.length; i += stride) keep.add(ring[i])
+    }
+    const extra = level === targets.length - 1 && collar
       ? [0, 1].flatMap(sex => [1.4, 2.08].map(height => {
         const { body, measures } = shapeWhole(data, base, plan, createPerson(17, { sex, age: 55, height }))
         return outfit(design({ long: true, short: false, shoe: 'plain', sock: undefined }), body, measures).shirt.positions
       })) : []
     const normals: Float32Array[] = []
-    if (extra.length && full) {
+    if (extra.length && collar) {
       // A tight turn can also reverse the normal within a single row.
       // Check the full normals used by the renderer, including the lining.
       const probes = [7, 76, 101].map(seed => {
         const { body, measures } = shapeWhole(data, base, plan, createPerson(seed))
         return outfit(design({ long: true, short: false, shoe: 'plain', sock: undefined }), body, measures).shirt.positions
       })
-      for (const p of [...positions, ...extra, ...probes]) normals.push(vertexNormals(p, full))
+      for (const p of [...positions, ...extra, ...probes]) normals.push(vertexNormals(p, collar.indices))
     }
     // Pin opposing stitches and retry with the same triangle budget.
     for (;;) {
-      const { onto, left } = reduce({ tri, count, shapes: [...positions, ...extra], weight: new Float64Array(count).fill(1), chains, chainWeight: 0.8, keep, target, slim: 0.012, turn: 0.02, long: level === targets.length - 1 ? 0.16 : 0.078 })
+      const { onto, left } = reduce({ tri, count, shapes: positions, weight: new Float64Array(count).fill(1), chains, chainWeight: 0.8, keep, target, slim: 0.012, turn: 0.02, long: level === targets.length - 1 ? 0.16 : 0.078 })
       const root = (v: number): number => onto[v] === v ? v : root(onto[v])
       const map = Uint16Array.from({ length: count }, (_, v) => root(v))
       const prior = keep.size
-      if (normals.length && band) for (let v = 0; v < band.length; v++) {
-        if (!band[v] || v === map[v]) continue
+      if (normals.length && collar) for (let v = 0; v < collar.band.length; v++) {
+        if (!collar.band[v] || v === map[v]) continue
         const a = 3 * v, b = 3 * map[v]
         if (normals.some(n => n[a] * n[b] + n[a + 1] * n[b + 1] + n[a + 2] * n[b + 2] < 0)) keep.add(v)
       }
@@ -97,25 +101,7 @@ if (import.meta.main) {
     signatures[name] = signature(name === 'long' ? pattern.shirt.pattern : pattern.trousers.pattern)
     const garments = shapes.map(({ body, measures }) => outfit(pattern, body, measures)[name === 'long' ? 'shirt' : 'trousers'])
     const g = garments[0]
-    const folds: number[][] = []
-    if (name === 'long') {
-      // The overlay is sewn in concentric rows at a fixed offset from
-      // the cut. Only the outermost row of each slice is new.
-      const depth = (v: number) => v >= g.outer && g.band[v] ? g.turnedIn.inward[v - g.outer] : Infinity
-      const seen = new Set<number>()
-      for (const d of [...new Set([...g.indices].map(depth))].sort((a, b) => a - b)) {
-        if (!Number.isFinite(d)) continue
-        const band = g.indices.filter((_, i) => {
-          const t = i - i % 3
-          return depth(g.indices[t]) <= d && depth(g.indices[t + 1]) <= d && depth(g.indices[t + 2]) <= d
-        })
-        for (const ring of rings(band)) if (!seen.has(ring[0])) {
-          folds.push(ring)
-          ring.forEach(v => seen.add(v))
-        }
-      }
-    }
-    bake(name, garments.map((g) => g.positions), targets.map((_, i) => outside(g, g.indices, name === 'long' ? Math.min(1, i) : i + 1)), [...targets], name === 'long' ? g.hems : [], folds, g.indices, g.band)
+    bake(name, garments.map((g) => g.positions), targets.map((_, i) => name === 'long' && i === 2 ? collarShell(g, g.indices) : outside(g, g.indices, name === 'long' ? i : i + 1)), [...targets], name === 'long' ? g.hems : [], name === 'long' ? g : undefined)
   }
   for (const [name, short, shoe, sock] of [['ankles', false, 'plain', 'low'], ['calves', true, 'plain', 'high'], ['covered', false, 'plain', 'high'], ['above', true, 'boot', 'high']] as const) {
     const style: Style = { long: false, shoe, short, sock }

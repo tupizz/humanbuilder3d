@@ -44,11 +44,30 @@ export function closeShirt({ shirt, long }: Outfit) {
   return long ? thinned(shirt.indices, collapse('long', 0, shirt.positions.length / 3)) : shirt.indices
 }
 
+/** At a distance the folded strip needs its outside face and both
+ * outlines. Omit the tiny turned-in rows before simplifying. Their
+ * normals point in the opposite direction to the visible fabric. */
+export function collarShell(g: Garment, list: Uint32Array) {
+  const shell = outside(g, list, 1), depth = g.turnedIn.inward
+  let proud = 0
+  for (let v = 0; v < depth.length; v++) if (g.band[v + g.outer]) proud = Math.min(proud, depth[v])
+  const visible = (v: number) => v < g.outer || depth[v - g.outer] === proud
+  let n = 0
+  for (let i = 0; i < shell.length; i += 3) {
+    const a = shell[i], b = shell[i + 1], c = shell[i + 2]
+    if (!visible(a) || !visible(b) || !visible(c)) continue
+    shell[n++] = a
+    shell[n++] = b
+    shell[n++] = c
+  }
+  return shell.subarray(0, n)
+}
+
 /** The high collar is part of the silhouette even in the lightest mesh. */
 export function reducedCloth(g: Garment, list: Uint32Array, maps: Uint16Array[], collar: boolean) {
   if (!collar || !maps.length) return reduced(g, list, maps)
   const normals = vertexNormals(g.positions, list), shell = outside(g, list, 1)
-  return maps.map((map) => upright(thinned(shell, map), g.positions, normals))
+  return maps.map((map, i) => upright(thinned(i === 1 ? collarShell(g, list) : shell, map), g.positions, normals))
 }
 
 export function layerLevels({ lists, positions, reduction }: Layer) {
