@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { link, readFile, rename, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
-import { createCharacter, readCharacter, writeCharacter } from '../../src/index.ts'
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { createCharacter, personOf, readCharacter, weigh, writeCharacter } from '../../src/index.ts'
 import { session, teacher } from './client.ts'
 
 test('the tool list and options work before creating a character', async (t) => {
@@ -80,4 +81,44 @@ test('relative, absolute, linked and replaced paths cannot leave the chosen dire
   await ok('save', { file: 'outside.json' })
   assert.equal(await readFile(outside, 'utf8'), original)
   assert.equal(await readFile(join(moved, 'outside.json'), 'utf8'), writeCharacter(createCharacter(teacher)))
+})
+
+function character([item]: CallToolResult['content']) {
+  assert(item.type === 'text')
+  return readCharacter(JSON.parse(item.text).character)
+}
+
+test('create and change accept kilograms and keep only the derived body composition', async (t) => {
+  const { ok, error, root } = await session(t)
+  const before = character(await ok('create', { person: { sex: 0, weight: 60 }, mood: { name: 'smile' } }))
+  assert(Math.abs(weigh(personOf(before)) - 60) < 1e-6)
+  const after = character(await ok('change', { person: { weight: 65 } }))
+  assert(Math.abs(weigh(personOf(after)) - 65) < 1e-6)
+  const { fat, muscle } = after.person
+  assert.deepEqual(after, { ...before, person: { ...before.person, fat, muscle } })
+  const taller = character(await ok('change', { person: { height: 1.7, weight: 66, fat: 0.3 } }))
+  assert.equal(taller.person.height, 1.7)
+  assert.equal(taller.person.fat, 0.3)
+  assert(Math.abs(weigh(personOf(taller)) - 66) < 1e-6)
+  await error(/weight/, 'change', { person: { weight: 3 } })
+  await error(/weight.*fat.*muscle/, 'change', { person: { weight: 60, fat, muscle } })
+  await ok('save', { file: 'woman.json' })
+  assert.equal(await readFile(join(root, 'woman.json'), 'utf8'), writeCharacter(taller))
+  const [options] = await ok('options')
+  assert(options.type === 'text')
+  assert.equal(JSON.parse(options.text).person.properties.weight.type, 'number')
+})
+
+test('only a successful create without a seed advances the session counter', async (t) => {
+  const { ok, error } = await session(t)
+  const first = character(await ok('create')).person.seed
+  assert.equal(character(await ok('change', { name: 'Ada' })).person.seed, first)
+  assert.equal(character(await ok('create', { person: { seed: 0 } })).person.seed, 0)
+  await error(/seed/, 'create', { person: { seed: null } })
+  await error(/smile/, 'create', { mood: { name: 'smille' } })
+  const second = character(await ok('create', { person: { age: 52 } })).person.seed
+  assert.equal(second, first + 1)
+  assert.equal(character(await ok('create')).person.seed, second + 1)
+  const fresh = await session(t)
+  assert.equal(character(await fresh.ok('create')).person.seed, first)
 })

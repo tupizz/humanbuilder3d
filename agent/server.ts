@@ -18,9 +18,9 @@ function tool(name: string, description: string, properties: Record<string, obje
   return { name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false } }
 }
 const tools = [
-  tool('options', 'List the fields, units, ranges and accepted names of a finished character. Send just the fields you want to create or change.'),
-  tool('create', 'Make a new current character. A seed supplies any missing values.', fields),
-  tool('change', 'Change just the given fields on the current character. Clear name, mood or move with null.',
+  tool('options', 'List the fields, units, ranges and accepted names for create and change. Send just the fields you want to create or change.'),
+  tool('create', 'Create a new person each time. Omit person.seed for a fresh seed or supply it to reproduce a character.', fields),
+  tool('change', 'Keep the same person and change only the given fields. Clear name, mood or move with null.',
     { ...fields, name: { type: ['string', 'null'] }, mood: { ...fields.mood, type: ['object', 'null'] }, move: { ...fields.move, type: ['object', 'null'] } }),
   tool('photo', 'Return a PNG of the current character. A pose previews a move at the given time without changing the sheet.', {
     view: { type: 'string', enum: views, default: 'body' }, move: fields.move,
@@ -34,7 +34,7 @@ const tools = [
   tool('save', 'Write the current character to a file, replacing any existing copy.', { file }, ['file']),
 ]
 
-let current: Character | undefined
+let current: Character | undefined, nextSeed = 1
 const data = (value: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
 async function run(name: string, args: Args, signal: AbortSignal): Promise<CallToolResult> {
   const spec = tools.find((t) => t.name === name)
@@ -43,8 +43,10 @@ async function run(name: string, args: Args, signal: AbortSignal): Promise<CallT
   const unknown = Object.keys(args).find((key) => !keys.includes(key))
   if (unknown !== undefined) throw new RequestError(`Unknown field ${JSON.stringify(unknown.slice(0, 60))}. ${name} takes ${keys.join(', ') || 'no fields'}.`)
   if (name === 'options') return data(choices())
-  if (name === 'create') current = create(args)
-  else if (name === 'open') current = await load(await filename(args.file, 'json'))
+  if (name === 'create') {
+    current = create(args, nextSeed)
+    if (!args.person || !Object.hasOwn(args.person, 'seed')) nextSeed++
+  } else if (name === 'open') current = await load(await filename(args.file, 'json'))
   else {
     if (!current) throw new RequestError('Use create or open first.')
     if (name === 'photo' || name === 'play') return capture(current, args, name === 'play', signal)

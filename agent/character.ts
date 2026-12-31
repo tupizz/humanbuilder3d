@@ -1,4 +1,4 @@
-import { characterSchema, createCharacter, readCharacter, type Character, type PersonOptions } from '../src/index.ts'
+import { changePerson, characterSchema, createCharacter, personOf, readCharacter, type Character, type PersonOptions } from '../src/index.ts'
 import { RequestError } from './files.ts'
 
 export type Args = Record<string, unknown>
@@ -17,27 +17,37 @@ function merge(base: Args, patch: Args): Args {
 export function edit(current: Character, args: Args): Character {
   const base = { ...current }
   if (object(args.move) && args.move.name !== undefined && args.move.name !== base.move?.name) delete base.move
+  if (object(args.person) && args.person.weight !== undefined) {
+    // The sheet stores fat and muscle. Only constraints in this request
+    // should count toward the two values changePerson accepts.
+    const { weight, ...patch } = args.person
+    const constraints = Object.fromEntries(Object.entries(patch).filter(([key]) => ['sex', 'height', 'fat', 'muscle'].includes(key)))
+    const { fat, muscle } = changePerson(personOf(current), { ...constraints, weight } as PersonOptions)
+    args = { ...args, person: { ...patch, fat, muscle } }
+  }
   const next = merge(base, args)
   if (!base.mood && object(args.mood)) next.mood = { strength: 1, ...args.mood }
   for (const field of ['move', 'mood', 'name']) if (next[field] === null) delete next[field]
   return readCharacter(next)
 }
 
-export function create(args: Args): Character {
+export function create(args: Args, seed: number): Character {
   const given = args.person === undefined ? {} : args.person
   if (!object(given)) throw new RequestError('person takes an object, for example {"seed":7}.')
   // Draw defaults with the actual body options. Posture, face and bald belong
   // to the sheet, not to PersonOptions. The final read checks those fields too.
-  const options = { ...given }
+  const options: Args = { seed, ...given }
   delete options.posture
   delete options.face
   if (object(options.hair) && options.hair.style === 'bald') options.hair = { ...options.hair, style: undefined }
   const base = createCharacter({ person: options as PersonOptions })
-  return edit(base, { ...args, person: { ...given, sex: base.person.sex } })
+  const { weight, ...patch } = given
+  return edit(base, { ...args, person: { ...patch, sex: base.person.sex } })
 }
 
 export function choices() {
-  const { properties } = characterSchema() as { properties: Args }
+  const { properties } = characterSchema() as { properties: Args & { person: { properties: Args } } }
   const { person, clothes, mood, move, name } = properties
+  person.properties.weight = { type: 'number', description: 'Kilograms. Give at most two of weight, fat and muscle. The sheet stores fat and muscle.' }
   return { name, person, clothes, mood, move }
 }
