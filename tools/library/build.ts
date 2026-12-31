@@ -105,7 +105,7 @@ mkdirSync(join(out, 'cast'))
 for (const f of readdirSync(join(root, CAST))) if (f.endsWith('.json')) copyFileSync(join(root, CAST, f), join(out, 'cast', f))
 
 // ---- what npm needs, taken from the one package.json
-const { name, version, description, keywords, repository, homepage, bugs, author, license, peerDependencies, peerDependenciesMeta } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+const { name, version, description, keywords, repository, homepage, bugs, author, license, publishConfig, peerDependencies, peerDependenciesMeta } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 writeFileSync(join(out, 'package.json'), `${JSON.stringify({
   name, version, description, keywords, repository, homepage, bugs, author, license, type: 'module', sideEffects: false,
   exports: {
@@ -124,7 +124,7 @@ writeFileSync(join(out, 'package.json'), `${JSON.stringify({
   },
   types: './types/index.d.ts', main: './dist/index.js', module: './dist/index.js',
   files: ['dist', 'types', 'cast', 'schema', 'licenses', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt'],
-  peerDependencies, peerDependenciesMeta,
+  peerDependencies, peerDependenciesMeta, publishConfig,
 }, null, 2)}\n`)
 // the package has no docs folder, so its links lead to the repository
 writeFileSync(join(out, 'README.md'), readFileSync(join(root, 'README.md'), 'utf8').replace(/\]\((?!https?:|#)([^)]+)\)/g, (_, to: string) => `](https://github.com/tupizz/humanbuilder3d/${/\.(jpg|png)$/.test(to) ? 'raw' : 'blob'}/main/${to})`))
