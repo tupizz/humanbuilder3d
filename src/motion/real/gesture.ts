@@ -244,7 +244,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   const speaking = () => request.action !== 'talk' || request.turn === undefined || turn % 2 === request.turn
   const active = () => speaking() && (request.action === 'point' || elapsed < duration)
   const shoulderTime = 0.24
-  let opening = false, walking = false, time = 0, settling = 0, direction = 0
+  let opening = false, walking = 0, time = 0, settling = 0, direction = 0
   const releaseTime = point?.fall ?? 0.7
   const cue = measured ? gaze : 0, delay = cue + (point?.headLead ?? 0)
   return {
@@ -269,7 +269,8 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       // again at the speed of the incoming wave doubles the angular speed.
       if (!time && request.action === 'wave') opening = (input.angles[request.side ?? 'r']?.arm?.fist ?? 0) > 0.5
       time += dt
-      if (request.action === 'wave' && (input.state === 'walk' || request.speed !== undefined)) walking = true
+      // A long standing wave can turn into a walking wave on any tick.
+      if (request.action === 'wave' && (walking || input.state === 'walk' || request.speed !== undefined)) walking += dt
       if (released >= 0) released += dt
       if (released >= releaseTime && !walking) return input
       let base = input
@@ -278,9 +279,12 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         const hands: Partial<Record<Side, Arm>> = {}
         // A braking step can outlast the wave. Protect the fingers through footfall
         // without extending the command or delaying the next gesture.
-        if (released >= releaseTime && (settling || (input.state === 'stand' && input.speed < 0.05) || released > 2.4)) settling += dt
-        if (settling >= 1) return input
-        const by = gentle(time / shoulderTime) * gentle(1 - settling)
+        // A crouch already guides both hands to the knees. Give it the
+        // shoulders during the first 0.4 s of the descent.
+        if (released >= 0 && input.state === 'crouch') settling += dt / 0.4
+        else if (released >= releaseTime && (settling || (input.state === 'stand' && input.speed < 0.05) || released > 2.4)) settling += dt
+        if (settling >= 1 && released >= releaseTime) return input
+        const by = gentle(walking / shoulderTime) * gentle(1 - settling)
         for (const s of SIDES) {
           const a = input.angles[s]!.arm!
           hands[s] = { ...a, abd: mix(a.abd!, Math.max(a.abd!, 16 * deg), by), rot: mix(a.rot!, Math.min(a.rot!, 5 * deg), by) }
