@@ -1,4 +1,5 @@
 /** Two fixed views of the same clock, from order to rest. The preview uses our learned skin in clay. */
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { forward } from '../../src/body/pose.ts'
 import { inverse, rotate } from '../../src/body/quat.ts'
 import { bone } from '../../src/body/skeleton.ts'
@@ -16,10 +17,14 @@ import { film, views } from './film.ts'
 import { runner } from './run.ts'
 
 const action = process.argv[2], still = process.argv[3] === 'sheet'
+const audit = process.argv[3] === 'contacts' ? (await import('./clothing.ts')).sensor : undefined
+const traces: { seed: number; count: number; hits: { tick: number; hand: number; skin: number; shirt: number; trousers: number }[] }[] = []
 const live = action === 'talk' ? 30 : action === 'wave' ? 4 : action === 'walk' ? 7 : 4
 const end = 30 + live * 60, frames = end + (action === 'walk' ? 270 : 120)
 const actors = (action === 'talk' ? [sample[4], sample[13]] : action === 'wave' ? [runner, sample[8]] : [runner]).map((p, i) => {
   const body = figure(p), { rest } = body, head = bone('head'), pivot = rest[head]
+  const check = audit?.(body), trace: typeof traces[number] = { seed: p.seed, count: 0, hits: [] }
+  traces.push(trace)
   const materials = clay(body.joined.positions)
   const gaze = createGaze(p.seed, { eyes: [rest[bone('eye_l')], rest[bone('eye_r')]], pivot })
   const mind = new Mind(p, body.measures, {}, here)
@@ -39,6 +44,13 @@ const actors = (action === 'talk' ? [sample[4], sample[13]] : action === 'wave' 
     const target = mind.pointing
     const finger = target && add(pivot, rotate(inverse(rotation[head]), sub(mind.inside(placeOf(target)), position[head])))
     const look = gaze.advance(1 / 60, { finger })
+    if (check) {
+      const world = forward(rest, { rotations: turnHead(pose.rotations, look.head), translation: pose.translation })
+      check(world).forEach((depths, hand) => {
+        if (Math.max(depths.skin, depths.shirt, depths.trousers) > 0) trace.hits.push({ tick, hand, ...depths })
+      })
+      trace.count++
+    }
     if (!show) return []
     const [x, y, z] = pose.translation
     const at = { rotations: turnHead(pose.rotations, look.head), translation: [x, y, z - mind.at[2]] as Vec3 }
@@ -50,7 +62,12 @@ const actors = (action === 'talk' ? [sample[4], sample[13]] : action === 'wave' 
   }
 })
 const frame = (tick: number, show = true) => actors.flatMap(takes => takes(tick, show))
-if (still) {
+if (audit) {
+  for (let i = 0; i < frames; i++) frame(i, false)
+  mkdirSync('out/pr', { recursive: true })
+  writeFileSync('out/pr/' + action + '-contacts.json', JSON.stringify({ action, fps: 60, traces }))
+  if (traces.some(t => t.hits.length)) throw new Error('Hand contact in ' + action)
+} else if (still) {
   const rows = []
   for (let i = 0; i <= 246; i++) {
     const pictures = frame(i, [60, 97, 121, 153, 204].includes(i))
