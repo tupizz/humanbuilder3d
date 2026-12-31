@@ -856,16 +856,7 @@ export class People {
   }
   /** What the source says plus what is left of the change: it starts with the value and the speed the body had. */
   private blend(now: Body): Body {
-    const body = Object.fromEntries(Object.entries(now).map(([n, v]) => [n, v + this.rests(n, this.t)]))
-    // A hand coming in fast from the knee can swing through the thigh before
-    // clearance reacts. Give the first strides room beside the resting arm.
-    if (this.fromKnees && this.source instanceof Playing && this.source.piece.kind === 'start') {
-      for (const s of SIDES) {
-        const key = `${s}.abd`
-        body[key] += smooth(this.t / 0.16) * Math.max(0, this.ease.body[key] + 4 * deg - body[key])
-      }
-    }
-    return body
+    return Object.fromEntries(Object.entries(now).map(([n, v]) => [n, v + this.rests(n, this.t)]))
   }
 
   /** Where the eyes look, as far as neck and head turn: somebody bent double looked at the wall by arching the upper back too, which our trunk does not have. */
@@ -1003,6 +994,15 @@ export class People {
     position[1] -= this.sag
     const arm = (s: Side): ArmGoal => ({ ...(Object.fromEntries(ARM.map((n) => [n, b[`${s}.${n}`]])) as Arm), elbow: Math.max(2 * deg, b[`${s}.elbow`]) })
     const hands = { l: arm('l'), r: arm('r') }, gaze = this.sight(b, pelvis, spine, dt)
+    // A hand swinging in from the knee can reach the thigh before clearance
+    // reacts. Open towards five degrees beyond rest and let the gait inherit
+    // that room. Limit the correction while the elbow is still bent.
+    if (this.fromKnees && this.source instanceof Playing && this.source.piece.kind === 'start') {
+      for (const s of SIDES) {
+        const extra = this.ease.body[`${s}.abd`] + 5 * deg - hands[s].abd!
+        this.clear.out[s] = Math.max(this.clear.out[s], smooth(this.t / 0.16) * Math.min(9 * deg, extra))
+      }
+    }
     // a pose of the gait keeps its hands out of the body by itself: once the change is over ours has nothing to add, and was a jump of 8 mm as it ended
     const own = this.yields()
     const arms = (s: Side): ArmGoal => {
