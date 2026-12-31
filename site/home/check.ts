@@ -152,6 +152,26 @@ async function margins(page: Page): Promise<[number, number]> {
     return [Math.round(left / scale), Math.round((width - 1 - right) / scale)] as [number, number]
   }, png)
 }
+/** How wide, how tall and how large whoever stands above the cast is, and the time at which it was seen, once `alone` ran. */
+interface Seen { at: number; value: number; came: boolean; wide: number; tall: number; area: number }
+async function outline(page: Page): Promise<Seen> {
+  const png = (await page.screenshot({ scale: 'css' })).toString('base64')
+  return page.evaluate(async (png) => {
+    const { VALUE: value = 0 } = window as unknown as { VALUE?: number }, at = performance.now(), came = !document.documentElement.classList.contains('changing')
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), { width } = image, height = Math.round(document.querySelector('.cast')!.getBoundingClientRect().top) - 2, to = new OffscreenCanvas(width, height).getContext('2d')!
+    to.drawImage(image, 0, 0)
+    const { data } = to.getImageData(0, 0, width, height)
+    let left = width, right = -1, top = height, bottom = -1, area = 0
+    for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - data[0]) + Math.abs(data[i + 1] - data[1]) + Math.abs(data[i + 2] - data[2]) > 90) {
+      const x = (i / 4) % width, y = Math.floor(i / 4 / width)
+      area++
+      left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y)
+    }
+    return { at, value, came, wide: right - left, tall: bottom - top, area }
+  }, png)
+}
+/** Milliseconds in which the finger goes to one end; SLOW=20000 where a processor draws. */
+const SLOW = Number(process.env.SLOW ?? 1600), REST = SLOW / 2
 const tasks: [string, () => Promise<void>][] = [
   // the longest and the shortest name that a cast may have, and the ones it has
   ...[['Jô', 'Maximiliana'], CAST.map(({ character }) => character.name!)].map((names): [string, () => Promise<void>] => [`the name: ${names}`, async () => {
@@ -269,6 +289,46 @@ const tasks: [string, () => Promise<void>][] = [
     await page.waitForFunction((meters) => document.querySelector('.stage canvas')!.getAttribute('aria-label')!.replaceAll(',', '.').includes(meters), meters.toFixed(2), { timeout: 60_000 })
     await watch(`${id} at ${meters} m`)
     await context.close()
+  }])),
+  // the body follows the finger, also that of somebody who was chosen a moment ago and is still on the way
+  ...([[390, 844], [1440, 900]] as const).flatMap(([width, height]) => (['weight', 'height', 'age'] as const).map((what): [string, () => Promise<void>] => [`the finger, ${what} ${width}x${height}`, async () => {
+    for (const wait of [500, 1500, 4000]) {
+      const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage(), where = `${what} at ${width}, ${wait} ms after the tap`
+      await page.goto(server.base)
+      await until(page)
+      await page.evaluate(alone)
+      await page.evaluate(`scrollTo({ top: document.querySelector('.panel').offsetHeight + innerHeight * 0.3, behavior: 'instant' })`)
+      // the finger goes up, rests, comes back and lets go, all timed in the page: pictures of it take their time
+      const from = await page.evaluate(async ({ what, wait, SLOW, REST }) => {
+        const pause = (ms: number) => new Promise((next) => setTimeout(next, ms))
+        for (const [i, id] of ['oscar', 'nilo', 'alma'].entries()) { if (i) await pause(900); document.querySelector<HTMLInputElement>(`#who-${id}`)!.click() }
+        const input = document.querySelector<HTMLInputElement>(`#${what}`)!, a = Number(input.value), z = a + (Number(input.max) - a) * 0.8, start = performance.now() + wait
+        const go = () => {
+          const t = performance.now() - start, p = Math.min(1, Math.max(0, t < SLOW + REST ? t / SLOW : 1 - (t - SLOW - REST) / SLOW))
+          if (t > 0 && Number(input.value) !== a + (z - a) * p) {
+            const before = input.value
+            input.value = String(a + (z - a) * p)
+            if (input.value !== before) input.dispatchEvent(new Event('input', { bubbles: true }))
+          }
+          Object.assign(window, { VALUE: Number(input.value) })
+          if (t < 2 * SLOW + REST) requestAnimationFrame(go)
+        }
+        go()
+        return start
+      }, { what, wait, SLOW, REST })
+      const seen: Seen[] = [], end = 2 * SLOW + REST
+      do seen.push(await outline(page)); while (seen.at(-1)!.at < from + end + REST + 1000)
+      const size = ({ wide, tall, area }: Seen) => (what === 'weight' ? wide : what === 'height' ? tall : area), part = (a: number, b: number) => seen.filter(({ at }) => at > from + a && at < from + b)
+      const mean = (list: Seen[]) => list.reduce((sum, s) => sum + size(s), 0) / list.length
+      // as they came, at the far end, and again as they came; and half way there, while the finger moves
+      const rest = size(seen.at(-1)!), far = mean(part(SLOW + REST / 2, SLOW + REST)), moving = mean(part(SLOW * 0.6, SLOW)), back = mean(part(SLOW * 1.4 + REST, end)), least = what === 'age' ? 0.01 : 0.03
+      say(`the ${where}`, `${rest} at rest, ${(moving / rest).toFixed(3)} on the way, ${(far / rest).toFixed(3)} at the end, ${(back / rest).toFixed(3)} on the way back, in ${seen.length} pictures`)
+      if (process.env.EACH) say('', seen.map((s) => `${Math.round(s.at - from)}:${s.value}${s.came ? '' : '*'}=${s.wide}/${s.tall}/${s.area}`).join(' '))
+      if (!seen.at(-1)!.came) wrong.push(`${where}: they never came, their picture still stands there`)
+      if (!(Math.abs(far / rest - 1) > least)) wrong.push(`${where}: the body is the same at the end, ${far} and ${rest} at rest`)
+      if (!(Math.abs(moving / rest - 1) > least / 2)) wrong.push(`${where}: the body does not go with the finger, ${moving} on the way and ${rest} at rest`)
+      await context.close()
+    }
   }])),
   ...([[390, 844], [1440, 900]] as const).map(([width, height]): [string, () => Promise<void>] => [`words of the code, ${width}x${height}`, async () => {
     const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage()
