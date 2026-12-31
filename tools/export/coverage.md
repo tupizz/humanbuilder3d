@@ -28,14 +28,14 @@ Check the pictures too, since the same average could hide patches of missing hai
 ## Reproduce
 
 Keep the GLBs from `verify.ts` at the reference revision in `out/before`.
-Generate the nine new sheets at that revision with `node tools/export/hair-cases.ts out/before` using the current test script.
+Generate the ten new sheets at that revision with `node tools/export/hair-cases.ts out/before` using the current test script.
 Then run the following on the changed exporter.
 
 ```sh
 node tools/export/verify.ts
 node tools/export/hair-cases.ts out/pr
 node tools/export/compare.ts --sweep sample-08 short-dark short-light stubble full gray
-node tools/export/compare.ts --hair sample-08 short-dark short-light stubble full gray straight wavy coily salt-pepper
+node tools/export/compare.ts --hair sample-08 short-dark short-light stubble full gray straight wavy coily salt-pepper wavy-fringe
 node tools/export/compare.ts --faces sample-01 sample-02 sample-03 sample-05 sample-06 laugh
 node tools/export/coverage-check.ts
 ```
@@ -46,3 +46,5 @@ The raw JSON includes region bounds in pixels from the lower left and individual
 The CSV repeats the mask result for each light.
 The gray preset produced a uniform color, so a seventh beard with mixed pigmentation checks the same ten-point limit separately.
 Keep it out of the original six-person averages.
+The first wavy draw has a receding hairline.
+Keep that case and use the next wavy draw for bangs across the forehead.

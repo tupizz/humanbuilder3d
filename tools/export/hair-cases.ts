@@ -17,6 +17,7 @@ const samples = [
   ['wavy', 28, { beard: 'none', style: 'curlytop', type: 'wavy' }],
   ['coily', 21, { beard: 'none', style: 'curlytop', type: 'coily' }],
   ['salt-pepper', 51, { beard: 'short', color: 'darkbrown', style: 'brushed', type: 'wavy' }],
+  ['wavy-fringe', 28, { beard: 'none', style: 'curlytop', type: 'wavy' }],
 ] as const satisfies readonly (readonly [string, number, HairOptions])[]
 const validator = createRequire(import.meta.url)('../../out/validator/node_modules/gltf-validator')
 const folder = process.argv[2]
