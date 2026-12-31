@@ -107,6 +107,7 @@ Keep helpers and twist bones in the skeleton even when a target has no slot for 
 Skin pigment, creases and facial hair use vertex colors.
 PNG textures carry skin detail, the iris, hair coverage and the weave.
 The exported material uses ordinary metallic-roughness shading.
+Viewers that ignore `KHR_materials_specular` can show a gray sheen on hair, the eyes and the inside of the mouth.
 The eye has a painted reflection, hair cards keep a fixed orientation, and the cloth keeps the folds of the initial pose.
 Close up, you can see less depth in the eyes, less light through the skin, changes in curls and fewer small folds when an arm moves.
 

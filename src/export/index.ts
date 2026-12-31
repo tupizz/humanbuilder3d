@@ -53,7 +53,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const materials = {
     skin: doc.material('Skin', 0.58, undefined, doc.texture('Complexion', skin)),
     eye: doc.material('Eyes', 0.35, undefined, doc.texture('Iris', eyes)),
-    hair: doc.material('Hair', 0.83, undefined, doc.texture('Strands', locks), false, true),
+    hair: doc.material('Hair', 0.83, undefined, doc.texture('Strands', locks), { cutoff: 0.32, specular: hair.spec.curl === 'straight' ? 0.55 : 0.42 }),
   }
   const fabric = doc.texture('Weave', cloth)
   const world = forward(rest, pose), matrices = skinMatrices(rest, world)
@@ -85,7 +85,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
     facing(g)(positions, matrices, normals)
     if (!level) relief(worn, shirt, creased(world.position), normals)
     for (let i = 0; i < positions.length; i += 3) uv.set([(positions[i] + 0.45 * positions[i + 2]) * 39, positions[i + 1] * 39], i / 3 * 2)
-    doc.mesh(name, [{ ...g, positions, indices, normals, uv, material: doc.material(name, 0.91, linear(colors[key]), fabric, true) }])
+    doc.mesh(name, [{ ...g, positions, indices, normals, uv, material: doc.material(name, 0.91, linear(colors[key]), fabric, { doubleSided: true }) }])
   }
   doc.mesh('hair-head', [{ ...ribbons(hair, 'head', level), material: materials.hair }])
   const delta = new Float32Array(whole.worn.positions.length)

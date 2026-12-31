@@ -5,6 +5,12 @@ import { vertexNormals } from '../person/part.ts'
 import { add, sub, type Vec3 } from '../person/vec.ts'
 import { RATE, type Clip } from './motion.ts'
 
+interface Finish {
+  doubleSided?: boolean
+  cutoff?: number
+  specular?: number
+}
+
 export interface Surface {
   positions: Float32Array
   indices: Uint32Array
@@ -144,9 +150,15 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
       const source = images.push({ name, bufferView: view(png), mimeType: 'image/png' }) - 1
       return textures.push({ source }) - 1
     },
-    material(name: string, roughnessFactor: number, rgb: number[] = [1, 1, 1], texture?: number, doubleSided = false, mask = false) {
+    material(name: string, roughnessFactor: number, rgb: number[] = [1, 1, 1], texture?: number, finish: Finish = {}) {
       const baseColorTexture = texture === undefined ? undefined : { index: texture }
-      return materials.push({ name, doubleSided, pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor, baseColorFactor: [...rgb, 1], baseColorTexture }, ...(mask && { alphaMode: 'MASK', alphaCutoff: 0.32 }) }) - 1
+      const { doubleSided = false, cutoff, specular } = finish
+      return materials.push({
+        name, doubleSided,
+        pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor, baseColorFactor: [...rgb, 1], baseColorTexture },
+        ...(cutoff !== undefined && { alphaMode: 'MASK', alphaCutoff: cutoff }),
+        ...(specular !== undefined && { extensions: { KHR_materials_specular: { specularFactor: specular } } }),
+      }) - 1
     },
     mesh(name: string, parts: Surface[], targetNames?: string[], weights?: number[]) {
       const primitives = parts.filter(s => s.indices.length).flatMap(primitive)
@@ -177,6 +189,7 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
     finish() {
       const json = encode(JSON.stringify({
         asset: { version: '2.0', generator: 'humanbuilder3d', copyright }, scene: 0, scenes: [scene],
+        ...(materials.some(m => m.extensions) && { extensionsUsed: ['KHR_materials_specular'] }),
         nodes, meshes, skins, materials, images, textures, animations, accessors, bufferViews, buffers: [{ byteLength: length }],
       }))
       const bytes = padded(json.length), file = new Uint8Array(28 + bytes + length)

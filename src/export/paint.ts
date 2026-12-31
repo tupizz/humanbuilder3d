@@ -113,6 +113,8 @@ export function ribbons(hair: HairData, part: Part, level: number) {
   const r = hair.parts[part], { wide, share } = farOf[part]([0.00012, 0.003, 0.012][level])
   const { positions: p, tangents: t, mass, hair: h, skinIndex, skinWeight } = r
   const positions = p.slice(), normals = new Float32Array(p.length), color = normals.slice(), uv = new Float32Array(p.length / 3 * 2)
+  // A fixed card loses light between strands, especially in dark hair pulled straight.
+  const gain = hair.spec.curl === 'straight' ? 1.4 : 1.25
   const grey = greyOf(part, hair.spec, hair.spec.grey)
   for (let i = 0; i < p.length / 3; i++) {
     const a = i * 3, b = i * 4, tangent: Vec3 = [t[a], t[a + 1], t[a + 2]], out: Vec3 = [mass[b], mass[b + 1], mass[b + 2]]
@@ -127,7 +129,7 @@ export function ribbons(hair: HairData, part: Part, level: number) {
     for (let k = 0; k < 3; k++) {
       positions[a + k] += (across[k] + roll * turn[k]) * width * side
       normals[a + k] = out[k] + (curled ? 0.36 : 0.12) * across[k] * (side - roll)
-      color[a + k] = clamp(tone[k] ** 0.64 * (0.76 + 0.44 * mass[b + 3]), 0, 1)
+      color[a + k] = clamp(gain * tone[k] ** 0.64 * (0.76 + 0.44 * mass[b + 3]), 0, 1)
     }
     uv.set([(h[b + 1] + side * 0.49 + 0.5) / ATLAS_COLUMNS, h[b + 2]], i * 2)
   }
