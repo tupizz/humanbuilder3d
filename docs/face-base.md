@@ -160,8 +160,11 @@ The page moves a face on the processor, in the same buffer as the lids.
 `muscles` in `src/head/base/muscles.ts` cuts the moves that the expressions use out of the model once for everybody, and `src/render/faced.ts` adds them up for one person, together with the lining and the normals.
 Brows, beard, moustache, lashes and what lies on the lids go with the skin at the root of each hair; only the jaw carries the lower teeth and the tongue.
 Whoever shows nothing has none of it: no table, no fitted mouth and no work in a picture.
+Only the folds are there for everybody: they are terms in the one shader of the skin, at nothing for a face at rest.
 
-A mouth is fitted in the worker, away from the page, before the people that the page only expects.
+A mouth is fitted in the worker, away from the page, once its owner is seen from close by.
+It comes after everybody that somebody waits for and before those who are only expected: whom the page has on its bench, and whom `people.prepare` makes ahead.
+Another body of the same person needs another mouth, unless the face is at rest by then; the old one goes on until the new one is there.
 One that nobody waits for any more, because its owner left or became somebody else, is forgotten before it is made.
 Somebody may be made taller while their mouth is on its way.
 What grows on the skin still finds its root on the head as it was built, and the mouth is moved to where the lips are now.
@@ -189,7 +192,12 @@ In all smiles the cheek and the lower lid come with the mouth, or it would be a 
 All eight do a little more on one side than on the other, doubt most of all.
 
 Lids, eyes, head and skin take part as well.
-A tired lid comes down to rest on the pupil, by a share of how far it stands open in this person: over 96 people more than half of the pupil stays in sight, and the eye looks low, so no white shows under the iris.
+A tired lid comes down to rest on the pupil, by a share of how far it stands open in this person: the eye looks low as well, so no white shows under the iris.
+Counted past the skin that hangs in front of the eye, 45 % of the pupil stays in sight in the middle of 96 people and 70 % at the most (`tools/faces/eyes.ts`).
+In 67 of them one eye shows less than half, and in four men of 70 and more with heavy lids less than a tenth.
+In worry and doubt it is the brow that comes down, and with it the skin over the eye.
+Under a heavy lid it stops where worry still leaves 83 % of what this pupil shows at rest, and doubt 66 % (`src/head/base/pupils.ts`): where there is room the brow goes all of its way.
+The tips of the lashes go down with the fold that comes over them.
 In a blink the upper lid goes with the lower one of the same eye, wherever cheek and lid muscle have taken that, so each eye shuts in a laugh and none goes through in doubt.
 Light falls on the skin where lid and expression have taken it together: with the turns of the two simply added, a shut lid in doubt faced inwards and looked like a hole.
 A doubtful eye goes aside unless there is a finger to follow, and the head tilts while the eyes stay on what they look at.
@@ -205,7 +213,7 @@ Young skin folds less deeply than old skin, and what the years have folded stays
 - What is held gives a little of itself back and stirs by less than three hundredths.
 
 The lighter versions and the crowd rest their faces.
-Whoever becomes small in the picture lets go of the expression over half a second, and takes it up again when they come near, so the change of version shows no jump.
+Whoever becomes less than 560 pixels tall lets go of the expression over half a second, and takes it up again above 620, so the change of version shows no jump.
 
 `node tools/faces/moods.ts` takes pictures of them on our page, `node tools/faces/film.ts` films a face that goes from one to the next at sixty pictures a second, and `node tools/faces/moods-cost.ts` says what it costs.
 

@@ -25,12 +25,12 @@ try {
     await page.addStyleTag({ content: 'body *:not(:has(canvas)):not(canvas) { visibility: hidden !important }' })
     for (const [k, one] of asked.entries()) {
       const [, mood, shut, force = '1', turn = '0'] = one.match(/^(\w+)(!)?(?::([\d.]+))?(?:@(-?[\d.]+))?$/)!, path = `${folder}/${i + 1}-${k + 1}-${mood}.png`
-      await page.evaluate(async ({ mood, force, turn, span, aside, shut }) => {
+      await page.evaluate(async ({ mood, force, turn, span, aside, held, shut }) => {
         const { stage, figure, feel, settle, life, built: { whole: { head } } } = (window as any).FACE, { sto } = head.landmarks, o = head.origin, pictures = async (n: number) => { while (n--) await new Promise((done) => requestAnimationFrame(done)) }
         life.held = undefined
         feel(mood === 'rest' ? null : mood, force)
-        // not while they glance elsewhere
-        for (let i = 0; i < 12; i++) { const { head, eyes: [eye] } = settle(); if (Math.hypot(head.yaw + eye.yaw - aside.yaw * force, head.pitch + eye.pitch - aside.pitch * force) < 5) break }
+        // not while they glance elsewhere, nor while the head is still on its way back
+        for (let i = 0; i < 40; i++) { const { head, eyes: [eye] } = settle(); if (Math.hypot(head.yaw + eye.yaw - aside.yaw * force, head.pitch + eye.pitch - aside.pitch * force) < 5 && Math.hypot(head.yaw - held.yaw * force, head.pitch - held.pitch * force) < 8) break }
         if (shut) life.held = structuredClone({ ...settle(), shut: 1 })
         // the head moves with it
         await pictures(3)
@@ -39,7 +39,7 @@ try {
         stage.reframe()
         stage.look(at, span === 'face' ? 0.31 : span === 'mouth' ? 0.085 : span === 'eyes' ? 0.06 : Number(span), turn)
         await pictures(5)
-      }, { mood, shut, force: Number(force), turn: Number(turn), span, aside: (MOODS[mood as MoodName] as Mood | undefined)?.gaze ?? { yaw: 0, pitch: 0 } })
+      }, { mood, shut, force: Number(force), turn: Number(turn), span, aside: (MOODS[mood as MoodName] as Mood | undefined)?.gaze ?? { yaw: 0, pitch: 0 }, held: (MOODS[mood as MoodName] as Mood | undefined)?.head ?? { yaw: 0, pitch: 0 } })
       await page.screenshot({ path })
       files.push(path)
     }
