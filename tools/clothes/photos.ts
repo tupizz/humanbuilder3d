@@ -4,6 +4,7 @@ import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import type { Shot } from './show.ts'
 import { bodies, sample } from './cases.ts'
+import { readMeasurements, worstPerOutfit } from './report.ts'
 import { poses } from './poses.ts'
 import { shapeWhole } from '../../src/person/whole.ts'
 import { base, data, plan } from '../levels/people.ts'
@@ -52,6 +53,20 @@ for (const [name, i, outfit, action, frame, y, angle] of [
   const take = film(i).find((r) => r.name === action && r.frame === frame)!
   shots[name] = { who: [sample(i, outfit, true)], pose: take.pose, aim: [0, y, 0.09], wide: 0.84, angle, level: 0 }
 }
+const worst = process.env.WORST
+if (worst) {
+  for (const name of Object.keys(shots)) delete shots[name]
+  for (const hit of worstPerOutfit(readMeasurements(worst))) {
+    const { body, outfit, name, frame, point, angle } = hit
+    const pose = film(body).find((p) => p.name === name && p.frame === frame)!.pose
+    const aim = point.map((mm) => mm / 1000) as Shot['aim']
+    const foot = aim[1] < 0.5
+    shots['worst-' + String(outfit).padStart(2, '0')] = {
+      who: [sample(body, outfit, true)], pose, aim, angle: angle ?? (point[2] < -50 ? 162 : 12),
+      wide: foot ? 0.42 : 0.64, level: 0,
+    }
+  }
+}
 const movie = !!process.env.FILM
 if (movie) {
   mkdirSync('out/film', { recursive: true })
@@ -75,7 +90,7 @@ await server.listen()
 try {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
   try {
-    const page = await browser.newPage({ viewport: movie ? { width: 1280, height: 520 } : { width: 944, height: 1000 } })
+    const page = await browser.newPage({ viewport: movie ? { width: 1280, height: 520 } : worst ? { width: 420, height: 420 } : { width: 944, height: 1000 } })
     page.on('pageerror', (e) => console.error(e.message))
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(m.text().slice(0, 1200)) })
     await page.goto(server.resolvedUrls!.local[0] + 'tools/clothes/show.html' + (gl ? '?gl' : ''))

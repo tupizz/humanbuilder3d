@@ -5,8 +5,7 @@ import { bodies, outfits, sample } from './cases.ts'
 import { fps } from './poses.ts'
 import type { Results } from './measure.ts'
 
-const dir = process.argv[2] ?? 'out/all'
-export function readMeasurements() {
+export function readMeasurements(dir = process.argv[2] ?? 'out/final') {
   return bodies.flatMap((person, body) => {
     const rows = JSON.parse(readFileSync(dir + '/' + body + '.json', 'utf8')) as Results
     const names = new Set(rows.map((r) => r.name))
