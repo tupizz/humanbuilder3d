@@ -1,4 +1,4 @@
-/** node tools/free-moves/transition-film.ts orbit|pass|walk|box [preview]
+/** node tools/free-moves/transition-film.ts orbit|pass|walk|box [preview | first-tick length]
  * Each frame comes from the fixed 60 Hz clock, including the second person's gait. */
 import { BoxGeometry, RingGeometry, SphereGeometry, type BufferGeometry } from 'three'
 import { Mind, TICK } from '../../src/human/mind.ts'
@@ -85,4 +85,8 @@ if (process.argv[3] === 'preview') {
   }
   const full = sheet(rows)
   writePng('out/check-' + name + '.png', full.width, full.height, full.rgb)
-} else await film(name, count, i => frame(i, true)!)
+} else {
+  const start = Number(process.argv[3] ?? 0), frames = Number(process.argv[4] ?? count)
+  for (let i = 0; i < start; i++) frame(i, false)
+  await film(frames === count ? name : name + '-' + start, frames, i => frame(start + i, true)!)
+}
