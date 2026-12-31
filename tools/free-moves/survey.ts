@@ -1,6 +1,7 @@
 /** Whole gestures at 60 Hz. Keep timing, worst frame and camera-independent contact checks per order. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { bone } from '../../src/body/skeleton.ts'
 import { judge } from '../../src/motion/rules.ts'
 import { here } from '../../src/motion/analyse.ts'
 import { move } from '../../src/motion/moves.ts'
@@ -24,15 +25,31 @@ function survey(index: number) {
     const begin = Math.round(start * 60), stop = begin + (name === 'walk' ? 270 : name === 'talk' ? 247 : name === 'point' ? 110 : 150) + (n * 13 % 61)
     const film: Frame[] = [], count = stop + (name === 'walk' ? 300 : 86)
     const inside = { skin: 0, shirt: 0, trousers: 0 }, mm = { ...inside }, at = { ...inside }
-    let tested = 0
+    // A second mover receives only the locomotion. It separates gesture faults from an
+    // existing walk or an idle hand touching a trouser leg after a gesture has ended.
+    const control = move(rig, p, here)
+    let tested = 0, footDifference = 0, newHits = 0
     for (let i = 0; i < count; i++) {
-      if (i === begin) one.command(order)
-      if (i === stop) one.command({ action: 'stop' })
-      const frame = one.advance(1 / 60, { breath: { depth: 1, phase: (i / 240 + index / 24) % 1 } })
+      if (i === begin) {
+        one.command(order)
+        if (name === 'walk') control.command({ action: 'walk', speed: 1.31 })
+        else control.command({ action: 'stop' })
+      }
+      if (i === stop) { one.command({ action: 'stop' }); control.command({ action: 'stop' }) }
+      const breathe = { breath: { depth: 1, phase: (i / 240 + index / 24) % 1 } }
+      const frame = one.advance(1 / 60, breathe), without = control.advance(1 / 60, breathe)
+      for (const k of ['foot_l', 'foot_r', 'ball_l', 'ball_r']) {
+        const a = frame.world.position[bone(k)], b = without.world.position[bone(k)]
+        footDifference = Math.max(footDifference, 1000 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]))
+      }
       film.push(frame)
       if (dressed && (i + n * 7) % stride === 0) {
         const a = dressed(frame.world)
         tested++
+        if (a.some(hit => Math.max(hit.skin, hit.shirt, hit.trousers) > 0)) {
+          const before = dressed(without.world)
+          if (a.some((hit, s) => hit.skin > before[s].skin || hit.shirt > before[s].shirt || hit.trousers > before[s].trousers)) newHits++
+        }
         for (const k of ['skin', 'shirt', 'trousers'] as const) {
           const value = Math.max(a[0][k], a[1][k])
           if (value > 0) inside[k]++
@@ -41,7 +58,7 @@ function survey(index: number) {
       }
     }
     const checks = judge(rig, film.map(frame => ({ ...frame.world, angles: frame.angles })), { still: { end: true }, like: 'run' })
-    return { index, n, name, begin, stop, count, tested, inside, mm, at, checks, end: film.at(-1)!.state }
+    return { index, n, name, begin, stop, count, tested, footDifference, newHits, inside, mm, at, checks, end: film.at(-1)!.state }
   }))
 }
 mkdirSync(dir, { recursive: true })
@@ -59,7 +76,7 @@ if (process.argv[2] !== 'summary') {
     })
     const tested = group.reduce((a, b) => a + b.tested, 0)
     console.log(name, group.length, tested, hands.map(h => [h.key, h.hit, h.mm.toFixed(2)]), worst.filter(w => w.failed).map(w => [w.check, w.failed, w.value.toFixed(2), w.at]))
-    return { name, count: group.length, tested, hands, worst, moving: group.filter(r => r.end !== 'stand').length }
+    return { name, count: group.length, tested, hands, worst, footDifference: Math.max(...group.map(c => c.footDifference)), newHits: group.reduce((sum, c) => sum + c.newHits, 0), moving: group.filter(r => r.end !== 'stand').length }
   })
   writeFileSync('out/pr/gestures.json', JSON.stringify({ commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), node: process.version, fps: 60, stride, sample, summary, rows }))
 }
