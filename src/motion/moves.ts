@@ -231,7 +231,7 @@ class Someone implements Moving {
   get has() {
     return this.people?.has
   }
-  private turning?: number
+  private turning?: { heading: number; wait: boolean }
   private release() {
     this.turning = undefined
     this.pending = undefined
@@ -256,29 +256,32 @@ class Someone implements Moving {
     const play = this.play, request = play?.request
     if (!play || request?.action !== 'point') return true
     const angle = wrap(heading - frame.heading)
+    if (this.turning && frame.state === 'stand' && Math.abs(wrap(this.turning.heading - frame.heading)) < 5 * deg) this.turning = undefined
+    const turn = this.turning
     // The same arm keeps its reach through small oscillations at either edge.
-    const margin = play.side ? 3 : this.turning === undefined ? 0 : -8
+    const margin = play.side ? 3 : turn ? -8 : 0
     const beyond = Math.abs(angle) > play.turnBeyond + margin * deg
     const across = play.side && (play.side === 'l' ? angle : -angle) < -10 * deg
     if (play.started && (beyond || across)) {
       this.release()
       this.start(request)
+      this.turning = turn
     }
     // A new target may already be in reach while the feet still have an
     // order to turn away from it. Replace that order before lifting the arm.
-    const redirect = this.turning !== undefined && Math.abs(wrap(heading - this.turning)) > 15 * deg
+    const redirect = turn && Math.abs(wrap(heading - turn.heading)) > 15 * deg
     if (beyond || redirect) {
       // A forward reach can start during braking. Wait for the stop only
       // when the feet need a new heading, then measure it again.
-      if (!play.started && this.turning === undefined && (frame.state !== 'stand' || frame.speed > 0.08)) return false
-      if (this.turning === undefined || redirect) {
+      if (!play.started && !turn && (frame.state !== 'stand' || frame.speed > 0.08)) return false
+      if (!turn || redirect) {
         this.people!.command({ action: 'turn', heading })
-        this.turning = heading
+        this.turning = { heading, wait: !beyond && !play.started }
       }
-      return false
+      // Keep animating an existing reach when only the feet change course.
+      return this.play === play && play.started && !beyond
     }
-    if (play.started) this.turning = undefined
-    return true
+    return !turn?.wait || play.started
   }
   private async load(c: Request) {
     this.pending = c
