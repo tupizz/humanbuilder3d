@@ -3,10 +3,10 @@ import { hairSpec } from '../../hair/spec.ts'
 import type { Moves } from '../../clothes/moves.ts'
 import type { Person } from '../../person/person.ts'
 import type { Placed } from '../../person/whole.ts'
-import { workshop, type Built, type Workshop } from '../../three/workshop.ts'
+import { workshop, type Built, type Making, type Workshop } from '../../three/workshop.ts'
 import type { Near } from '../../worker/near.ts'
 import type { Lids } from '../../worker/people.ts'
-import { call, leave, take } from './bench.ts'
+import { expects, leave, take } from './bench.ts'
 import type { Figure } from './figure.ts'
 
 export type { Built }
@@ -35,9 +35,9 @@ export function follow(tell: (share: number) => void, fail: (why: Error) => void
 /** Opens the files before anybody is asked for. */
 export const prepare = (): void => void (shop ??= open())
 
-/** Somebody new; how their lids and then their clothes move comes later. `painted` clothes are a colour on the skin and cost nothing. */
-export const make = (person: Person, later: { lids(lids: Lids): void; moves(moves: Moves): void; untaught(): void }, painted = false) => {
-  const order = (shop ??= open()).make(person, later, painted)
+/** Somebody new; how their lids and then their clothes move comes later. */
+export const make = (person: Person, later: { lids(lids: Lids): void; moves(moves: Moves): void; untaught(): void }, how?: Making) => {
+  const order = (shop ??= open()).make(person, later, how)
   order.built.catch(lose)
   return order
 }
@@ -54,7 +54,7 @@ export const expect = (people: () => Person[]): void => void (next = people)
 let soon = 0
 const callNext = () => {
   clearTimeout(soon)
-  soon = window.setTimeout(async () => { for (const person of next()) await call(person).then(() => shop?.fit(person), () => {}) }, LATER)
+  soon = window.setTimeout(async () => { for (const person of next()) await expects(person).then(() => shop?.fit(person), () => {}) }, LATER)
 }
 
 interface Told {

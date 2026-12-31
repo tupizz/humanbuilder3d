@@ -17,6 +17,10 @@ export type Built = Made & Fixed & { atlas: Mips; levels: Onto[] }
 export interface Feeling { muscles: Muscles; mouth: WornMouth }
 interface Wait { made(built: Made): void; failed(why: Error): void; hung?(hung: Hung): void; lids(lids: Lids): void; moves(moves: Moves): void; untaught?(): void; lap(lap: Lap): void }
 
+/** `painted` clothes are a colour on the skin and cost nothing. */
+export interface Making { painted?: boolean; expected?: boolean }
+export interface Order { built: Promise<Built>; forget(): void; wanted(): void }
+
 /** answers in which the clothes of whoever follows a finger go over to a better guess */
 const OVER = 8
 /** of how many people the light and the heavy clothes are kept */
@@ -153,16 +157,23 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     ready: fixed.then(() => {}),
     /** The curves everybody of this workshop moves by. Without a `base` the whole page has one copy. */
     movement: placed ? curves(placed) : shared(),
-    /** `hung`, `lids` and `moves` come later, one after the other, and at last `built.lap`. Forgetting stops them. */
-    make(person: Person, later: Pick<Wait, 'hung' | 'lids' | 'moves' | 'untaught'>, painted = false): { built: Promise<Built>; forget(): void } {
+    /** `hung`, `lids` and `moves` come later, one after the other, and at last `built.lap`. Forgetting stops them. Whoever is only `expected` comes after all that somebody waits for, until they are `wanted`. */
+    make(person: Person, later: Pick<Wait, 'hung' | 'lids' | 'moves' | 'untaught'>, { painted, expected }: Making = {}): Order {
       const id = ++last
       const made = new Promise<Made>((yes, no) => {
         if (broken) return no(broken)
         waiting.set(id, { made: yes, failed: no, lap: (lap) => void built.then((one) => (one.lap = lap)), ...later })
-        send({ make: person, id, painted })
+        send({ make: person, id, painted, expected })
       })
       const built: Promise<Built> = Promise.all([made, fixed, atlas, levels]).then(([one, all, atlas, levels]) => ({ ...one, ...all, atlas, levels }))
-      return { built, forget: () => void (waiting.delete(id) && send({ forget: id })) }
+      return {
+        built,
+        forget: () => void (waiting.delete(id) && send({ forget: id })),
+        wanted() {
+          if (expected && waiting.has(id)) send({ wanted: id })
+          expected = false
+        },
+      }
     },
     /** The inside of the mouth of somebody who begins to move their face, some tenths of a second from now. What is forgotten is not made, and never comes. */
     feel(person: Person, { origin, size }: Placed): { feeling: Promise<Feeling>; forget(): void } {

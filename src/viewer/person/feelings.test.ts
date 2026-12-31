@@ -67,17 +67,19 @@ it('tries again with the next wish after a mouth could not be made', async () =>
   expect(one.got.length).toBe(1)
 })
 
-it('makes the last mouth first when the ones before it were forgotten, and before people who are only expected', async () => {
+it('makes whom somebody waits for, then the last mouth when the ones before it were forgotten, and then who is only expected', async () => {
   const made: Made[] = [], real = globalThis.fetch, { readFile } = await import('node:fs/promises')
   globalThis.fetch = async (url, ...more) => (String(url).startsWith('file:') ? new Response(new Uint8Array(await readFile(new URL(String(url))))) : real(url as string, ...more))
-  const shop = workshop({ worker: threaded(made) }), later = { lids() {}, moves() {} }, expected = [201, 202].map((seed) => shop.make(createPerson(seed), later, true).built), orders = [ana, bia, eva].map((person) => shop.feel(person, at))
+  const shop = workshop({ worker: threaded(made) }), later = { lids() {}, moves() {} }, make = (seed: number, expected = false) => { const order = shop.make(createPerson(seed), later, { painted: true, expected }); return { ...order, came: order.built.then(({ id }) => id) } }
+  const maybe = make(201, true), sure = make(202, true), orders = [ana, bia, eva].map((person) => shop.feel(person, at)), last = make(203)
   orders[0].forget()
   orders[1].forget()
+  // somebody asked for them after all
+  sure.wanted()
   expect((await orders[2].feeling).mouth.parts.upper.positions.length).toBeGreaterThan(1000)
   expect(made.flatMap(({ said }) => said).filter(({ what }) => what === 'mouth').length).toBe(1)
-  await Promise.all(expected)
-  const order = made.flatMap(({ said }) => said).filter(({ what }) => what === 'mouth' || what === 'made').map(({ what }) => what)
-  expect(order.indexOf('mouth')).toBeLessThan(order.lastIndexOf('made'))
+  const [expected, wanted, added] = await Promise.all([maybe, sure, last].map(({ came }) => came)), order = made.flatMap(({ said }) => said).filter(({ what }) => what === 'mouth' || what === 'made').map(({ what, id }) => (what === 'mouth' ? what : id))
+  expect(order).toEqual([wanted, added, 'mouth', expected])
   shop.dispose()
   globalThis.fetch = real
 }, 60_000)

@@ -307,8 +307,13 @@ function dye({ object }: Figure, person: Person, clothes: Clothes): void {
   for (const [i, part] of (['shirt', 'trousers'] as const).entries()) if (cloth[i]) colorCloth(cloth[i].material as THREE.MeshPhysicalNodeMaterial, clothes[part] ?? drawn[part])
 }
 
-/** `onto` gives what a figure that is there already leaves to this one, once this one can take its place, and `puts` it there when it may. `hung` waits until the clothes hang as they do on who stands, `taught` until lids and clothes move as they will from then on. */
-async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal?: AbortSignal, onto?: { knows: boolean; left(): Left; puts(make: () => Ready): Promise<Ready> }): Promise<Ready> {
+interface Prepared {
+  onto?: { knows: boolean; left(): Left; puts(make: () => Ready): Promise<Ready> }
+  expected?: boolean
+  wants?(wanted: () => void): void
+}
+/** `onto` gives what a figure that is there already leaves to this one, once this one can take its place, and `puts` it there when it may. `hung` waits until the clothes hang as they do on who stands, `taught` until lids and clothes move as they will from then on. Whoever is only `expected` comes after all that somebody waits for, and `wants` is told how to say that they are waited for after all. */
+async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal?: AbortSignal, { onto, expected, wants }: Prepared = {}): Promise<Ready> {
   // what the workers say before there is a figure is kept for it: one that takes the place of another may have to wait for empty hands
   let shown: Figure | undefined, hangs: Hung | undefined, blinks: Lids | undefined, moved: Moves | undefined, learnt = Promise.resolve(), dropped = false, done!: () => void, lie!: () => void
   const taught = new Promise<void>((yes) => (done = yes)), hung = new Promise<void>((yes) => (lie = yes))
@@ -340,7 +345,8 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
       lie()
       done()
     },
-  })
+  }, { expected })
+  wants?.(order.wanted)
   const stop = () => order.forget(), stopped = () => {
     order.forget()
     lie()
@@ -385,6 +391,8 @@ export class People {
   private readonly camera?: THREE.Camera
   /** Who was prepared and not yet used, the oldest first. */
   private readonly kept = new Map<string, Promise<Ready>>()
+  /** how to say that somebody waits for them now */
+  private readonly wants = new WeakMap<Promise<Ready>, () => void>()
   private readonly all = new Map<string, Human>()
   private readonly changes = new WeakMap<Human, Wish>()
   /** who is changed at once, whether the worker has still to be told how they are now, and whether it is answering */
@@ -486,7 +494,11 @@ export class People {
       let ready = this.kept.get(key)
       // asked for again, they are the last to go
       this.kept.delete(key)
-      ready ??= this.finish(prepared(this.shop, person, clothes, until), scene, sooner, until, (part, share) => tell(key, part, share))
+      if (!ready) {
+        let wanted = () => {}
+        ready = this.finish(prepared(this.shop, person, clothes, until, { expected: true, wants: (own) => void (wanted = own) }), scene, sooner, until, (part, share) => tell(key, part, share))
+        this.wants.set(ready, wanted)
+      }
       this.kept.set(key, ready)
       ready.catch(() => this.kept.get(key) === ready && this.kept.delete(key))
       for (const [old, one] of this.kept) {
@@ -562,7 +574,7 @@ export class People {
           wear(next)
           return next
         }, wish.stop.signal)
-        await prepared(this.shop, wish.person, wish.clothes, wish.stop.signal, { knows: body.knows, left: () => body.handOver(), puts })
+        await prepared(this.shop, wish.person, wish.clothes, wish.stop.signal, { onto: { knows: body.knows, left: () => body.handOver(), puts } })
       } else {
         const next = await this.ready(wish.person, wish.clothes, wish.stop.signal)
         await body.empty(() => wear(next), wish.stop.signal).catch((why) => {
@@ -643,7 +655,10 @@ export class People {
   private async ready(person: Person, clothes: Clothes, signal?: AbortSignal): Promise<Ready> {
     const key = keyOf(person, clothes), kept = this.kept.get(key)
     this.kept.delete(key)
-    if (kept) return kept
+    if (kept) {
+      this.wants.get(kept)?.()
+      return kept
+    }
     const next = await prepared(this.shop, person, clothes, signal)
     await next.hung
     if (signal?.aborted) {
