@@ -14,7 +14,8 @@ const manifest = (version: string) => ({
   exports: { '.': { types: './types/index.d.ts', default: './dist/index.js' }, './package.json': './package.json' }, files: ['dist', 'types', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt'], peerDependencies: { three: '>=0.187.0 <0.189.0' },
 })
 /** stands in for tools/library/build.ts */
-const BUILD = `import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+const BUILD = `// make({ index: 'src/index.ts', 'crowd-lists': 'src/crowd/lists.ts' })
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 const out = process.argv[2], { version } = JSON.parse(readFileSync('package.json', 'utf8')), files = JSON.parse(readFileSync('files.json', 'utf8'))
 files['package.json'] = JSON.stringify({ ...files.manifest, version }); delete files.manifest
@@ -33,7 +34,7 @@ export class Place {
     this.write('tools/library/build.ts', BUILD)
     this.write('docs/guide.md', '# Guide')
     this.write('.gitignore', 'out/\n')
-    for (const f of ['src/index.ts', 'src/early.ts', 'src/three/index.ts', 'src/crowd/crowd.ts', 'src/crowd/lists.ts', 'src/character/cast/index.ts', 'src/worker/people.ts']) this.write(f, '')
+    for (const f of ['src/index.ts', 'src/crowd/lists.ts']) this.write(f, '')
     this.write('src/index.ts', "export * from './body.ts'\n")
     this.write('src/body.ts', '')
     this.commit(FIRST)

@@ -36,14 +36,14 @@ function reached(): Set<string> {
     found.add(file)
     if (file.endsWith('.ts')) for (const [, to] of readFileSync(file, 'utf8').matchAll(/(?:from|import|new URL)\s*\(?\s*['"](\.[^'"]+)['"]/g)) go(join(dirname(file), to))
   }
-  for (const entry of ['index', 'early', 'three/index', 'crowd/crowd', 'crowd/lists', 'character/cast/index', 'worker/people']) {
-    if (!existsSync(`src/${entry}.ts`)) throw new Error(`src/${entry}.ts is gone: tell tools/release/notes.ts where the package begins now`)
-    go(`src/${entry}.ts`)
-  }
+  // the doors of the package are named once, where it is built
+  const entries = [...readFileSync('tools/library/build.ts', 'utf8').matchAll(/make\(\{([^}]+)\}/g)].flatMap(([, input]) => [...input.matchAll(/: '(src\/[^']+\.ts)'/g)].map((m) => m[1]))
+  if (!entries.length) throw new Error('tools/library/build.ts names what it packs in another way now: mend tools/release/notes.ts')
+  entries.forEach(go)
   return found
 }
 /** Parts that a reader of the guides knows by these names. Other scopes are ours and stay out. */
-const PARTS: Record<string, string> = { api: 'API', beard: 'Hair', body: 'Body', cast: 'Cast', character: 'Characters', clothes: 'Clothes', crowd: 'Crowd', eye: 'Eyes', eyes: 'Eyes', face: 'Face', hair: 'Hair', life: 'Life', light: 'Light', motion: 'Movement', skin: 'Skin' }
+const PARTS: Record<string, string> = { api: 'API', beard: 'Hair', body: 'Body', builder: 'Builder', cast: 'Cast', character: 'Characters', clothes: 'Clothes', crowd: 'Crowd', eye: 'Eyes', eyes: 'Eyes', face: 'Face', hair: 'Hair', life: 'Life', light: 'Light', motion: 'Movement', skin: 'Skin' }
 /** What a commit says with these is about our pages, also when it needed a change in the library. What breaks something is told in any case. */
 const PAGES = new Set(['site', 'home', 'page', 'demo', 'viewer', 'tools'])
 const KINDS = [['breaking', 'Breaking changes'], ['feat', 'New'], ['perf', 'Faster'], ['fix', 'Fixed']] as const

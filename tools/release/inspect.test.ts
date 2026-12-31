@@ -24,7 +24,7 @@ describe('the package', () => {
   it('of today is well', () => expect(inspect(pack, root)).toEqual([]))
 
   it.each([
-    ['a test', 'dist/body.test.js', ''], ['a picture', 'dist/people.jpg', ''], ['a source', 'src/index.ts', ''], ['a map of the sources', 'dist/index.js.map', '{}'], ['settings', '.npmrc', ''], ['a note to ourselves', 'types/notes.md', ''],
+    ['a test', 'dist/body.test.js', ''], ['code that no door leads to', 'dist/extra.js', ''], ['a picture', 'dist/people.jpg', ''], ['a source', 'src/index.ts', ''], ['a map of the sources', 'dist/index.js.map', '{}'], ['settings', '.npmrc', ''], ['a note to ourselves', 'types/notes.md', ''],
     ['a picture inside the code', 'dist/index.js', 'x="data:image/png;base64,iVBORw0KGgo"'],
     ['a folder of a Mac', 'dist/index.js', '/Users/somebody/people'], ['a folder of Linux', 'types/index.d.ts', '// /home/runner/work/people'], ['a folder of Windows', 'dist/index.js', 'C:\\Users\\somebody'], ['this home', 'dist/cast.js', homedir()], ['a temporary folder', 'NOTICE', 'made in /private/var/folders/x'],
     ['an address of e-mail', 'NOTICE', 'somebody@example.com'], ['a key of npm', 'dist/index.js', `npm_${'a1B2'.repeat(9)}`], ['a key of GitHub', 'dist/index.js', `ghp_${'a1B2'.repeat(9)}`],

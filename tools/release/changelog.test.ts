@@ -91,7 +91,7 @@ describe('npm run release', () => {
     place.git('checkout', '-q', '-b', 'late')
     place.change('fix: from a late branch', 'src/body.ts')
     place.git('checkout', '-q', 'main')
-    place.change('fix: before the version', 'src/early.ts')
+    place.change('fix: before the version', 'src/crowd/lists.ts')
     place.git('checkout', '-q', '-b', 'release')
     place.version('0.1.0')
     place.git('checkout', '-q', 'main')

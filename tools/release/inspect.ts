@@ -5,8 +5,8 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const REPOSITORY = 'https://github.com/tupizz/humanbuilder3d'
-/** every file a package may have */
-const EXPECTED = [/^dist\/[\w-]+\.js$/, /^dist\/data\/[\w-]+\.(bin|json)$/, /^types\/(?:[\w-]+\/)*[\w-]+\.d\.ts$/, /^(cast|schema)\/[\w-]+\.json$/, /^licenses\/[\w.-]+\.txt$/, /^(package\.json|README\.md|LICENSE|NOTICE|THIRD_PARTY\.md|THIRD_PARTY_NOTICES\.txt)$/]
+/** every file a package may have, beside those that its `exports` name */
+const EXPECTED = [/^dist\/shared-[\w-]{8}\.js$/, /^dist\/data\/[\w-]+\.(bin|json)$/, /^types\/(?:[\w-]+\/)*[\w-]+\.d\.ts$/, /^(cast|schema)\/[\w-]+\.json$/, /^licenses\/[\w.-]+\.txt$/, /^(package\.json|README\.md|LICENSE|NOTICE|THIRD_PARTY\.md|THIRD_PARTY_NOTICES\.txt)$/]
 const NEEDED = ['package.json', 'README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt']
 const TRACES: [string, RegExp][] = [
   ['a folder of a computer', /\/(Users|home)\/[\w.-]+|\/(private\/var|var\/folders|private\/tmp)\/|[A-Z]:\\{1,2}Users\\/],
@@ -28,10 +28,11 @@ export const hash = (word: string): string => createHash('sha256').update(word.t
 /** What is wrong with the package in `dir`, one line each. `root` is the repository its README leads to. */
 export function inspect(dir: string, root: string, names: ReadonlySet<string> = PRIVATE): string[] {
   const wrong: string[] = [], files = (readdirSync(dir, { recursive: true }) as string[]).map((f) => f.replaceAll('\\', '/')).filter((f) => !lstatSync(join(dir, f)).isDirectory()), text = (f: string) => readFileSync(join(dir, f), 'utf8')
+  const doors = files.includes('package.json') ? JSON.stringify((JSON.parse(text('package.json')) as { exports?: object }).exports ?? {}) : ''
   for (const f of NEEDED) if (!files.includes(f)) wrong.push(`${f} is missing`)
   for (const f of files) {
     if (!lstatSync(join(dir, f)).isFile()) { wrong.push(`${f} is no plain file`); continue }
-    if (!EXPECTED.some((e) => e.test(f))) wrong.push(`${f} is not a file the package is known to have`)
+    if (!EXPECTED.some((e) => e.test(f)) && !(/^dist\/[\w-]+\.js$/.test(f) && doors.includes(`"./${f}"`))) wrong.push(`${f} is not a file the package is known to have`)
     if (f.endsWith('.bin')) continue
     const words = text(f), here = [homedir(), resolve(root)].find((p) => p.length > 4 && words.includes(p))
     if (here) wrong.push(`${f} holds a folder of this computer`)
