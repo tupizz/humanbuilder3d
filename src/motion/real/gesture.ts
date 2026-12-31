@@ -52,7 +52,11 @@ function bodyAt(take: Take, t: number) {
 
 /** Both samples are relative to the pelvis. Subtract the chest contribution before
  * distributing the remainder over neck and head. The eye controller sees this pose. */
-function follow(rig: Rig, base: Frame, values: number[], weight: number, mirror: number, pointing: boolean): Frame {
+function follow(rig: Rig, base: Frame, values: number[], weight: number, mirror: number, action: Request['action']): Frame {
+  const pointing = action === 'point'
+  // Side bending pivots a hanging hand in towards the thigh. Keep that displacement
+  // near 2 mm for a 40 cm lever, and allow the full lean once both wrists rise.
+  const sideLimit = action === 'talk' ? 0.3 + smooth((Math.min(values[7], values[8]) - 100) / 200) : 1.3
   const angles = { ...base.angles }
   const add = (part: 'spine' | 'neck' | 'head', axis: keyof Trunk, delta: number) => {
     const [low, high] = LIMITS[part][axis], before = base.angles[part]?.[axis] ?? 0
@@ -64,7 +68,7 @@ function follow(rig: Rig, base: Frame, values: number[], weight: number, mirror:
     const w = weight * deg * (j === 0 ? 1 : mirror)
     // Leave room for the pelvis to balance a step and for the eyes to track a target.
     const scale = (x: number, gain: number, cap: number) => w * cap * Math.tanh(gain * x / (10 * cap))
-    const chest = add('spine', axis, scale(values[j], [0.6, 0.2, 0.65][j], [3.5, 1.3, 4][j]))
+    const chest = add('spine', axis, scale(values[j], [0.6, 0.2, 0.65][j], [3.5, sideLimit, 4][j]))
     const head = scale(values[j + 3], pointing ? 0.12 : [0.65, 0.4, 0.5][j], pointing ? 4 : [9, 6, 10][j])
     for (const part of ['neck', 'head'] as const) add(part, axis, (head - chest) / 2)
   }
@@ -202,7 +206,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       const weight = (lag: number) => fade * gentle((t - lag) / (point ? 0.65 : 0.4)) * (point ? 1 : gentle((duration - t) / 0.48))
       const body = bodyAt(listener ?? take, t / duration)
       const mirror = request.action === 'talk' || side === take.side ? 1 : -1
-      base = follow(rig, base, body, weight(0), mirror, point)
+      base = follow(rig, base, body, weight(0), mirror, request.action)
       if (listener) return base
       const reach = point ? clamp(body[6] * 0.27, 0, 10) * deg * weight(0) : 0
       const arms: Partial<Record<Side, Arm>> = {}
