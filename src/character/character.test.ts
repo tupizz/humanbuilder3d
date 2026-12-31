@@ -57,7 +57,7 @@ describe('the same person again', () => {
       const { type, style, color, beard } = character.person.hair
       expect([type, style, color, beard]).toEqual([spec.curl, spec.style ?? 'bald', spec.shade === 'grey' ? 'gray' : spec.shade, spec.beard === 'moustache' ? 'mustache' : spec.beard])
       const drawn = coloursOf(person.seed)
-      expect(Object.values(clothesOf(character)).slice(0, 2).map((c) => Number.parseInt(c.slice(1), 16))).toEqual([drawn.shirt, drawn.trousers])
+      expect([clothesOf(character).shirt, clothesOf(character).trousers].map((c) => Number.parseInt(c.slice(1), 16))).toEqual([drawn.shirt, drawn.trousers])
     }
   })
 
@@ -115,7 +115,7 @@ describe('a character with mistakes', () => {
     delete wrong.person.seed
     const told = problems(wrong), of = (path: string) => told.find((p) => p.path === path)!
     expect(told.map((p) => p.path).sort()).toEqual(['clothes.top.piece', 'mood.name', 'moood', 'person.hair.style', 'person.height', 'person.seed'])
-    expect(of('clothes.top.piece')).toMatchObject({ got: 'tshrit', nearest: 'tshirt', accepts: ['tshirt'] })
+    expect(of('clothes.top.piece')).toMatchObject({ got: 'tshrit', nearest: 'tshirt', accepts: Object.keys(PIECES.top) })
     expect(of('person.hair.style').nearest).toBe('ponytail')
     expect(of('moood').nearest).toBe('mood')
     expect(of('mood.name').accepts).toEqual(Object.keys(MOODS))

@@ -7,14 +7,14 @@ import type { Origins, Person, Posture, Proportions, Skin } from '../person/pers
 import { fromQuery } from '../person/url.ts'
 import { checked, CharacterError, parsed, type Problem } from './check.ts'
 import { characterIn, habitsIn, linkOf } from './link.ts'
-import { MOVES, PIECES, type MoveName, type Place } from './lists.ts'
+import { MOVES, PIECES, type MoveName, type PatternName, type Place } from './lists.ts'
 import { schema } from './schema.ts'
 import { FACE, FORMAT, VERSION } from './shape.ts'
 
 export { CharacterError, type Problem }
 
-/** One garment: which piece, and its color as `#rrggbb`. */
-export type Garment<At extends Place = Place> = { [Name in keyof (typeof PIECES)[At]]: { piece: Name; color: string } }[keyof (typeof PIECES)[At]]
+/** One garment, its color as `#rrggbb` and an optional pattern. */
+export type Garment<At extends Place = Place> = { [P in At]: keyof (typeof PIECES)[P] extends never ? never : { piece: keyof (typeof PIECES)[P]; color: string; pattern?: PatternName } }[At]
 /** One garment for each place of the body. Trunk, legs and feet are always dressed. */
 export interface CharacterClothes { top: Garment<'top'>; over?: Garment<'over'>; bottom: Garment<'bottom'>; socks?: Garment<'socks'>; shoes: Garment<'shoes'> }
 /** What a face shows, and how strongly, from 0 to 1. */
@@ -63,7 +63,7 @@ function written(person: Person): CharacterPerson {
  */
 export function createCharacter(options: CharacterOptions): Character {
   const { person: who = {}, clothes = {}, mood, ...rest } = options, person = isPerson(who) ? written(who) : 'posture' in who ? (who as CharacterPerson) : written(createPerson(who as PersonOptions))
-  const { shirt, trousers } = coloursOf(person.seed), drawn: Partial<Record<Place, number>> = { top: shirt, bottom: trousers, shoes: SHOES }
+  const { shirt, trousers } = coloursOf(person.seed), drawn: Partial<Record<Place, number>> = { top: shirt, bottom: trousers, shoes: SHOES, ...(clothes.socks !== undefined && { socks: 0xedeae1 }), ...(clothes.over !== undefined && { over: shirt }) }
   const dress = (place: string, color: number) => { const own = (clothes as Record<string, unknown>)[place]; return typeof own === 'object' || own === undefined ? { piece: Object.keys(PIECES[place as Place])[0], color: hex(color), ...own } : own }
   return checked({
     format: FORMAT, version: VERSION, ...rest, person,
@@ -107,8 +107,14 @@ export function personOf({ person }: Character): Person {
   return { ...structuredClone(rest), face: { ...face }, hair: { type, ...(style === 'bald' ? { length: style } : { style }), colour, beard, ...(loss && { loss }) }, eyes: {} }
 }
 
-/** The colors of the clothes of a character, as `people.prepare` and `people.change` take them. */
-export const clothesOf = ({ clothes: { top, bottom, shoes } }: Character): { shirt: string; trousers: string; shoes: string } => ({ shirt: top.color, trousers: bottom.color, shoes: shoes.color })
+/** The clothes for `people.prepare` and `people.change`. The three colors can still be overridden separately. */
+export function clothesOf({ clothes }: Character): { shirt: string; trousers: string; shoes: string; pieces?: CharacterClothes } {
+  const { top, bottom, shoes } = clothes
+  // Passing a whole outfit to change also takes off socks and patterns from the previous one.
+  const plain = Object.values(clothes).every((g) => !g.pattern) && !clothes.socks && !clothes.over &&
+    top.piece === Object.keys(PIECES.top)[0] && bottom.piece === Object.keys(PIECES.bottom)[0] && shoes.piece === Object.keys(PIECES.shoes)[0]
+  return { shirt: top.color, trousers: bottom.color, shoes: shoes.color, pieces: plain ? undefined : structuredClone(clothes) }
+}
 
 /** The JSON Schema of a character file, as it also lies in the package at `humanbuilder3d/schema/character-1.json`. */
 export const characterSchema = (): Record<string, unknown> => structuredClone(schema())

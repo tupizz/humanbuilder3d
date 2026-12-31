@@ -7,12 +7,15 @@ import type { Range } from '../person/person.ts'
 
 /** Garments by the place of the body they take. One place has one garment, and a place without any takes none yet. */
 export const PIECES = {
-  top: { tshirt: 'A T-shirt.' },
+  top: { tshirt: 'A T-shirt.', turtleneck: 'A folded collar and long sleeves.' },
   over: {},
-  bottom: { trousers: 'Long trousers.' },
-  socks: {},
-  shoes: { shoes: 'Closed shoes.' },
+  bottom: { trousers: 'Long trousers.', shorts: 'Shorts ending above the knee.' },
+  socks: { ankle: 'Ankle socks.', knee: 'Socks ending below the knee.' },
+  shoes: { shoes: 'Closed shoes.', sneakers: 'Low lace-up sneakers.', boots: 'Lace-up boots.' },
 } as const satisfies Record<string, Record<string, string>>
+
+export const PATTERNS = ['stripes', 'plaid', 'blocks'] as const
+export type PatternName = (typeof PATTERNS)[number]
 
 /** Places that are never bare, because nothing is drawn under what lies there. */
 export const COVERED = ['top', 'bottom', 'shoes'] as const
