@@ -11,11 +11,11 @@ import { createPerson } from '../../src/person/person.ts'
 export const runner = createPerson(3, { sex: 1, height: 1.76, age: 30, fat: 0.19 })
 const rig = createRig(measure(runner))
 export function journey(speed: number, make: typeof moves | typeof engine, fps = 60) {
-  return record<ReturnType<typeof make>>(rig, runner, [{ at: 0.5, command: { action: 'run', speed } }, { at: 7, command: { action: 'stop' } }], 13, fps, make)
+  return record<ReturnType<typeof make>>(rig, runner, [{ at: 0.5, command: { action: 'run', speed } }, { at: 10, command: { action: 'stop' } }], 17, fps, make)
 }
 
 function measures(film: Moment[]) {
-  const steady = film.slice(4 * 60, 7 * 60), strikes = steady.filter(({ frame }, i) => i && frame.contact.l && !steady[i - 1].frame.contact.l)
+  const steady = film.slice(7 * 60, 10 * 60), strikes = steady.filter(({ frame }, i) => i && frame.contact.l && !steady[i - 1].frame.contact.l)
   const first = strikes[0].frame, last = strikes.at(-1)!.frame, stride = (last.time - first.time) / (strikes.length - 1)
   const avg = (read: (m: Moment) => number) => steady.reduce((s, m) => s + read(m), 0) / steady.length
   const hip = bone('pelvis'), chest = bone('neck_01')
