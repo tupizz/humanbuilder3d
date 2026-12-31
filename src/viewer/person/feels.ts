@@ -86,7 +86,7 @@ export function feels(feeling: Feeling, { indices, whole, now, skull, lips, wear
     raised: () => up,
     /** From now on these points go along with the skin under the root of each. */
     carry(name: string, { positions, indices }: { positions: Float32Array; indices?: Uint32Array }, on: { carry(by?: Carried): void }) {
-      const { carry } = skin.carrier(positions, indices ? rootsOf(positions.length / 3, indices) : Uint32Array.from({ length: positions.length / 3 }, (_, i) => i))
+      const { carry } = skin.carrier(positions, indices ? rootsOf(positions.length / 3, indices) : Uint32Array.from({ length: positions.length / 3 }, (_, i) => i), name === 'hair-lashes')
       hung.set(name, { carry, on })
       last = undefined
     },

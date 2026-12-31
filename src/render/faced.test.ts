@@ -50,3 +50,22 @@ test.each([['shut', 1], ['half shut', 0.5]] as const)('light falls on a lid that
     expect(most, `${mood}, degrees`).toBeLessThan(5)
   }
 }, 60_000)
+
+test('a fold that comes down takes the tips of the lashes along, and leaves them to a lid that is shut', () => {
+  const person = createPerson(892134, { sex: 1, age: 45 }), whole = shapeWhole(body, base, plan, person), { positions } = whole.worn, at = (v: number) => [...positions.subarray(v * 3, v * 3 + 3)]
+  const face = faced(table, mouthOf(base, plan, person, { origin: whole.head.origin, size: whole.size }), plan.indices, positions, whole.size), slot = new Map([...face.points].map((v, i) => [v, i]))
+  const moves = expressionOf('doubt'), mix = (shut: number) => { const by = face.mix(table.names.map((name) => moves[name] ?? 0), shut).slice(); return (v: number) => [0, 1, 2].map((k) => by[slot.get(v)! * 6 + k] * 1000) }, open = mix(0)
+  // the point of the lid that is held, and the skin above it that comes down the most
+  const edge = edges[2], root = edge[edge.length >> 1], [x, y, z] = at(root), fold = [...face.points].filter((v) => { const p = at(v); return Math.abs(p[0] - x) < 0.003 && p[1] > y + 0.001 && p[1] < y + 0.007 && Math.abs(p[2] - z) < 0.01 }).sort((a, b) => open(a)[1] - open(b)[1])[0]
+  expect(open(fold)[1]).toBeLessThan(open(root)[1] - 1)
+  const line = [0, 1, 2, 3].flatMap((i) => { const p = at(root).map((v, k) => v + ((at(fold)[k] - v) * i) / 3); return [...p, ...p] })
+  const hung = face.carrier(Float32Array.from(line), new Uint32Array(8), true), told = () => { const { points, by } = hung.carry(); expect([...points]).toEqual([0, 1, 2, 3, 4, 5, 6, 7]); return (v: number) => [...by.subarray(v * 3, v * 3 + 3)].map((n) => n * 1000) }, away = (a: number[], b: number[]) => Math.hypot(...a.map((n, k) => n - b[k]))
+  mix(0)
+  const free = told()
+  expect(away(free(0), open(root)), 'the root stays on the lid').toBeLessThan(0.3)
+  expect(away(free(6), open(fold)), 'the tip goes with the fold').toBeLessThan(0.3)
+  expect(free(6), 'both sides of the lash').toEqual(free(7))
+  mix(1)
+  const down = told()
+  expect(away(down(6), down(0)), 'on a lid that is shut').toBeLessThan(1e-3)
+}, 60_000)

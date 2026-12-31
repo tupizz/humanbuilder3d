@@ -35,13 +35,19 @@ export interface Faced {
   mix(weights: ArrayLike<number>, shut?: number, lids?: { points: Uint32Array; by: ArrayLike<number> }): Float32Array
   /** after the head took another shape */
   rest(positions: Float32Array, size: number): void
-  /** What else hangs on this skin: `roots` is the point by which each of its points is held. `positions` are those it grew at, on the head as it was given first. */
-  carrier(positions: Float32Array, roots: ArrayLike<number>): { carried: Carried; carry(): Carried }
+  /**
+   * What else hangs on this skin: `roots` is the point by which each of its points is held. `positions` are those it grew at, on the head as it was given first.
+   * `bends`: skin that comes down over it takes its tips along, as a fold does with the lashes; with the lids shut they lie below it.
+   */
+  carrier(positions: Float32Array, roots: ArrayLike<number>, bends?: boolean): { carried: Carried; carry(): Carried }
   /** the edges of the lips as they lie now, upper and lower by turns from the right corner to the left, 3 numbers each */
   rim(): Float32Array
   /** how much farther apart than at rest the lips are where they are farthest, metres */
   parted(): number
 }
+
+/** Skin has to come this much farther down than the root of a lash before the lash gives way altogether, metres. */
+const GIVES = 0.0005
 
 /** How many points of the skin a hair listens to, and how far away the nearest may be, metres. */
 const HEARD = 4, NEAR = 0.008
@@ -73,7 +79,7 @@ function normals(at: Float32Array, faces: Uint16Array, count: number, out: Float
 export function faced(muscles: Muscles, { lining, brows }: WornMouth, indices: Uint32Array, positions: Float32Array, size: number): Faced {
   const net = netOf(muscles, indices, positions.length / 3, lining.at), { points, corners, slot, faces, at } = net, { names, start, by, unit, rim, lids } = muscles, count = points.length, bears = names.map((name) => (name.startsWith('brow_lowerer') ? brows[name.endsWith('_l') ? 0 : 1] : 1))
   const from = new Float32Array(corners.length * 3), now = new Float32Array(from.length), move = new Float32Array(from.length), flat = new Float32Array(from.length), turned = new Float32Array(from.length), out = new Float32Array(count * 6), edge = new Float32Array(rim.length * 3)
-  let scale = size, born = from, grid: Map<number, number[]> | undefined
+  let scale = size, closed = 0, born = from, grid: Map<number, number[]> | undefined
   const read = (all: Float32Array) => {
     corners.forEach((v, i) => { for (let k = 0; k < 3; k++) from[i * 3 + k] = all[v * 3 + k] })
     normals(from, faces, count, flat)
@@ -83,6 +89,7 @@ export function faced(muscles: Muscles, { lining, brows }: WornMouth, indices: U
     points,
     mix(weights, shut = 0, lidded) {
       move.fill(0)
+      closed = shut
       for (let m = 0; m < unit.length; m++) {
         const weight = weights[m] * bears[m] * unit[m] * scale
         if (weight) for (let e = start[m]; e < start[m + 1]; e++) {
@@ -108,16 +115,15 @@ export function faced(muscles: Muscles, { lining, brows }: WornMouth, indices: U
       if (born === from) born = from.slice()
       read(all)
     },
-    carrier(positions, roots) {
-      grid ??= gridOf(born)
+    carrier(positions, roots, bends) {
+      const cells = (grid ??= gridOf(born))
       const own: number[] = [], held: number[] = [], place = new Int32Array(positions.length / 3).fill(-2), on: number[] = [], share: number[] = [], near = new Int32Array(HEARD + 1), away = new Float64Array(HEARD + 1)
-      for (let v = 0; v < roots.length; v++) {
-        const root = roots[v]
+      const hang = (root: number): number => {
         if (place[root] === -2) {
           const x = positions[root * 3], y = positions[root * 3 + 1], z = positions[root * 3 + 2], a = cellAt(x, 0), b = cellAt(y, 1), c = cellAt(z, 2)
           let many = 0
           for (let dz = -1; dz < 2; dz++) for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) {
-            const cell = grid.get(a + dx + (b + dy) * 1e3 + (c + dz) * 1e6)
+            const cell = cells.get(a + dx + (b + dy) * 1e3 + (c + dz) * 1e6)
             if (cell) for (const i of cell) {
               const d = Math.sqrt((born[i * 3] - x) ** 2 + (born[i * 3 + 1] - y) ** 2 + (born[i * 3 + 2] - z) ** 2)
               if (many > HEARD && d >= away[HEARD]) continue
@@ -139,7 +145,20 @@ export function faced(muscles: Muscles, { lining, brows }: WornMouth, indices: U
           else on.length = share.length = first
           place[root] = sum ? first / HEARD : -1
         }
-        if (place[root] >= 0) own.push(v), held.push(place[root])
+        return place[root]
+      }
+      /** where the skin next to the point itself is listened to, and how far up the hair it lies, 0 to 1 */
+      const beside: number[] = [], along: number[] = []
+      for (let v = 0; v < roots.length; v++) {
+        const root = hang(roots[v])
+        if (root < 0) continue
+        own.push(v), held.push(root)
+        if (!bends) continue
+        // both sides of a ribbon go alike
+        let end = v
+        while (end + 1 < roots.length && roots[end + 1] === roots[v]) end++
+        const next = hang(v & ~1), up = ((v - roots[v]) >> 1) / Math.max(1, (end - roots[v]) >> 1)
+        beside.push(next < 0 ? root : next), along.push(up * (2 - up))
       }
       const carried: Carried = { points: Uint32Array.from(own), by: new Float32Array(own.length * 3) }, hold = Uint32Array.from(held), ons = Uint16Array.from(on), shares = Float32Array.from(share), step = new Float32Array((on.length / HEARD) * 3)
       return {
@@ -148,6 +167,10 @@ export function faced(muscles: Muscles, { lining, brows }: WornMouth, indices: U
           step.fill(0)
           for (let i = 0; i < ons.length; i++) { const w = shares[i], p = ((i / HEARD) | 0) * 3, q = ons[i] * 3; if (w) step[p] += w * move[q], step[p + 1] += w * move[q + 1], step[p + 2] += w * move[q + 2] }
           for (let i = 0; i < hold.length; i++) { const p = hold[i] * 3; carried.by[i * 3] = step[p], carried.by[i * 3 + 1] = step[p + 1], carried.by[i * 3 + 2] = step[p + 2] }
+          for (let i = 0; i < beside.length; i++) {
+            const p = hold[i] * 3, q = beside[i] * 3, lower = step[p + 1] - step[q + 1]
+            if (lower > 0) for (let k = 0, w = along[i] * Math.min(1, lower / (GIVES * scale)) * (1 - closed); k < 3; k++) carried.by[i * 3 + k] += w * (step[q + k] - step[p + k])
+          }
           return carried
         },
       }
