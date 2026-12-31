@@ -248,7 +248,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   const active = () => speaking() && (request.action === 'point' || elapsed < duration)
   const shoulderTime = 0.24
   const opening = { l: false, r: false }
-  let walking = 0, time = 0, settling = 0, direction: number | undefined
+  let knees = 0, walking = 0, time = 0, settling = 0, direction: number | undefined
   const releaseTime = point?.fall ?? 0.7
   const cue = measured ? gaze : 0, delay = cue + (point?.headLead ?? 0)
   // Directly above or below, a few millimetres of sway can reverse the
@@ -292,6 +292,9 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       // Let a closed hand unfold with the outgoing grip. Pulling it open
       // again at the speed of the incoming stroke doubles the angular speed.
       if (!time && !point) for (const s of SIDES) opening[s] = (input.angles[s]?.arm?.fist ?? 0) > 0.5
+      // An open hand can still be curved over the knee. The switch to
+      // standing can come halfway through a stroke, so ease out of it too.
+      if (request.action === 'talk') knees = input.state === 'crouch' ? 1 : Math.max(0, knees - dt / shoulderTime)
       time += dt
       // A long standing wave can turn into a walking wave on any tick.
       if (request.action === 'wave' && (walking || input.state === 'walk' || request.speed !== undefined)) walking += dt
@@ -377,9 +380,10 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         // Return all the way to this person's clothed resting arm between strokes.
         const lift = request.action === 'talk' ? smooth((body[s === 'l' ? 7 : 8] - 100) / 200) : 1
         if (!lift && !previous[s]) continue
-        // The fist below already follows lift. A closed hand can also have
-        // individual finger bends to release when this arm joins the stroke.
-        grip[s] = weight(0.1) * (opening[s] ? lift * gentle((time - shoulderTime) / releaseTime) : 1)
+        // The fist below already follows lift. Only individual finger bends
+        // need a second blend when this arm first joins the stroke.
+        const unfold = lift * gentle((time - shoulderTime) / releaseTime)
+        grip[s] = weight(0.1) * (opening[s] ? unfold : mix(1, unfold, smooth(knees)))
         const goal: Arm = take ? sample(take, request.action === 'talk' ? s : take.side, t / duration) : {}
         const rest = base.angles[s]!.arm!, arm = { ...rest }
         if (point) aim(rig, base, s, aimAt!, goal, reach, point)
