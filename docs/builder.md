@@ -70,6 +70,9 @@ Opening a different character is one undo step.
 Tap the name to edit it.
 Drag the person to turn them and pinch to zoom.
 Face, hair and mood bring the camera close.
+**Cut** lists styles for the current hair type and keeps the style loaded from the file.
+The **Unfinished** group contains styles still in development.
+If you change the hair type and the cut no longer fits, one undo restores both.
 Choosing a haircut turns off hair loss so you can see the cut.
 Use **Hair loss** to restore the pattern for the person's age or choose another one.
 A drag on a slider counts as one step for undo.
@@ -86,7 +89,7 @@ A file always holds the whole character, including hidden parts.
 You can also drop a file into the editor.
 **Save on device** uses local storage on this site.
 **Copy link** copies the current page address with the character as its query.
-Read it with `fromLink` when your page opens, as in the example.
+Pass the link as `character` when the page opens, as in the example above.
 **Copy code** provides a small program for a page with a canvas.
 If the browser blocks clipboard access, you can copy the selected text by hand.
 
