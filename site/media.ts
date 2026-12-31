@@ -1,6 +1,6 @@
 /**
  * node site/media.ts [cast|people|reel|body|age|hair|skin|walk|look|feel|demo|options|examples ...] : makes the pictures and films of the site from living people, with the library as it is now.
- * `cast` is everybody the start can show, and the bones the first of them forms from; run it again when the cast, the light or the framing changes.
+ * `cast` is everybody the start can show, and the bones the one who opens the page forms from; run it again when the cast, the light or the framing changes.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { chromium, type Page } from 'playwright'
 import { createServer } from 'vite'
 import { createPerson, describe, weightLimits } from '../src/index.ts'
-import { CAST, idOf } from './home/cast.ts'
+import { CAST, FIRST } from './home/cast.ts'
 import { drawing } from './home/letters.ts'
 import { FILMS, RANGES } from './home/posters.ts'
 
@@ -111,10 +111,10 @@ try {
   if (wants('cast')) {
     const whole = await open(420, 800, 2 * FINER), face = await open(450, 260, FINER)
     for (const [i, star] of CAST.entries()) {
-      const id = idOf(star), figure = await whole.evaluate(`STUDIO.star(${i})`) as object
+      const { id } = star, figure = await whole.evaluate(`STUDIO.star(${i})`) as object
       await whole.waitForTimeout(500)
       webp(`cast-${id}.webp`, await cut(whole, true), 72, FINER, 100)
-      if (!i) writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
+      if (star === FIRST) writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
       await face.evaluate(`STUDIO.face(${i})`)
       webp(`face-${id}.webp`, await cut(face, true), 70, FINER, 100)
     }
@@ -127,7 +127,7 @@ try {
     for (let from = 0; from < CAST.length; from += across) {
       const row: Buffer[] = []
       for (const [i, { color, character }] of CAST.slice(from, from + across).entries()) {
-        await page.evaluate(`STUDIO.portrait(${from + i}, ${JSON.stringify({ color, word: drawing(character.name), tall: 0.52, top: 0.07 })})`)
+        await page.evaluate(`STUDIO.portrait(${from + i}, ${JSON.stringify({ color, word: drawing(character.name!), tall: 0.52, top: 0.07 })})`)
         row.push(await page.screenshot())
       }
       rows.push(beside(row))
@@ -141,7 +141,7 @@ try {
   // the film of the README, small enough for GitHub to show it
   if (wants('reel')) {
     const page = await open(960, 540, FINER), dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), FPS = 20, frames = Math.round(3 * 3.2 * FPS)
-    await page.evaluate(`STUDIO.reel(${JSON.stringify(CAST.slice(0, 3).map(({ color, character }) => ({ color, word: drawing(character.name), tall: 0.82, top: 0.09 })))})`)
+    await page.evaluate(`STUDIO.reel(${JSON.stringify(CAST.slice(0, 3).map(({ color, character }) => ({ color, word: drawing(character.name!), tall: 0.82, top: 0.09 })))})`)
     for (let i = 0; i < frames; i++) {
       await page.evaluate(`STUDIO.at(${(i * 1000) / FPS})`)
       writeFileSync(join(dir, `${String(i).padStart(4, '0')}-large.png`), await page.screenshot())

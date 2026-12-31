@@ -1,12 +1,12 @@
 /** The start: somebody of the cast, what can be changed about them, what people do, and how to have them. Everything but the scene is here before any script runs. */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createPerson, weigh, weightLimits } from '../../src/index.ts'
+import { personOf, weigh, weightLimits } from '../../src/index.ts'
 import { INSTALL, REPO } from '../address.ts'
-import { program } from '../code.ts'
+import { programFrom } from '../code.ts'
 import { box, shell, type Lang } from '../layout.ts'
 import { escape, paint } from '../paint.ts'
-import { CAST, idOf, linkOf, type Star } from './cast.ts'
+import { CAST, FIRST, linkOf, type CastMember } from './cast.ts'
 import { drawing, lettering } from './letters.ts'
 import { nameOf } from './name.ts'
 import { FILMS, RANGES, type Poster } from './posters.ts'
@@ -54,7 +54,7 @@ const DETAILS: Record<Lang, string[]> = {
 
 const vars = ({ field, ink, text, onInk }: Tones) => `--field:${field};--ink:${ink};--text:${text};--on-ink:${onInk}`
 /** Who is chosen is known to the page itself, so name, color and picture change with the tap, before any script has heard of it. */
-const choice = (star: Star) => `:root:has(#who-${idOf(star)}:checked){${vars(tonesOf(star.color))}}:root:not(:has(#who-${idOf(star)}:checked)) .of-${idOf(star)}{display:none}`
+const choice = ({ id, color, text }: CastMember) => `:root:has(#who-${id}:checked){${vars(tonesOf(color, text))}}:root:not(:has(#who-${id}:checked)) .of-${id}{display:none}`
 
 const slider = (id: string, label: string, min: number, max: number, step: number, value: number, shown: string) => `<div class="dial"><label for="${id}">${label}</label><output for="${id}">${shown}</output><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" aria-valuetext="${shown}" /></div>`
 const address = (to: string, lang: Lang) => `${lang === 'pt' ? '/pt' : ''}${to}`
@@ -70,17 +70,17 @@ const range = (one: Poster, lang: Lang) => {
 }
 
 export function homePage(lang: Lang): string {
-  const w = WORDS[lang], [first] = CAST, person = createPerson(first.character.person), f = figure(), number = (v: number, digits: number) => v.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
-  const [light, heavy] = weightLimits(person), id = idOf(first), names = CAST.map((star) => ({ of: `of-${idOf(star)}`, ...drawing(star.character.name) }))
+  const w = WORDS[lang], { id, character, color, text } = FIRST, person = personOf(character), f = figure(), number = (v: number, digits: number) => v.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  const [light, heavy] = weightLimits(person), names = CAST.map(({ id, character }) => ({ of: `of-${id}`, ...drawing(character.name!) }))
   const letters = () => names.map(({ of, width, height }) => `<svg class="${of}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMin meet"><use href="#${of}" /></svg>`).join('')
-  const picture = (star: Star) => `/site/media/cast-${idOf(star)}.webp`
+  const picture = (id: string) => `/site/media/cast-${id}.webp`
   return shell({
-    lang, kind: 'home', title: w.title, about: w.about, other: lang === 'en' ? '/pt' : '/', color: tonesOf(first.color).field,
-    head: `<link rel="preload" as="image" href="${picture(first)}" fetchpriority="high" />
+    lang, kind: 'home', title: w.title, about: w.about, other: lang === 'en' ? '/pt' : '/', color: tonesOf(color).field,
+    head: `<link rel="preload" as="image" href="${picture(id)}" fetchpriority="high" />
     <link rel="preload" as="font" type="font/woff2" href="/site/home/text.woff2" crossorigin />
     <link rel="stylesheet" href="/site/home/making.css" />
     <link rel="stylesheet" href="/site/home/home.css" />
-    <style>:root{${vars(tonesOf(first.color))}}${CAST.map(choice).join('')}</style>
+    <style>:root{${vars(tonesOf(color, text))}}${CAST.map(choice).join('')}</style>
     <script>
       // links from before the site had pages name a person or a tab
       if (/[?&](s|view|do|focus|pose)=/.test(location.search)) location.replace('/demo' + location.search)
@@ -97,21 +97,21 @@ export function homePage(lang: Lang): string {
           <div class="lettering still" aria-hidden="true">${letters()}</div>
           <div class="lettering clip" aria-hidden="true"><div>${letters()}</div></div>
           <div class="figure" aria-hidden="true">
-            <img class="shade" src="${picture(first)}" alt="" />
+            <img class="shade" src="${picture(id)}" alt="" />
             <svg class="bones" viewBox="0 0 ${f.width} ${f.height}"><path d="${f.bones}"/></svg>
-            <div class="clip"><div>${CAST.map((star, i) => `<img class="of-${idOf(star)}" src="${picture(star)}" alt="" width="${f.width}" height="${f.height}" decoding="sync"${i ? ' loading="lazy"' : ''} />`).join('')}</div></div>
+            <div class="clip"><div>${CAST.map((one) => `<img class="of-${one.id}" src="${picture(one.id)}" alt="" width="${f.width}" height="${f.height}" decoding="sync"${one === FIRST ? '' : ' loading="lazy"'} />`).join('')}</div></div>
           </div>
-          <canvas aria-label="${escape(first.character.name)}. ${nameOf(person, false, lang)}" role="img"></canvas>
+          <canvas aria-label="${escape(character.name!)}. ${nameOf(person, false, lang)}" role="img"></canvas>
         </div>
         <div class="sheet">
-          <div class="acts">${CAST.map((star) => `<a class="create of-${idOf(star)}" href="${linkOf(star, lang).replaceAll('&', '&amp;')}">${w.create}</a>`).join('')}<a href="#use">${w.use}</a></div>
-          <fieldset class="cast"><legend class="said">${w.cast}</legend>${CAST.map((star) => `<label style="--own:${tonesOf(star.color).field}"><input class="said" type="radio" name="who" id="who-${idOf(star)}" value="${idOf(star)}" autocomplete="off"${idOf(star) === id ? ' checked' : ''} /><img src="/site/media/face-${idOf(star)}.webp" alt="" width="450" height="260" /><span class="said">${escape(star.character.name)}</span></label>`).join('')}</fieldset>
+          <div class="acts">${CAST.map((one) => `<a class="create of-${one.id}" href="${linkOf(one.character, lang).replaceAll('&', '&amp;')}">${w.create}</a>`).join('')}<a href="#use">${w.use}</a></div>
+          <fieldset class="cast"><legend class="said">${w.cast}</legend>${CAST.map((one) => `<label style="--own:${tonesOf(one.color).field}"><input class="said" type="radio" name="who" id="who-${one.id}" value="${one.id}" autocomplete="off"${one === FIRST ? ' checked' : ''} /><img src="/site/media/face-${one.id}.webp" alt="" width="450" height="260" /><span class="said">${escape(one.character.name!)}</span></label>`).join('')}</fieldset>
           <div class="panel" role="group" aria-label="${w.change}" inert>
             ${slider('height', w.height, 1.4, 1.92, 0.01, person.height, `${number(person.height, 2)} m`)}
             ${slider('weight', w.weight, Math.ceil(light), Math.floor(heavy), 1, Math.round(weigh(person)), `${number(weigh(person), 0)} kg`)}
             ${slider('age', w.age, 18, 90, 1, person.age, `${person.age} ${w.years}`)}
             <button id="walk" type="button" aria-pressed="false" data-on="${w.stand}" data-off="${w.walk}">${w.walk}</button>
-            <a href="${linkOf(first, lang).replaceAll('&', '&amp;')}">${w.create}</a>
+            <a href="${linkOf(character, lang).replaceAll('&', '&amp;')}">${w.create}</a>
           </div>
         </div>
         <p class="said" role="status" data-making="${w.making}" data-ready="${w.ready}"></p>
@@ -120,7 +120,7 @@ export function homePage(lang: Lang): string {
       ${FILMS.filter(({ id }) => there(`${id}-${lang}.mp4`)).map((one) => film(one, lang)).join('')}
       ${RANGES.filter(({ id }) => there(`${id}.webp`)).map((one) => range(one, lang)).join('')}
       <section class="use" id="use">${heading(w.use)}
-        <div class="steps">${box(paint(INSTALL, 'sh'), w.copy, ' data-kind="sh"')}${box(paint(program(person, first.character.person), 'ts'), w.copy, ' id="made"')}
+        <div class="steps">${box(paint(INSTALL, 'sh'), w.copy, ' data-kind="sh"')}${box(paint(programFrom(FIRST), 'ts'), w.copy, ' id="made"')}
           <p class="ways"><a href="${address('/docs', lang)}">${w.start}</a><a href="/examples">${w.examples}</a></p></div>
       </section>
       <section class="license">${heading(w.free, w.license)}

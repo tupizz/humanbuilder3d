@@ -1,4 +1,5 @@
 /** The code that makes one person again, as somebody would write it. */
+import type { CastMember } from '../src/character/cast/index.ts'
 import { createPerson, fromQuery, toQuery, type Person, type PersonOptions } from '../src/index.ts'
 
 /** Lines no longer than this, so that they are read whole beside the person and on a phone. */
@@ -26,7 +27,17 @@ export function program(person: Person, options?: PersonOptions, walks = false):
 /** The same for a whole character, by the text of their link: with their name, clothes, mood and what they do. */
 export const programOf = (link: string): string => written(`fromLink('${link}')`, 'fromLink')
 
-const written = (who: string, reads?: string, then = '') => `import { createStudio, ${reads ? `${reads}, ` : ''}People }
+/** The same for somebody of the cast, and what was changed about them. They stand until they are told to walk. */
+export const programFrom = ({ id }: CastMember, said: PersonOptions = {}, walks = false): string => {
+  const then = [...(walks ? [] : [`${id}.stop()`]), ...(Object.keys(said).length ? [`await people.change(${id}, ${literal(said, `await people.change(${id}, )`.length)})`] : []), ...(walks ? [`${id}.do('walk')`] : [])]
+  return `import { cast } from 'humanbuilder3d/cast'\n${opened()}const { character } =
+  cast.find(({ id }) => id === '${id}')!
+const ${id} = await people.add(character)
+${then.join('\n')}
+`
+}
+
+const opened = (reads?: string) => `import { createStudio, ${reads ? `${reads}, ` : ''}People }
   from 'humanbuilder3d/three'
 
 const canvas =
@@ -39,6 +50,7 @@ const people = await People.create({
 studio.scene.add(people.object)
 studio.onFrame((ms) => people.update(ms))
 
-const person = await people.add(${who})${then}
+`
+const written = (who: string, reads?: string, then = '') => `${opened(reads)}const person = await people.add(${who})${then}
 `
 export { fromQuery }

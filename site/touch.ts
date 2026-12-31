@@ -9,7 +9,7 @@ import { cpus, loadavg } from 'node:os'
 import { join } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
-import { CAST } from './home/cast.ts'
+import { CAST, FIRST } from './home/cast.ts'
 import { serve } from './serve.ts'
 
 const folders = process.argv.slice(2), OUT = process.env.OUT ?? 'out', TIMES = Number(process.env.TIMES ?? 5), AFTER = Number(process.env.AFTER ?? 0), list = (name: string, usual: string) => (process.env[name] ?? usual).split(',')
@@ -20,7 +20,7 @@ interface Said { at: number; worker: number; way: 'to' | 'from'; what: string; i
 interface Seen { said: Said[]; pictures: { at: number; seed: number; body: string; exact: boolean }[]; touched: number }
 
 /** Who comes after so many taps: the start has its cast, one after the other, and the demo goes on from the seed of its first person. */
-const after = (path: string, taps: number): number => (path === '/demo' ? Array.from({ length: taps }).reduce<number>((seed) => (Math.imul(seed, 1664525) + 1013904223) >>> 0, 7) : CAST[taps % CAST.length].character.person.seed)
+const after = (path: string, taps: number): number => (path === '/demo' ? Array.from({ length: taps }).reduce<number>((seed) => (Math.imul(seed, 1664525) + 1013904223) >>> 0, 7) : CAST[(CAST.indexOf(FIRST) + taps) % CAST.length].character.person.seed)
 /** milliseconds between two taps in a row */
 const TAPS = 150
 

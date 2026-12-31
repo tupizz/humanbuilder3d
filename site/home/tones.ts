@@ -63,8 +63,8 @@ const wordsOn = (ground: string) => (contrast(LIGHT, ground) >= READABLE ? LIGHT
 /** The most light that a name may have. The hair in front of it has about 0.02. */
 const SHINES = 0.85
 export interface Tones { /** the ground they stand on */ field: string; /** their name */ ink: string; /** words on the ground, and words on their color */ text: string; onInk: string }
-/** Everything from one color: a dark one gets a light name of a warmer neighbor, a light one a deep name of its own hue. */
-export function tonesOf(color: string): Tones {
+/** Everything from one color: a dark one gets a light name of a warmer neighbor, a light one a deep name of its own hue. `text` is for words on it, where somebody has chosen that already. */
+export function tonesOf(color: string, text?: string): Tones {
   const [light, colorful, hue] = toLch(color), deep = light < 0.68
   let field = color
   // a color in the middle goes down until white can be read on it, or up for black
@@ -82,5 +82,5 @@ export function tonesOf(color: string): Tones {
     // with less color the same light is easier to read
     if (contrast(ink, field) >= LARGE || c < 0.01) break
   }
-  return { field, ink, text: wordsOn(field), onInk: wordsOn(ink) }
+  return { field, ink, text: text ?? wordsOn(field), onInk: wordsOn(ink) }
 }

@@ -1,10 +1,10 @@
 /** The living person of the start, made with the library as anybody would: only its public names are used. */
-import { createPerson, createStudio, describe, People, toQuery, weigh, weightLimits, type Clothes, type Human, type PersonOptions, type Studio } from 'humanbuilder3d/three'
-import { program } from '../code.ts'
+import { changePerson, clothesOf, createStudio, describe, People, personOf, weigh, weightLimits, type Clothes, type Human, type Studio } from 'humanbuilder3d/three'
+import { programFrom } from '../code.ts'
 import { drawn, fewerPixels, restOutOfSight } from '../ease.ts'
 import { paint } from '../paint.ts'
 import { createBackdrop } from './backdrop.ts'
-import { CAST, clothesOf, idOf } from './cast.ts'
+import { CAST, linkOf, type Said } from './cast.ts'
 import { createGaze } from './gaze.ts'
 import { moveByKeys } from './keys.ts'
 import { steady, type Part } from './making.ts'
@@ -45,8 +45,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   scene.add(people.object)
 
   // whoever was chosen while the page loaded is the one who comes
-  const chosen = () => CAST.find((one) => idOf(one) === hero.querySelector<HTMLInputElement>('.cast :checked')!.value)!
-  let star = chosen(), options: PersonOptions = star.character.person, clothes: Clothes = clothesOf(star), person = createPerson(options), walks = false
+  const chosen = () => CAST.find(({ id }) => id === hero.querySelector<HTMLInputElement>('.cast :checked')!.value)!
+  let star = chosen(), said: Said = {}, clothes: Clothes = clothesOf(star.character), person = personOf(star.character), walks = false
   await people.prepare([person], { scene, clothes, sooner: true, progress: ({ share }) => progress({ part: 'people', share }) })
   const human: Human = await people.add(person, { clothes })
   // a finger may come as soon as the picture of the wait is gone
@@ -130,8 +130,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     put(height, person.height, `${person.height.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`)
     put(weight, Math.round(weigh(person)), `${Math.round(weigh(person))} kg`)
     put(age, person.age, `${Math.round(person.age)} ${portuguese ? 'anos' : 'years'}`)
-    code.innerHTML = paint(program(person, options, walks), 'ts')
-    for (const link of hero.querySelectorAll<HTMLAnchorElement>(`.create.of-${idOf(star)}, .panel a`)) link.href = `/demo?${toQuery(person)}&lang=${portuguese ? 'pt' : 'en'}`
+    code.innerHTML = paint(programFrom(star, said, walks), 'ts')
+    for (const link of hero.querySelectorAll<HTMLAnchorElement>(`.create.of-${star.id}, .panel a`)) link.href = linkOf(star.character, portuguese ? 'pt' : 'en', person)
   }
   /** Whoever is asked to walk before their clothes know how to stands until then; the button says that it was heard. */
   const say = async () => {
@@ -159,21 +159,23 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     preparing.abort()
     const { signal } = (preparing = new AbortController()), at = CAST.indexOf(star)
     try {
-      for (const one of CAST.length > 2 ? [CAST[(at + 1) % CAST.length], CAST.at(at - 1)!] : []) await people.prepare([createPerson(one.character.person)], { scene, clothes: clothesOf(one), signal })
+      for (const { character } of [CAST[(at + 1) % CAST.length], CAST.at(at - 1)!]) await people.prepare([personOf(character)], { scene, clothes: clothesOf(character), signal })
     } catch { /* they are made when they are asked for */ }
   }
-  const change = (what: Omit<PersonOptions, 'seed'>) => {
+  const change = (what: Said) => {
     // height moves the weight that is possible, so what was chosen before is held inside it
-    const wish: PersonOptions = { ...options, ...what }
+    const wish: Said = { ...said, ...what }, from = personOf(star.character)
     try {
-      person = createPerson(wish)
+      person = changePerson(from, wish)
     } catch {
       const { weight: _, ...rest } = wish
-      const [light, heavy] = weightLimits(createPerson(rest))
+      const [light, heavy] = weightLimits(changePerson(from, rest))
       wish.weight = Math.min(Math.floor(heavy), Math.max(Math.ceil(light), wish.weight ?? 0))
-      person = createPerson(wish)
+      person = changePerson(from, wish)
     }
-    options = wish
+    said = wish
+    // back on the first screen they are framed for the height they have now
+    base = person.height
     tell()
     // the body under the finger goes before anybody who may come later
     preparing.abort()
@@ -196,7 +198,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     const mine = star
     void human.ready.then(() => {
       if (mine !== star) return
-      human.feel(star.character.mood.name, star.character.mood.strength)
+      human.feel(star.character.mood?.name ?? null, star.character.mood?.strength)
       void ahead()
     })
   }
@@ -207,9 +209,9 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     // whoever comes begins with the face of their picture
     human.feel(null)
     star = chosen()
-    options = star.character.person
-    clothes = clothesOf(star)
-    person = createPerson(options)
+    said = {}
+    clothes = clothesOf(star.character)
+    person = personOf(star.character)
     base = person.height
     if (walks) walk.click()
     else tell()

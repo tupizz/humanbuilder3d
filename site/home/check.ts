@@ -7,9 +7,12 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type BrowserContextOptions, type Page } from 'playwright'
 import { serve } from '../serve.ts'
-import { CAST, idOf } from './cast.ts'
+import { CAST, FIRST } from './cast.ts'
 import { drawing } from './letters.ts'
 import { contrast, tonesOf } from './tones.ts'
+
+/** The one the arrow key goes to from the person who opens the page. */
+const NEXT = CAST[(CAST.indexOf(FIRST) + 1) % CAST.length]
 
 const to = process.argv[2], wrong: string[] = [], server = await serve(process.env.DIST ?? join(import.meta.dirname, '../../dist'))
 if (to) mkdirSync(to, { recursive: true })
@@ -50,7 +53,7 @@ async function colors(page: Page, places: [number, number][]): Promise<string[]>
 const far = (a: string, b: string) => Math.max(...[1, 3, 5].map((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16))))
 
 for (const star of CAST) {
-  const { field, ink, text, onInk } = tonesOf(star.color), pairs = { 'words on the ground': [text, field, 4.5], 'the name': [ink, field, 3], 'the controls': [onInk, ink, 4.5] } as const
+  const { field, ink, text, onInk } = tonesOf(star.color, star.text), pairs = { 'words on the ground': [text, field, 4.5], 'the name': [ink, field, 3], 'the controls': [onInk, ink, 4.5] } as const
   for (const [what, [a, b, least]] of Object.entries(pairs)) if (contrast(a, b) < least) wrong.push(`${star.character.name}: ${what} ${contrast(a, b).toFixed(2)} to 1`)
 }
 /** Columns of the picture in which the color of the name goes on over or under it, which is what a texture does that is cut at a letter. */
@@ -84,14 +87,14 @@ async function streaks(page: Page, ink: string): Promise<string[]> {
 }
 const tasks: [string, () => Promise<void>][] = [
   // the longest and the shortest name that a cast may have, and the ones it has
-  ...[['Jô', 'Maximiliana'], CAST.map(({ character }) => character.name)].map((names): [string, () => Promise<void>] => [`the name: ${names}`, async () => {
+  ...[['Jô', 'Maximiliana'], CAST.map(({ character }) => character.name!)].map((names): [string, () => Promise<void>] => [`the name: ${names}`, async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     await page.goto(server.base)
     await until(page)
     // nobody's letters cover the streaks that are looked for
     await page.addStyleTag({ content: '.bar, .acts { visibility: hidden !important }' })
     for (const [i, name] of names.entries()) {
-      const { width, height, inner } = drawing(name), id = idOf(CAST[i])
+      const { width, height, inner } = drawing(name), id = CAST[i].id
       await page.evaluate(({ id, width, height, inner }) => {
         document.querySelector(`#of-${id}`)!.innerHTML = inner
         for (const svg of document.querySelectorAll(`.lettering svg.of-${id}`)) svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
@@ -100,7 +103,7 @@ const tasks: [string, () => Promise<void>][] = [
     for (const [wide, tall] of [[360, 740], [390, 844], [768, 1024], [1100, 800], [1440, 900], [1920, 1080]]) {
       await page.setViewportSize({ width: wide, height: tall })
       for (const [i, name] of names.entries()) {
-        const id = idOf(CAST[i]), { ink } = tonesOf(CAST[i].color), where = `${name} at ${wide}`
+        const id = CAST[i].id, { ink } = tonesOf(CAST[i].color, CAST[i].text), where = `${name} at ${wide}`
         await page.evaluate((id) => { document.querySelector<HTMLInputElement>('.cast input:not(:checked)')!.click(); document.querySelector<HTMLInputElement>(`#who-${id}`)!.click() }, id)
         await page.waitForTimeout(60)
         if (await page.evaluate(`document.documentElement.classList.contains('changing')`)) wrong.push(...(await streaks(page, ink)).map((f) => `${where}, on the way: ${f}`))
@@ -123,7 +126,7 @@ const tasks: [string, () => Promise<void>][] = [
     wrong.push(...(await page.evaluate(fits)).map((f) => `${where}: ${f}`))
     await photo(page, `${width}x${height}${path.replace('/', '-')}`)
     if (path === '/') for (const star of CAST) {
-      const id = idOf(star)
+      const { id } = star
       const took = await page.evaluate(async (id) => {
         const from = performance.now(), root = document.documentElement
         document.querySelector<HTMLElement>(`#who-${id}`)!.click()
@@ -135,7 +138,7 @@ const tasks: [string, () => Promise<void>][] = [
       await page.waitForTimeout(400)
       const at = await page.evaluate(() => { const b = [...document.querySelectorAll('.lettering.still svg')].find((e) => getComputedStyle(e).display !== 'none')!.getBoundingClientRect(), v = [...document.querySelectorAll<SVGSVGElement>('.lettering.still svg')].find((e) => getComputedStyle(e).display !== 'none')!.viewBox.baseVal, s = Math.min(b.width / v.width, b.height / v.height), left = b.left + (b.width - v.width * s) / 2; return { left, top: b.top, s, height: v.height } })
       // every letter of the cast has ink at one of these places of its left edge
-      const rows = [0.06, 0.3, 0.5, 0.94].map((y): [number, number] => [at.left + 70 * at.s, at.top + at.height * at.s * y]), seen = await colors(page, [[3, at.top + 30], ...rows]), { field, ink } = tonesOf(star.color)
+      const rows = [0.06, 0.3, 0.5, 0.94].map((y): [number, number] => [at.left + 70 * at.s, at.top + at.height * at.s * y]), seen = await colors(page, [[3, at.top + 30], ...rows]), { field, ink } = tonesOf(star.color, star.text)
       if (far(seen[0], field) > 2) wrong.push(`${where}: the ground of ${id} is ${seen[0]} in the scene and ${field} on the page`)
       if (!seen.slice(1).some((c) => far(c, ink) <= 2)) wrong.push(`${where}: the name of ${id} is ${seen.slice(1)} in the scene and ${ink} on the page`)
       say(where, id, `${took.ms.toFixed(0)} ms until they live, ground ${seen[0]}`)
@@ -166,8 +169,8 @@ const tasks: [string, () => Promise<void>][] = [
     await page.locator('.cast :checked').focus()
     await page.keyboard.press('ArrowRight')
     const chosen = await page.evaluate('document.querySelector(".cast :checked").value')
-    if (chosen !== idOf(CAST[1])) wrong.push(`keys: the arrow chose ${chosen}`)
-    await page.waitForFunction(`document.querySelector('.stage canvas').getAttribute('aria-label').startsWith('${CAST[1].character.name}.')`, undefined, { timeout: 30_000 })
+    if (chosen !== NEXT.id) wrong.push(`keys: the arrow chose ${chosen}`)
+    await page.waitForFunction(`document.querySelector('.stage canvas').getAttribute('aria-label').startsWith('${NEXT.character.name}.')`, undefined, { timeout: 30_000 })
     await photo(page, 'keys')
     if (await page.evaluate('[...document.querySelectorAll("video")].some((v) => !v.controls || !v.paused)')) wrong.push('less movement: a film plays by itself')
     say('keys', chosen)
@@ -178,9 +181,9 @@ const tasks: [string, () => Promise<void>][] = [
     await page.goto(server.base)
     await page.waitForTimeout(500)
     await photo(page, 'no-javascript')
-    await page.locator('.cast label').nth(1).tap()
+    await page.locator('.cast label').nth(CAST.indexOf(NEXT)).tap()
     await page.waitForTimeout(700)
-    if (!await page.locator(`.figure .clip .of-${idOf(CAST[1])}`).isVisible() || !await page.locator(`.create.of-${idOf(CAST[1])}`).isVisible()) wrong.push('no JavaScript: the tap does not change the person')
+    if (!await page.locator(`.figure .clip .of-${NEXT.id}`).isVisible() || !await page.locator(`.create.of-${NEXT.id}`).isVisible()) wrong.push('no JavaScript: the tap does not change the person')
     await photo(page, 'no-javascript-tapped')
     await context.close()
   }],

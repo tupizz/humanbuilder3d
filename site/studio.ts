@@ -1,9 +1,9 @@
 /** People in front of a camera, for the pictures and films of the site. site/media.ts tells it what to do. */
-import { createPerson, createStudio, People, type Clothes, type Human, type Mood, type PersonOptions } from 'humanbuilder3d/three'
+import { changePerson, clothesOf, createStudio, People, personOf, type Clothes, type Human, type Mood, type PersonOptions } from 'humanbuilder3d/three'
 import * as THREE from 'three/webgpu'
 import { screenUV, texture, uniform, vec2 } from 'three/tsl'
 import { bonesOf } from './bones.ts'
-import { CAST, clothesOf } from './home/cast.ts'
+import { CAST } from './home/cast.ts'
 import { FRAME, meet, PICTURE } from './home/scene.ts'
 import { between, lightOf, tonesOf } from './home/tones.ts'
 
@@ -139,7 +139,7 @@ const FILMS: Record<string, (sign: Sign) => Promise<void>> = {
   },
   async look(sign) {
     poster(sign)
-    const { character } = CAST.at(-1)!, human = await people.add(character.person, { clothes: { shirt: '#f4c93a', trousers: '#27324f' } }), y = human.person.height * 0.94
+    const { character } = CAST.at(-1)!, human = await people.add(personOf(character), { clothes: { shirt: '#f4c93a', trousers: '#27324f' } }), y = human.person.height * 0.94
     studio.look([0, y - 0.06, 0], 0.72, 8)
     human.feel('smile', 0.5)
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.028, 48, 32), new THREE.MeshPhysicalNodeMaterial({ color: '#f4c93a', roughness: 0.35 }))
@@ -165,13 +165,13 @@ const TURN = 3.2
 async function reel(signs: Sign[]): Promise<void> {
   const turns = await Promise.all(CAST.slice(0, 3).map(async (star, i) => {
     poster(signs[i])
-    const wall = scene.backgroundNode, human = await people.add(star.character.person, { clothes: clothesOf(star), facing: 0 }), holder = new THREE.Group()
+    const wall = scene.backgroundNode, human = await people.add(personOf(star.character), { clothes: clothesOf(star.character), facing: 0 }), holder = new THREE.Group()
     people.object.add(holder)
     holder.add(human.object)
     await human.ready
     return { star, wall, human, holder }
   }))
-  const [smiles, changes, walks] = turns, { person } = changes.star.character
+  const [smiles, changes, walks] = turns, person = personOf(changes.star.character)
   smiles.human.feel('smile', 1)
   walks.human.do('walk', { heading: 0 })
   for (let i = 0; i < 150; i++) people.step(1 / 60)
@@ -190,7 +190,7 @@ async function reel(signs: Sign[]): Promise<void> {
       changes.human.look({ at: camera.position.toArray() })
       // small and light, then tall and heavy
       const way = smooth((inside - 0.5) / 2.1)
-      await people.change(changes.human, createPerson({ ...person, height: 1.52 + 0.4 * way, weight: 52 + 66 * way }), clothesOf(changes.star))
+      await people.change(changes.human, changePerson(person, { height: 1.52 + 0.4 * way, weight: 52 + 66 * way }), clothesOf(changes.star.character))
     }
     if (now === 2) walks.human.look({ at: camera.position.toArray() })
     walks.holder.position.set(-walks.human.at[0], 0, -walks.human.at[2])
@@ -205,7 +205,7 @@ Object.assign(window, { STUDIO: {
   async star(at: number) {
     for (const human of people.humans.values()) people.remove(human)
     still = true
-    const star = CAST[at], { height } = createPerson(star.character.person), human = await people.add(star.character.person, { clothes: clothesOf(star) })
+    const star = CAST[at], { height } = star.character.person, human = await people.add(personOf(star.character), { clothes: clothesOf(star.character) })
     studio.look([0, height * (1 - (0.5 - FRAME.crown) * FRAME.shows), 0], FRAME.shows * height, FRAME.side)
     const open = eyes()
     meet(human, people, studio)
@@ -221,8 +221,8 @@ Object.assign(window, { STUDIO: {
   async face(at: number) {
     for (const human of people.humans.values()) people.remove(human)
     still = true
-    const { character } = CAST[at], human = await people.add(character.person, { clothes: clothesOf(CAST[at]) })
-    human.feel(character.mood.name, character.mood.strength)
+    const { character } = CAST[at], human = await people.add(personOf(character), { clothes: clothesOf(character) })
+    human.feel(character.mood!.name, character.mood!.strength)
     const view = () => { const [x, y, z] = heads(); studio.look([x, y - 0.09, z], 0.56, 14) }
     view()
     human.look({ at: camera.position.toArray() })
@@ -237,8 +237,8 @@ Object.assign(window, { STUDIO: {
     for (const human of people.humans.values()) people.remove(human)
     still = true
     poster(sign)
-    const { character } = CAST[at], human = await people.add(character.person, { clothes: clothesOf(CAST[at]) })
-    human.feel(character.mood.name, character.mood.strength)
+    const { character } = CAST[at], human = await people.add(personOf(character), { clothes: clothesOf(character) })
+    human.feel(character.mood!.name, character.mood!.strength)
     studio.look([0, human.person.height - 0.42, 0], 1.25, 16)
     human.look({ at: camera.position.toArray() })
     // the mouth is fitted meanwhile
