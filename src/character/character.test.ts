@@ -210,6 +210,11 @@ describe('a character from a stranger', () => {
     expect(read).toEqual(sample())
   })
 
+  it('a link may be pasted with the spaces and the line break around it', () => {
+    expect(fromLink(`  https://example.com/demo?${toLink(sample())}\n`)).toEqual(sample())
+    expect(fromLink(`${toLink(sample())}\n`)).toEqual(sample())
+  })
+
   it('may name its schema for an editor, which nobody opens', () => {
     expect(readCharacter({ $schema: './node_modules/humanbuilder3d/schema/character-1.json', ...sample() } as never)).toEqual(sample())
     expect(problems({ $schema: 7, ...sample() }).map((p) => p.path)).toEqual(['$schema'])

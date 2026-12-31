@@ -92,7 +92,7 @@ export const toLink = (character: Character): string => linkOf(checked(character
  * @example const { name, person } = fromLink('?s=7&hr.style=bob')
  */
 export function fromLink(address: string): Character {
-  const query = new URLSearchParams(address.replace(/#.*$/s, '').replace(/^[^?]*\?/, '')), character = characterIn(query)
+  const query = new URLSearchParams(address.trim().replace(/#.*$/s, '').replace(/^[^?]*\?/, '')), character = characterIn(query)
   if (character) return character
   if (!query.has('s')) throw new CharacterError([{ path: 'character', message: 'There is no character in this link.' }])
   return createCharacter({ person: fromQuery(query.toString()), ...habitsIn(query) })
