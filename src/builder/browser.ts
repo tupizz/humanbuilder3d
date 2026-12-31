@@ -172,6 +172,8 @@ try {
     assert.equal((await page.locator('canvas').count()), 1)
   } else {
     await page.goto(site.base + '/demo')
+    await page.locator('#making .bones').waitFor()
+    await page.screenshot({ path: 'out/pr/loading.png' })
     await shot('start')
     if (which !== 'first') {
       await targets()

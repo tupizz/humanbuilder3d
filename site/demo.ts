@@ -1,4 +1,6 @@
 /** The page owns routing, language and history. The embedded builder has none of those side effects. */
+import './home/making.css'
+import { createMaking } from './home/making.ts'
 import { createCharacter, fromLink, toLink, type Character } from '../src/index.ts'
 import { habitsIn } from '../src/character/link.ts'
 import { shownAt } from '../src/viewer/shell/store.ts'
@@ -23,10 +25,14 @@ if (!special) {
 }
 // Old addresses could describe a person outside the character format. Keep drawing those exactly as they were.
 if (special || (invalid && !query.has('character'))) {
+  tools.content.querySelector('.bones')?.classList.add('none')
   document.body.replaceChildren(tools.content)
   if (!view) { query.set('view', 'person'); history.replaceState(null, '', '?' + query) }
   await Promise.all([import('./demo-tools.ts'), import('../src/viewer/shell/main.ts')])
 } else {
+  // Only this first, full-length portrait belongs to the drawing prepared by the site.
+  const matches = [...query.keys()].every((key) => key === 'lang' || key === 'gl' || (key === 'view' && view === 'person'))
+  const cover = matches ? tools.content.querySelector<HTMLElement>('#making') : null
   tools.remove()
   const { createBuilder } = await import('../src/builder/index.ts')
   const home = document.querySelector('nav a') as HTMLAnchorElement
@@ -49,15 +55,32 @@ if (special || (invalid && !query.has('character'))) {
   const start = () => {
     const pt = locale() === 'pt-BR'
     const character = builder?.character ?? first
+    const loading = !builder && cover ? cover : undefined
+    loading?.querySelectorAll('.none').forEach((node) => node.classList.remove('none'))
+    if (loading && pt) Object.assign(loading.querySelector<HTMLElement>('.said')!.dataset, { making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta' })
     builder?.dispose()
     home.href = pt ? '/pt' : '/'
     document.querySelector('.terms')!.textContent = pt ? 'Licenças' : 'Licenses'
     introduce(character?.name)
     builder = createBuilder(document.querySelector('main')!, {
       character, language: pt ? 'pt' : 'en', initialPart: view as Part, forceWebGL: query.get('gl') === '1',
-      onChange: changed,
-      onReady() { Object.assign(window, { SHOWN: performance.now(), PERSON: true }) },
+      loading, onChange: changed,
+      async onReady(studio) {
+        Object.assign(window, { PERSONVIEW: { stage: studio }, PERSON: true })
+        if (making && loading?.isConnected) {
+          await making.done()
+          loading.classList.remove('making')
+          await Promise.all(loading.querySelector('.bones')!.getAnimations().map((a) => a.finished.catch(() => {})))
+          loading.addEventListener('transitionend', ({ target }) => { if (target === loading) loading.remove() })
+          loading.classList.add('over')
+          making.ended(true)
+        }
+        Object.assign(window, { SHOWN: performance.now() })
+        if (loading?.isConnected) await new Promise((done) => setTimeout(done, 350))
+      },
     })
+    const making = loading && createMaking(loading)
+    making?.progress({ part: 'all', share: 0 })
   }
   languageButton(document.querySelector('nav button')!, start)
   start()

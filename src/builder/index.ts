@@ -1,4 +1,5 @@
 import { createCharacter, readCharacter, type Character } from '../index.ts'
+import type { Studio } from '../three/index.ts'
 import { controls } from './controls.ts'
 import { catalog, historyOf, parts, randomize, type Part } from './edit.ts'
 import { button, element, icon } from './elements.ts'
@@ -17,7 +18,10 @@ export interface BuilderOptions {
   /** Only the listed tabs are shown, in this order. */
   parts?: readonly Part[]
   initialPart?: Part
-  onReady?(): void
+  /** Optional loading artwork from the host page. It stays in the light DOM, over the preview only. */
+  loading?: HTMLElement
+  /** The person stays still until the host finishes revealing the studio. */
+  onReady?(studio: Studio): void | Promise<void>
   /** Key for the explicit save and open actions on this device. */
   storageKey?: string
   forceWebGL?: boolean
@@ -64,6 +68,10 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   const loading = element('div', 'loading', say('Loading'))
   loading.setAttribute('role', 'status')
   stage.append(canvas, loading)
+  if (options.loading) {
+    stage.append(element('slot'))
+    host.append(options.loading)
+  }
   const sheet = element('div', 'sheet'), editor = element('div', 'editor'), tabs = element('div', 'tabs')
   const heading = element('div', 'heading'), title = element('h2'), panel = element('div', 'panel')
   const name = element('input', 'name')
@@ -88,6 +96,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
 
   function start(): ReturnType<typeof preview> {
     return preview(canvas, current(), part, !!options.forceWebGL, (why) => {
+      options.loading?.remove()
       loading.replaceChildren(button(say('Try again'), () => {
         view.dispose()
         actions.close()
@@ -102,6 +111,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   let fields: ReturnType<typeof controls>
   function select(next: Part) {
     end()
+    if (part !== next) options.loading?.remove()
     part = next
     for (const [i, tab] of [...tabs.children].entries()) tab.setAttribute('aria-pressed', String(available[i] === part))
     title.textContent = say(part)
@@ -127,6 +137,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
     else fields.refresh()
     undo.disabled = !edits.canUndo
     redo.disabled = !edits.canRedo
+    options.loading?.remove()
     view.change(before, next)
     options.onChange?.(structuredClone(next))
   }

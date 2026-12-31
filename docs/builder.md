@@ -52,7 +52,8 @@ Opening a different character is one undo step.
 | --- | --- |
 | `character` | A validated initial character, or one made from seed 7 if omitted. |
 | `onChange` | Receives a fresh copy for each change, including undo, redo and each step of a drag. |
-| `onReady` | Runs once when the preview has drawn its first character. |
+| `loading` | An optional element to display over the preview until the first edit or a change of tab. The page styles it and removes it when ready. |
+| `onReady(studio)` | Runs once when the preview has drawn its first character. Return a promise to hold the pose during a transition. |
 | `parts` | An array of tabs in display order. Choose at least one of `body`, `face`, `hair`, `clothes`, `mood`, `move`. All six appear by default. |
 | `initialPart` | The first tab to show. Defaults to the first visible tab. |
 | `language` | English (`en`, the default) or Brazilian Portuguese (`pt` or `pt-BR`). |

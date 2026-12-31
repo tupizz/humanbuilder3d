@@ -13,3 +13,12 @@ nav :hover { text-decoration: underline; text-underline-offset: 3px }
 body:has(> [role=alert]) { grid-template-rows: auto auto minmax(0,1fr) }
 body > [role=alert] { padding: 10px 18px; max-height: 25dvh; overflow: auto; white-space: pre-line; overflow-wrap: anywhere }
 body > [role=alert] button { display: block; min-height: 44px; margin-top: 8px }
+
+/* The preview slot is the containing block. The site owns the drawing and the transition. */
+main #making {
+  position: absolute; inset: 0; overflow: hidden;
+  background: radial-gradient(85% 100% at 50% 36%, #46423e, #2b2826);
+  transition: opacity .35s linear;
+}
+main #making.over { pointer-events: none; opacity: 0 }
+main #making .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }

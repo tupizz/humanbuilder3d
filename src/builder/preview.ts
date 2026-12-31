@@ -5,7 +5,7 @@ const close = (part: Part) => part === 'face' || part === 'hair' || part === 'mo
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** One studio and one worker pair per mount. The editor can already change while they start. */
-export function preview(canvas: HTMLCanvasElement, first: Character, initial: Part, forceWebGL: boolean, error: (why: unknown) => void, ready?: () => void) {
+export function preview(canvas: HTMLCanvasElement, first: Character, initial: Part, forceWebGL: boolean, error: (why: unknown) => void, ready?: (studio: Studio) => void | Promise<void>) {
   let studio: Studio | undefined, people: People | undefined, human: Human | undefined
   let part = initial, current = first, revision = 0, pending = true, frames = 0
   const stop = new AbortController()
@@ -34,7 +34,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
       const wide = part === 'hair'
       const height = Math.max(wide ? 0.56 : 0.4, (wide ? 0.48 : 0.32) / studio.camera.aspect)
       studio.look([0, h - (wide ? 0.1 : 0.13), 0.035], height, wide ? 24 : 3)
-    } else studio.look([0, h * 0.52, 0], h * 1.16, part === 'move' ? 52 : 22)
+    } else studio.look([0, h * 0.535, 0], h * 1.24, part === 'move' ? 52 : 35)
   }
 
   const resize = new ResizeObserver(() => {
@@ -70,16 +70,22 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     human = person
     group.hold(person)
     look()
-    let shown = person.shown
+    let shown = person.shown, waiting = !!ready
     room.onFrame((ms) => {
-      group.update(ms)
+      if (waiting) group.step(0)
+      else group.update(ms)
       if (shown !== person.shown) { shown = person.shown; look() }
       frame()
       if (!pending && ++frames === 3) {
-        canvas.setAttribute('aria-busy', 'false')
-        canvas.parentElement?.classList.add('seen')
-        ready?.()
+        const reveal = ready
         ready = undefined
+        canvas.parentElement?.classList.add('seen')
+        if (reveal) {
+          void Promise.resolve(reveal(room)).then(() => {
+            waiting = false
+            if (!stop.signal.aborted && !pending && frames >= 3) canvas.setAttribute('aria-busy', 'false')
+          }).catch(failed)
+        } else if (!waiting) canvas.setAttribute('aria-busy', 'false')
       }
     })
     pending = false
