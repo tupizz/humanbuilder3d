@@ -1,0 +1,70 @@
+{
+  "format": "humanbuilder3d",
+  "version": 1,
+  "name": "Nilo",
+  "person": {
+    "seed": 6002,
+    "sex": 1,
+    "age": 37,
+    "height": 1.73,
+    "fat": 0.235,
+    "muscle": 23,
+    "fatPattern": 0.72,
+    "proportions": {
+      "legs": -1.76,
+      "arms": -0.34,
+      "shoulders": -1.5,
+      "hips": -0.88,
+      "neck": -1.41,
+      "hands": -1.41,
+      "feet": 0.4,
+      "head": -1.1
+    },
+    "posture": {
+      "back": 0.29,
+      "pelvis": -0.23,
+      "head": -0.67
+    },
+    "skin": {
+      "melanin": 0.93,
+      "blood": 0.63,
+      "tan": 0.39,
+      "freckles": 0
+    },
+    "origins": {
+      "europe": 0,
+      "africa": 1,
+      "americas": 0,
+      "eastAsia": 0,
+      "westAsia": 0
+    },
+    "hair": {
+      "type": "coily",
+      "style": "locs",
+      "color": "black",
+      "beard": "short"
+    }
+  },
+  "clothes": {
+    "top": {
+      "piece": "tshirt",
+      "color": "#d9cdb4"
+    },
+    "bottom": {
+      "piece": "trousers",
+      "color": "#54402f"
+    },
+    "shoes": {
+      "piece": "shoes",
+      "color": "#3a3230"
+    }
+  },
+  "mood": {
+    "name": "doubt",
+    "strength": 0.3
+  },
+  "move": {
+    "name": "walk",
+    "speed": 1.3
+  }
+}
