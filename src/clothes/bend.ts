@@ -22,7 +22,7 @@ export function lapFit(shirt: Tee, trousers: Legs, hem: number, rest: Vec3[]) {
     const v = 3 * i, y = lower[v + 1], x = Math.abs(lower[v])
     if (x > 0.15 || y < hip - thigh - 0.01) continue
     // The seam stays near the pelvis. Only the two panels on its sides follow the knees.
-    const hold = smooth(0.125, 0.012, x) * smooth(hip + 0.07, trousers.fork + 0.025, y) * smooth(trousers.fork - 0.115, trousers.fork - 0.015, y)
+    const hold = smooth(-0.06, 0.025, lower[v + 2]) * smooth(0.125, 0.012, x) * smooth(hip + 0.07, trousers.fork + 0.025, y) * smooth(trousers.fork - 0.115, trousers.fork - 0.015, y)
     const split = smooth(trousers.fork + 0.006, trousers.fork - 0.03, y)
     if (hold || split) inseam.push(v, hold, split, trousers.leg[i], Math.max(0, (hip - y) / thigh))
   }

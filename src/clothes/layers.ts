@@ -26,7 +26,7 @@ export function layers({ joined, rest }: Body, style: Style): Layers {
     const hose = cut(region, (a) => a.reduce((s, [v, w]) => s + w * (p[v * 3 + 1] - from(v)), 0))
     pattern = cut(hose, (a) => top - a.reduce((s, [v, w]) => s + w * p[v * 3 + 1], 0))
   }
-  const covered = (v: number) => v >= first ? style.shoe !== 'plain' : p[v * 3 + 1] < (sock ? top - 0.014 : boot ? shaft - 0.013 : 0)
+  const covered = (v: number) => v >= first ? style.shoe !== 'plain' : p[v * 3 + 1] < (sock ? top - 0.009 : boot ? shaft - 0.008 : 0)
   const hidden = Uint8Array.from({ length: indices.length / 3 }, (_, t) => +(covered(indices[3 * t]) && covered(indices[3 * t + 1]) && covered(indices[3 * t + 2])))
   return { style, sock: pattern, hidden }
 }
@@ -48,10 +48,10 @@ function stockings(pattern: Pattern, body: Body, style: Style): Layer {
   const goal = skin.map((p, i) => {
     const k = i % 3, y = skin[i - k + 1], { center, floor } = feet[+(skin[i - k] < 0)]
     const lip = boot ? center[1] + 0.11 : floor(skin[i - k + 2]) + (style.shoe === 'trainer' ? 0.012 : 0)
-    const tuck = smooth(lip + 0.038, lip - 0.024, y)
-    const ease = 0.0038 + smooth(top - 0.043, top - 0.02, y) * 0.0028
+    const tuck = smooth(lip + 0.029, lip - 0.018, y) * smooth(top - 0.03, top - 0.054, y)
+    const ease = 0.0038 + smooth(top - 0.043, top - 0.02, y) * 0.0036
     if (k === 1) return end.has((i / 3) | 0) ? top : Math.min(y + normal[i] * ease, top - 0.0002)
-    return p + normal[i] * ease + tuck * (center[k] - p) * 0.14
+    return p + normal[i] * ease + tuck * (center[k] - p) * (style.shoe === 'plain' ? 0.32 : 0.17)
   })
   // Knit follows the outline of the calf. It bridges the hollows either side of
   // the ankle bone. Average the radius along the leg without moving a stitch down.
@@ -69,11 +69,12 @@ function stockings(pattern: Pattern, body: Body, style: Style): Layer {
       sum += r * w
       weight += w
     }
-    const change = near * 0.84 * (sum / weight / radius - 1)
+    const shift = near * 0.84 * (sum / weight / radius - 1)
+    const change = shift * (shift > 0 ? smooth(center[1], center[1] + 0.038, goal[i + 1]) : smooth(top - 0.016, top - 0.041, goal[i + 1]))
     tube[i] += change * x
     tube[i + 2] += change * z
   }
-  for (const loop of loops) for (const span of [0.017, 0.011, 0.008]) fair(tube, loop, span)
+  for (const loop of loops) for (const span of [0.018, 0.014, 0.011, 0.009]) fair(tube, loop, span)
   const g = sew(pattern, body, tube, hold, skin, normal, edge.map((ring) => ({ ring, rows: [[0, 0.004]], seamed: true })), new Uint8Array(n), (b) => b, undefined, [], undefined, true)
   // Roll the cuff inwards in the plane of the opening. A skin normal at the top
   // of a steep calf can point down and make a second visible edge.

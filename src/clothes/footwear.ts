@@ -17,6 +17,8 @@ export interface Layer {
   from?: Anchors
 }
 
+/** Surface rows per station, from the tread to the lining. */
+export const upperRows = (boot: boolean) => boot ? 18 : 14
 type Point = [x: number, y: number, z: number, shin: number]
 const mix = (a: number, b: number, w: number) => a + (b - a) * w
 const between = (a: Point, b: Point, w: number) => a.map((v, k) => mix(v, b[k], w)) as Point
@@ -110,6 +112,18 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
         shades.push(dark)
         cream.push(0)
       }
+      // One more section around the turn into the toe. Round the counter into
+      // the shaft without changing the footprint or the position of the ankle.
+      if (boot) for (let j = 7; j <= 10; j++) {
+        rows[j] = between(rows[j], between(rows[j - 1], rows[j + 1], 0.5), back * 0.82)
+      }
+      const toeRoll = between(rows[4], rows[5], 0.6)
+      toeRoll[2] += 0.0025 * size * front
+      toeRoll[1] += 0.001 * size * front
+      rows[5] = between(rows[5], between(toeRoll, rows[6], 0.5), 0.56 * front)
+      rows.splice(5, 0, toeRoll)
+      shades.splice(5, 0, mix(shades[4], shades[5], 0.6))
+      cream.splice(5, 0, 0)
       return { rows, shades, cream, soleY }
     })
     // The last is sampled densely over the toes and sparsely at the heel. Work
@@ -121,7 +135,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       // the tight curves at the toe and heel, fewer along the flat sides.
       const by = j < 5 ? 0.27 : smooth(4, 10, j)
       const spread = p.slice()
-      for (let pass = 0; pass < 12; pass++) {
+      for (let pass = 0; pass < 22; pass++) {
         for (let i = 0; i < around; i++) {
           const a = 3 * ((i + around - 1) % around), b = 3 * ((i + 1) % around), v = i * 3
           const dist = (u: number) => Math.hypot(p[u] - p[v], p[u + 1] - p[v + 1], p[u + 2] - p[v + 2])
@@ -131,12 +145,13 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
         p.set(spread)
       }
       for (const span of [0.018, 0.014, 0.01, 0.008]) fair(p, loop, span)
+      if (j >= 8) fair(p, loop, 0.012)
       for (let i = 0; i < cut.length; i++) for (let c = 0; c < 3; c++) cut[i].rows[j][c] = p[i * 3 + c]
     }
     const sections = cut.map(({ rows, shades, cream, soleY }) => {
       const ids = rows.map((q, j) => {
         const toe = (q[2] - heel) / (tip - heel)
-        const seam = j < 4 ? (q[1] - soleY) : j <= 8 ? (toe - 0.77) * 0.275 : 1
+        const seam = j < 4 ? (q[1] - soleY) : j <= 9 ? (toe - 0.77) * 0.275 : 1
         return point(q, shades[j], cream[j], seam)
       })
       return { rows, ids }
@@ -144,7 +159,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
     for (let l = 0; l < 3; l++) {
       const by = [1, 3, 4][l], rows = sections[0].rows.length
       const draw = l === 0 ? Array.from({ length: rows }, (_, i) => i) :
-        [0, 2, ...(l === 1 ? [3] : []), 4, 6, 8, 10, ...(boot ? [12, 14] : []), rows - 1]
+        [0, 2, ...(l === 1 ? [3] : []), 4, 7, 9, 11, ...(boot ? [13, 15] : []), rows - 1]
       for (let i = 0; i < around; i += by) {
         const a = sections[i].ids, b = sections[(i + by) % around].ids
         for (let j = 1; j < draw.length; j++) quad(l, a[draw[j - 1]], b[draw[j - 1]], b[draw[j]], a[draw[j]])
@@ -158,7 +173,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
     }
     // Follow the last over the instep. Sampling each crossed tape on the surface keeps it on the tongue when the toe bends.
     const surface = (u: number, v: number, raised: number): Point => {
-      const row = Math.floor(v), along = (i: number) => between(sections[i].rows[row], sections[i].rows[row + 1], v - row)
+      const row = Math.floor(v), along = (i: number) => between(sections[i].rows[row + 1], sections[i].rows[row + 2], v - row)
       const center = along(around / 2), width = (0.027 - 0.009 * smooth(7, 11, v)) * size, target = center[0] + side * u * width
       const sign = Math.sign(u) || 1
       let a = center, b = center
@@ -177,7 +192,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       const tape = from !== to, steps = tape ? 8 : 16
       const rows = Array.from({ length: steps + 1 }, (_, i) => {
         const w = i / steps, u = mix(from, to, w), v = mix(start, end, w)
-        return [-1, 1].map((side) => point(surface(tape ? u : u + side * half, tape ? v + side * half * Math.sign(to - from) : v, tape ? rise * (0.43 + 0.57 * Math.sin(Math.PI * w)) : rise), shade, cream))
+        return [-1, 1].map((side) => point(surface(tape ? u : u + side * half, tape ? v + side * half * Math.sign(to - from) : v, tape ? rise * (0.84 + 0.16 * Math.sin(Math.PI * w)) : rise), shade, cream))
       })
       for (let l = 0; l < 3; l++) {
         const by = [1, 2, 4][l]

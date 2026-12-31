@@ -19,6 +19,7 @@ export function neckFold({ shirt, long, rest }: Outfit) {
   return (cloth: Float32Array, { rotations }: Pose) => {
     if (!long) return
     const [x, y, z] = rotate(mul(...neckBones.map((k) => rotations[k])), [0, 0, 1])
+    const turn = smooth(0.18, 0.52, Math.abs(x))
     const bow = smooth(0.015, 0.6, -y)
     const lift = shoulders.map((b) => smooth(0.008, 0.037, 1 - Math.abs(rotations[b][3])))
 
@@ -26,7 +27,7 @@ export function neckFold({ shirt, long, rest }: Outfit) {
       const v = band[i], amount = bow * band[i + 1]
       const ahead = smooth(0.004, 0.075, band[i + 3]) * smooth(-0.02, 0.055, band[i + 2] * x + band[i + 3] * z)
       cloth[v + 1] -= amount * ahead * 0.032
-      cloth[v + 2] += amount * ahead * 0.016
+      cloth[v + 2] += amount * ahead * 0.016 + turn * band[i + 1] * smooth(0.035, 0.081, band[i + 3]) * 0.003
       const dx = band[i + 2], dz = band[i + 3] - 0.012
       const nape = 0.006 * bow * smooth(0.055, -0.03, dz)
       const ease = 0.0045 * smooth(0.025, 0.055, Math.abs(dx)) * smooth(0.055, 0.02, dz)
@@ -44,8 +45,8 @@ export function legOpening({ trousers, rest, ankle }: Outfit) {
     if (p[v + 1] > ankle[0] + 0.18) continue
     const axis = rest[at(p[v] > 0 ? 'foot_l' : 'foot_r')], x = p[v] - axis[0], z = p[v + 2] - axis[2]
     const ease = smooth(ankle[0] + 0.18, ankle[0] + 0.025, p[v + 1]) / (Math.hypot(x, z) || 1)
-    extra[v] = x * ease * 0.008
-    extra[v + 2] = z * ease * (z > 0 ? 0.017 : 0.01)
+    extra[v] = x * ease * 0.011
+    extra[v + 2] = z * ease * (z > 0 ? 0.03 : 0.011)
   }
   return (leg: Float32Array) => {
     for (let i = 0; i < leg.length; i++) leg[i] += extra[i]

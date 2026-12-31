@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { fold } from '../../src/body/folds.ts'
 import { forward, skin, skinMatrices } from '../../src/body/pose.ts'
 import { relax, relaxed } from '../../src/body/relax.ts'
+import { upperRows } from '../../src/clothes/footwear.ts'
 import { LAST_SHAPE, SHOE_VERTICES } from '../../src/body/shoe.ts'
 import { MARK } from '../../src/body/skin.ts'
 import { at, everyShare } from '../../src/clothes/drape.ts'
@@ -69,7 +70,7 @@ function measure(id: number) {
       const layers = extras ? dressLayers(extras, fitting).map((l) => {
         const list = layerLevels(l)[0]
         // Only the upper covers the foot. Ignore the lining, laces and underside of the sole.
-        const rows = style.shoe === 'boot' ? 16 : 12, perSide = list.length / 2
+        const rows = upperRows(style.shoe === 'boot') - 1, perSide = list.length / 2
         const shell = l.slot === 'shoes' ? indices(list, (t) => (3 * t) % perSide < (LAST_SHAPE.ring) * rows * 6 && t % (perSide / 3) % (2 * rows) < 2 * (rows - 2)) : list
         return { ...l, indices: shell, loops: rim(l, extras.sock, style.shoe === 'boot'), list }
       }) : []
@@ -109,11 +110,13 @@ function measure(id: number) {
       const over = ruler(top), below = ruler(legs)
       const padded = start % 18 === 0 ? ruler({ ...legs, paired: true, positions: points(opening(buffer.slice(first)), trousers.skinIndex, trousers.skinWeight) }) : below
       const pantsLeg = start % 18 === 0 ? ruler({ ...legs, paired: true }) : below
+      const face = { positions: head, rest: shape.worn.positions, indices: neckIndex }
+      const trim = { ...top, indices: closeShirt(worn) }
       const torso: Checks = {
-        top: over(skin, (v) => !!shirt.under[v]),
-        neck: over({ positions: head, rest: shape.worn.positions, indices: neckIndex }, (v) => shape.worn.positions[v * 3 + 1] < rest[at('neck_01')][1] + (worn.long ? 0.074 : 0.03)),
+        top: over(skin, (v) => !!shirt.under[v], [face, trim]),
+        neck: over(face, (v) => shape.worn.positions[v * 3 + 1] < rest[at('neck_01')][1] + (worn.long ? 0.074 : 0.03), [skin, trim]),
         bottom: below(skin, (v) => !!trousers.under[v] || (worn.ankle[0] < 0 && body.positions[v * 3 + 1] > knee && body.positions[v * 3 + 1] < worn.hips)),
-        waist: over(legs, (v) => legs.rest[v * 3 + 1] > worn.relief.low),
+        waist: over(legs, (v) => legs.rest[v * 3 + 1] > worn.relief.low, [skin, trim]),
       }
       if (process.env.HEAD_TEST) {
         const nape = (p: Float32Array) => (v: number) => p[v * 3 + 2] < 0.02 && p[v * 3 + 1] > rest[at('neck_01')][1] - 0.05 && p[v * 3 + 1] < rest[at('head')][1] - 0.023

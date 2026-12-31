@@ -2,6 +2,7 @@
 import { rings } from '../../src/clothes/cut.ts'
 import type { Pattern } from '../../src/clothes/cut.ts'
 import type { Layer } from '../../src/clothes/footwear.ts'
+import { upperRows } from '../../src/clothes/footwear.ts'
 import { LAST_SHAPE } from '../../src/body/shoe.ts'
 
 export function deviation(p: Float32Array, loops: number[][], indices: Uint32Array) {
@@ -33,6 +34,6 @@ export function deviation(p: Float32Array, loops: number[][], indices: Uint32Arr
 
 export function rim(l: Layer, sock: Pattern | undefined, boot: boolean) {
   if (l.slot === 'socks') return rings(sock!.corners)
-  const n = LAST_SHAPE.ring, rows = boot ? 17 : 13
+  const n = LAST_SHAPE.ring, rows = upperRows(boot)
   return [0, l.positions.length / 6].flatMap((side) => [0, rows - 3].map((r) => Array.from({ length: n }, (_, i) => side + i * rows + r)))
 }
