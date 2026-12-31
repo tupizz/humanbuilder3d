@@ -104,3 +104,65 @@ async function show(picture: string, exported: boolean) {
   }
 }
 Object.assign(window, { show })
+
+/** The same body, camera and lights for the page, the reference file and the new file. */
+async function comparisons() {
+  const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js')
+  const old = await new GLTFLoader().loadAsync(file.replace('/pr/', '/before/') + '.glb')
+  old.scene.traverse(obj => {
+    if ((obj as THREE.Mesh).isMesh) obj.castShadow = obj.receiveShadow = true
+  })
+  const { scene, renderer, camera, controls } = stage
+  await renderer.setAnimationLoop(null)
+  scene.add(old.scene)
+  old.scene.visible = false
+  const reference = await show(file.endsWith('/laugh') ? 'laugh' : 'stand', false)
+  const { width, height } = renderer.domElement
+  const strip = document.createElement('canvas')
+  strip.width = 3 * width
+  strip.height = height
+  const ctx = strip.getContext('2d')!
+  const frames: Record<string, string> = {}
+  const subjects = [original.object, old.scene, model.scene]
+  const lamps = scene.children.filter((o): o is THREE.DirectionalLight => o instanceof THREE.DirectionalLight)
+  const eye = new THREE.Vector3()
+  for (const b of ['eye_l', 'eye_r']) eye.add(model.scene.getObjectByName(b)!.getWorldPosition(new THREE.Vector3()))
+  eye.multiplyScalar(0.5)
+  for (const light of ['studio', 'neutral']) {
+    if (light === 'neutral') {
+      const room = new RoomEnvironment()
+      const probe = new THREE.PMREMGenerator(renderer)
+      scene.environment = probe.fromScene(room).texture
+      scene.environmentIntensity = 0.35
+      room.dispose()
+      probe.dispose()
+      // Keep one white source with a shadow map. No light shines through the back of the head.
+      for (const lamp of lamps) {
+        if (!lamp.castShadow) scene.remove(lamp)
+        else lamp.color.set(0xffffff)
+      }
+      if (!lamps.some(l => l.castShadow && l.parent)) throw new Error('No shadowed key light.')
+    }
+    for (const view of ['full', 'face']) {
+      stage.reframe()
+      const portrait = view === 'face', high = person.height * 1.04
+      stage.look(portrait ? eye.toArray() : [0, high / 2, 0], portrait ? 0.4 : high * 1.09, 12)
+      if (portrait) {
+        // 40 cm from the midpoint of the eyes. Keep the entire head in view.
+        camera.position.sub(controls.target).setLength(0.4).add(controls.target)
+        camera.fov = 51
+        camera.updateProjectionMatrix()
+        controls.update()
+        if (Math.abs(camera.position.distanceTo(eye) - 0.4) > 0.0001) throw new Error('Wrong camera distance.')
+      }
+      for (const [index, subject] of subjects.entries()) {
+        for (const s of subjects) s.visible = s === subject
+        renderer.render(scene, camera)
+        ctx.drawImage(renderer.domElement, index * width, 0)
+      }
+      frames[light + '-' + view] = strip.toDataURL('image/png').split(',')[1]
+    }
+  }
+  return { frames, reference }
+}
+Object.assign(window, { comparisons })
