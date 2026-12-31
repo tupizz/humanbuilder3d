@@ -524,3 +524,51 @@ Look for both people taking the same turn or repeating a phrase in 30 seconds.
 Check planted feet, the wrists passing through a hip or the front of the shirt, collisions during release, joint limits, speed and sudden reversals.
 Include very short and tall bodies, large waists, different starting ticks, a stopped job and a job interrupted before the hand has risen.
 A run is only exportable if the accelerations, the steady gait and the stop are all independent of the restricted curves.
+
+### Calling the gestures
+
+```ts
+const greeting = ana.do('wave', { width: 0, side: 'right' })
+greeting.stop()
+ana.do('wave', { width: 1, speed: 1.31 })
+await ana.do('stop').done
+ana.do('point', { to: [2.6, 1.6, 4] })
+await ana.do('stop').done
+ana.do('talk', { turn: 0 })
+rui.do('talk', { turn: 1 })
+```
+
+Give a wave a width between 0 and 1.
+Without a speed it continues an existing walk or starts from standing.
+A point accepts either coordinates or an object with an `at` property in world metres.
+The target takes precedence over `look` while the order runs.
+An unpaired speaker can leave out `turn`.
+Paired speakers start together and share the turn clock.
+They each draw from nine excerpts without replacement.
+The turns take 2.8 to 4.25 seconds with 150 ms between them.
+The bodies and the order of the excerpts can differ.
+A gesture continues until the job stops or another order replaces it.
+A stop waits for the hand to come down.
+
+### What the takes tell us
+
+Microsoft Rocketbox is the source of the two greetings, the presentation reach and the conversation excerpts.
+**Capture is unconfirmed.**
+The reduction in `tools/free-moves/reduce.ts` keeps the upper arm direction, axial rotation, elbow, forearm and wrist in the frame of the chest.
+It keeps neither bone lengths nor a body.
+For pointing we redirect the presentation towards the target and solve the wrist against the line from the first to the third joint of the index finger.
+The hand starts 200 ms after the target is given to the gaze controller.
+The engine owns the gait, floor contact, joint limits and clearance.
+See [the source record](SOURCES.md#microsoft-rocketbox-arm-angles) for the licence and checksums.
+
+We checked twelve rotation tracks in each of eight takes with `node tools/free-moves/signals.ts /trabalho/clipes-livres`.
+The imported tracks have a key at each 30 Hz tick.
+The right elbow above 10 Hz has 0.006° to 0.091° RMS after a Hann window.
+We compared the two versions of each action at 101 equally spaced fractions of their own duration.
+The RMS difference between the files labelled female and male was 26.48° for the wave, 38.47° for talking and 19.80° for the neutral run.
+The two neutral runs and their `_02` variants differ by 2.08° in one pair and less than 0.001° in the other.
+Those are separate files, not necessarily successive strides.
+During intervals of at least three samples with a toe within 3 mm of its lowest point, the largest horizontal drift was 0.18 mm for the waves and 0.80 mm for the speech gestures.
+That measures a toe joint, not the sole of a shoe.
+Dense keys, little high frequency noise and an almost identical cycle are consistent with baking and smoothing.
+None of those observations identifies how the original motion was made.
