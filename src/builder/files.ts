@@ -1,5 +1,5 @@
 import { toLink, writeCharacter, type Character } from '../index.ts'
-import { button, element, type Icon } from './elements.ts'
+import { buttons, element, type Icon } from './elements.ts'
 
 const program = (link: string) => `import { createStudio, fromLink, People } from 'humanbuilder3d/three'
 
@@ -21,6 +21,7 @@ interface Options {
 
 /** Files and feedback use the controls' space. Nothing covers the preview. */
 export function files(root: HTMLElement, editor: HTMLElement, { key, current, say, open }: Options) {
+  const button = buttons(say)
   const sheet = element('div', 'files'), body = element('div', 'options'), status = element('div', 'status')
   const input = element('input')
   input.type = 'file'
@@ -37,7 +38,7 @@ export function files(root: HTMLElement, editor: HTMLElement, { key, current, sa
     if (inside) trigger.focus({ preventScroll: true })
     body.replaceChildren()
   }
-  const cancel = button(say('Close'), close, 'close', false)
+  const cancel = button('Close', close, 'close', false)
   const show = (...nodes: HTMLElement[]) => {
     const inside = focused()
     body.replaceChildren(...nodes)
@@ -55,6 +56,7 @@ export function files(root: HTMLElement, editor: HTMLElement, { key, current, sa
   }
   const tell = (key: string) => {
     if (gone) return
+    status.dataset.word = key
     status.textContent = say(key)
     status.hidden = false
     clearTimeout(timer)
@@ -113,16 +115,17 @@ export function files(root: HTMLElement, editor: HTMLElement, { key, current, sa
       const manual = element('textarea')
       manual.readOnly = true
       manual.value = text
-      manual.setAttribute('aria-label', say(code ? 'Copy code' : 'Copy link'))
+      manual.dataset.word = code ? 'Copy code' : 'Copy link'
+      manual.setAttribute('aria-label', say(manual.dataset.word))
       show(manual)
       manual.select()
     }
   }
-  const option = (key: string, icon: Icon, act: () => void) => button(say(key), () => {
+  const option = (key: string, icon: Icon, act: () => void) => button(key, () => {
     close()
     try { act() } catch (why) { error(why) }
   }, icon)
-  const trigger = button(say('File'), () => {
+  const trigger = button('File', () => {
     if (!sheet.hidden) return close()
     show(option('Save file', 'save', save), option('Open file', 'open', () => input.click()),
       option('Save on device', 'device', () => device(true)), option('Open from device', 'file', () => device(false)),
@@ -131,12 +134,19 @@ export function files(root: HTMLElement, editor: HTMLElement, { key, current, sa
   trigger.className = 'file'
   trigger.setAttribute('aria-expanded', 'false')
   const title = element('div', 'heading')
-  title.append(element('h2', '', say('File')), cancel)
+  const heading = element('h2', '', say('File'))
+  title.append(heading, cancel)
   sheet.append(title, body)
   editor.after(sheet, input)
   editor.querySelector('.heading')!.append(status)
   return {
     trigger, error, close: () => { if (!sheet.hidden) close() },
+    translate() {
+      heading.textContent = say('File')
+      if (status.dataset.word) status.textContent = say(status.dataset.word)
+      const manual = body.querySelector('textarea')
+      if (manual) manual.setAttribute('aria-label', say(manual.dataset.word!))
+    },
     dispose() { gone = true; clearTimeout(timer); reader?.abort() },
   }
 }

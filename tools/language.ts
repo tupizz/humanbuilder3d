@@ -97,6 +97,28 @@ try {
       await lost.context().close()
     }
   }
+  const editor = async () => {
+    const page = await context()
+    await page.goto(server.resolvedUrls!.local[0] + 'demo?lang=en&s=3')
+    await page.locator('canvas[aria-busy=false]').waitFor({ timeout: 120000 })
+    const canvas = await page.locator('canvas').elementHandle()
+    await page.getByRole('button', { name: 'Hair', exact: true }).click()
+    const cut = page.getByRole('combobox', { name: 'Cut', exact: true })
+    const previous = await cut.inputValue()
+    await cut.selectOption(previous === 'bald' ? 'buzz' : 'bald')
+    await page.locator('nav button').click()
+    check('the builder keeps its canvas and the hair tab', await canvas!.evaluate((c) => c.isConnected) && await page.locator('.tabs [aria-pressed=true]').innerText() === 'Cabelo')
+    const undo = page.getByRole('button', { name: 'Desfazer', exact: true })
+    check('undo stays available across languages', await undo.isEnabled())
+    if (await undo.isEnabled()) {
+      await undo.click()
+      check('undo restores the original cut', await page.getByRole('combobox', { name: 'Corte', exact: true }).inputValue() === previous)
+      await page.locator('nav button').click()
+      check('redo also survives the language change', await page.getByRole('button', { name: 'Redo', exact: true }).isEnabled())
+    }
+    await page.context().close()
+  }
+  await editor()
   await Promise.all([tabs('en'), tabs('pt'), choice()])
 
   // names that are the same in both languages

@@ -31,6 +31,7 @@ document.title = editor.character.name ?? 'Character builder'
 
 The editor mounts the controls immediately and loads the 3D preview in the background.
 It starts drawing when the element has room and follows changes to its size.
+Set `editor.language = 'pt'` or `editor.language = 'en'` to change labels and keep the current tab, preview and undo history.
 Call `editor.dispose()` before removing the element, including when a component unmounts.
 You can mount another editor there or run several on the same page.
 

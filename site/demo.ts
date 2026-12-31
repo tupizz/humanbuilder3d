@@ -5,7 +5,7 @@ import { createCharacter, fromLink, toLink, type Character } from '../src/index.
 import { habitsIn } from '../src/character/link.ts'
 import { shownAt } from '../src/viewer/shell/store.ts'
 import { introduce, languageButton, locale } from '../src/viewer/shell/language.ts'
-import { createBuilder, type Builder, type Part } from '../src/builder/index.ts'
+import { createBuilder, type Part } from '../src/builder/index.ts'
 
 const query = new URLSearchParams(location.search)
 const view = query.get('view'), action = query.get('do')
@@ -30,11 +30,14 @@ if (special || (invalid && !query.has('character'))) {
   await Promise.all([import('./demo-tools.ts'), import('../src/viewer/shell/main.ts')])
 } else {
   // Only this first, full-length portrait belongs to the drawing prepared by the site.
-  const matches = [...query.keys()].every((key) => key === 'lang' || key === 'gl' || (key === 'view' && view === 'person'))
-  const cover = tools.content.querySelector<HTMLElement>('#making')!
+  const portrait = [...query.keys()].every((key) => key === 'lang' || key === 'gl' || (key === 'view' && view === 'person'))
+  const loading = tools.content.querySelector<HTMLElement>('#making')!
   tools.remove()
   const home = document.querySelector('nav a') as HTMLAnchorElement
-  let builder: Builder
+  const scenes = document.querySelector<HTMLAnchorElement>('.scenes')!
+  const failed = loading.querySelector<HTMLElement>('.failed')!
+  const said = loading.querySelector<HTMLElement>('.said')!
+  if (portrait) loading.querySelectorAll('.none').forEach((node) => node.classList.remove('none'))
   let timer = 0, last = -Infinity
   const changed = (next: Character) => {
     introduce(next.name)
@@ -50,62 +53,59 @@ if (special || (invalid && !query.has('character'))) {
     if (performance.now() - last > 120) keep()
     else timer = window.setTimeout(keep, 120)
   }
-  const start = () => {
+  const translate = () => {
     const pt = locale() === 'pt-BR'
-    const character = builder?.character ?? first
-    const loading = cover.cloneNode(true) as HTMLElement, portrait = matches && !builder
-    if (portrait) loading.querySelectorAll('.none').forEach((node) => node.classList.remove('none'))
-    const failed = loading.querySelector<HTMLElement>('.failed')!
-    if (pt) {
-      Object.assign(loading.querySelector<HTMLElement>('.said')!.dataset, { making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta' })
-      failed.querySelector('span')!.textContent = 'A pessoa 3D não carregou.'
-      failed.querySelector('button')!.textContent = 'Tentar de novo'
-    }
-    builder?.dispose()
+    builder.language = pt ? 'pt' : 'en'
     home.href = pt ? '/pt' : '/'
-    const scenes = document.querySelector<HTMLAnchorElement>('.scenes')!
     scenes.href = pt ? '/demo?view=life&lang=pt' : '/demo?view=life'
     scenes.textContent = pt ? 'Cenas' : 'Scenes'
     document.querySelector('.terms')!.textContent = pt ? 'Licenças' : 'Licenses'
-    introduce(character?.name)
-    builder = createBuilder(document.querySelector('main')!, {
-      character, language: pt ? 'pt' : 'en', initialPart: view as Part, forceWebGL: query.get('gl') === '1',
-      loading, onChange: changed,
-      onLoadError: () => void fail(),
-      onProgress: ({ share }) => making.progress({ part: 'all', share }),
-      async onReady(studio) {
-        if (!failed.hidden) return
-        clearTimeout(finish)
-        Object.assign(window, { PERSONVIEW: { stage: studio }, PERSON: true })
-        if (loading.isConnected) {
-          await making.done()
-          loading.classList.remove('making')
-          await Promise.all(loading.querySelector('.bones')!.getAnimations().map((a) => a.finished.catch(() => {})))
-          if (!loading.isConnected) return
-          loading.addEventListener('transitionend', ({ target }) => { if (target === loading) loading.remove() })
-          loading.classList.add('over')
-          making.ended(true)
-        }
-        Object.assign(window, { SHOWN: performance.now() })
-        if (loading.isConnected) await new Promise((done) => setTimeout(done, 350))
-      },
-    })
-    const making = createMaking(loading)
-    const finish = portrait ? setTimeout(() => void making.done(), 12_000) : undefined
-    void making.patience().catch((why: Error) => fail(why.message))
-    async function fail(reason = '') {
-      if (!loading.isConnected || loading.classList.contains('over')) return
-      clearTimeout(finish)
-      await making.done()
-      loading.classList.remove('making')
-      making.ended(false)
-      failed.querySelector('.why')!.textContent = reason
-      failed.querySelector('button')!.onclick = () => location.reload()
-      failed.hidden = false
-    }
+    said.dataset.making = pt ? 'Fazendo uma pessoa' : 'Making a person'
+    said.dataset.ready = pt ? 'A pessoa está pronta' : 'The person is ready'
+    if (loading.classList.contains('making')) said.textContent = said.dataset.making
+    failed.querySelector('span')!.textContent = pt ? 'A pessoa 3D não carregou.' : 'The 3D person did not load.'
+    failed.querySelector('button')!.textContent = pt ? 'Tentar de novo' : 'Try again'
+    const close = document.querySelector('body > [role=alert] button')
+    if (close) close.textContent = pt ? 'Fechar' : 'Close'
   }
-  languageButton(document.querySelector('nav button')!, start)
-  start()
+  languageButton(document.querySelector('nav button')!, translate)
+  introduce(first?.name)
+  const builder = createBuilder(document.querySelector('main')!, {
+    character: first, language: locale() === 'pt-BR' ? 'pt' : 'en', initialPart: view as Part, forceWebGL: query.get('gl') === '1',
+    loading, onChange: changed,
+    onLoadError: () => void fail(),
+    onProgress: ({ share }) => making.progress({ part: 'all', share }),
+    async onReady(studio) {
+      if (!failed.hidden) return
+      clearTimeout(finish)
+      Object.assign(window, { PERSONVIEW: { stage: studio }, PERSON: true })
+      if (loading.isConnected) {
+        await making.done()
+        loading.classList.remove('making')
+        await Promise.all(loading.querySelector('.bones')!.getAnimations().map((a) => a.finished.catch(() => {})))
+        if (!loading.isConnected) return
+        loading.addEventListener('transitionend', ({ target }) => { if (target === loading) loading.remove() })
+        loading.classList.add('over')
+        making.ended(true)
+      }
+      Object.assign(window, { SHOWN: performance.now() })
+      if (loading.isConnected) await new Promise((done) => setTimeout(done, 350))
+    },
+  })
+  const making = createMaking(loading)
+  const finish = portrait ? setTimeout(() => void making.done(), 12_000) : undefined
+  void making.patience().catch((why: Error) => fail(why.message))
+  async function fail(reason = '') {
+    if (!failed.hidden || !loading.isConnected || loading.classList.contains('over')) return
+    clearTimeout(finish)
+    await making.done()
+    loading.classList.remove('making')
+    making.ended(false)
+    failed.querySelector('.why')!.textContent = reason
+    failed.querySelector('button')!.onclick = () => location.reload()
+    failed.hidden = false
+  }
+  translate()
   if (invalid) {
     const alert = document.createElement('div')
     alert.setAttribute('role', 'alert')

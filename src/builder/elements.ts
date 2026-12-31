@@ -47,6 +47,23 @@ export function button(label: string, click: () => void, glyph?: Icon, text = tr
   return control
 }
 
+// These controls outlive the language they first appeared in.
+export function buttons(say: (key: string) => string) {
+  return (key: string, click: () => void, glyph?: Icon, text = true) => {
+    const control = button(say(key), click, glyph, text)
+    control.dataset.word = key
+    return control
+  }
+}
+export function translateButtons(root: HTMLElement, say: (key: string) => string) {
+  for (const control of root.querySelectorAll<HTMLButtonElement>('button[data-word]')) {
+    const label = say(control.dataset.word!), span = control.querySelector('span')
+    control.setAttribute('aria-label', label)
+    if (span) span.textContent = label
+    else control.title = label
+  }
+}
+
 export function select(panel: HTMLElement, say: (key: string) => string, key: string, choices: string[], value: string, select: (name: string) => void, unfinished?: string[]) {
   const row = element('label', 'select'), input = element('select')
   input.setAttribute('aria-label', say(key))

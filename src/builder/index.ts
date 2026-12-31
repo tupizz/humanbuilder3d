@@ -2,7 +2,7 @@ import { createCharacter, fromLink, readCharacter, type Character } from '../ind
 import type { Progress, Studio } from '../three/index.ts'
 import { controls } from './controls.ts'
 import { catalog, historyOf, parts, randomize, type Part } from './edit.ts'
-import { button, element, icon } from './elements.ts'
+import { buttons, element, icon, translateButtons } from './elements.ts'
 import { files } from './files.ts'
 import type { preview } from './preview.ts'
 import { style } from './style.ts'
@@ -34,6 +34,8 @@ export interface BuilderOptions {
 export interface Builder {
   /** A copy. Pass it to open to apply any changes you make. */
   readonly character: Character
+  /** Change labels in place, keeping the history, current tab and preview. */
+  language: Language
   /** Shows file and link errors as text, returns false and keeps the last valid character. */
   open(character: Character | string): boolean
   dispose(): void
@@ -42,13 +44,16 @@ export interface Builder {
 /** Mount in an element with a width and height. Removing the builder leaves the element and its other children alone. */
 export function createBuilder(element: HTMLElement, options: BuilderOptions = {}): Builder {
   let mounted: Builder | undefined = mount(element, options)
-  let last: Character | undefined
+  let last: Character | undefined, language = mounted.language
   return {
     get character() { return mounted?.character ?? structuredClone(last!) },
+    get language() { return mounted?.language ?? language },
+    set language(next) { if (mounted) mounted.language = next },
     open: (next) => mounted?.open(next) ?? false,
     dispose() {
       if (!mounted) return
       last = mounted.character
+      language = mounted.language
       mounted.dispose()
       mounted = undefined
     },
@@ -64,7 +69,9 @@ function read(value: Character | string): Character {
 }
 
 function mount(parent: HTMLElement, options: BuilderOptions): Builder {
-  const language = options.language ?? 'en', say = words(language)
+  let language = options.language ?? 'en', translate = words(language)
+  const say = (key: string) => translate(key)
+  const button = buttons(say)
   const available = [...new Set(options.parts ?? parts)]
   if (!available.length || available.some((key) => !parts.includes(key))) throw new RangeError(`Choose one or more parts from ${parts.join(', ')}.`)
   let part = options.initialPart && available.includes(options.initialPart) ? options.initialPart : available[0]
@@ -101,10 +108,10 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   name.setAttribute('aria-label', say('Name'))
   name.autocomplete = 'off'
   name.value = current().name ?? ''
-  const undo = button(say('Undo'), () => step(false), 'undo', false)
-  const redo = button(say('Redo'), () => step(true), 'redo', false)
-  const all = button(say('Randomize all'), () => set(view?.roll() ?? randomize(current(), available)), 'dice', false)
-  const roll = button(say('Randomize'), () => set(randomize(current(), [part])), 'random')
+  const undo = button('Undo', () => step(false), 'undo', false)
+  const redo = button('Redo', () => step(true), 'redo', false)
+  const all = button('Randomize all', () => set(view?.roll() ?? randomize(current(), available)), 'dice', false)
+  const roll = button('Randomize', () => set(randomize(current(), [part])), 'random')
   heading.append(title, roll)
   editor.append(tabs, heading, panel)
   sheet.append(editor)
@@ -127,7 +134,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
     unlock()
     loading.hidden = false
     options.loading?.remove()
-    loading.replaceChildren(button(say('Try again'), () => {
+    loading.replaceChildren(button('Try again', () => {
       view?.dispose()
       view = undefined
       actions.close()
@@ -160,7 +167,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
     fields = controls(panel, part, panelEditor)
     view?.focus(part)
   }
-  for (const key of available) tabs.append(button(say(key), () => select(key), key))
+  for (const key of available) tabs.append(button(key, () => select(key), key))
   tabs.hidden = available.length === 1
   select(part)
   if (invalid) actions.error(invalid)
@@ -222,6 +229,21 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   }
   return {
     get character() { return structuredClone(current()) },
+    get language() { return language },
+    set language(next) {
+      if (language === next) return
+      language = next
+      translate = words(language)
+      root.lang = language === 'en' ? 'en' : 'pt-BR'
+      canvas.setAttribute('aria-label', say('3D preview'))
+      if (!loading.firstElementChild) loading.textContent = say('Loading')
+      name.placeholder = say('Name')
+      name.setAttribute('aria-label', say('Name'))
+      title.textContent = say(part)
+      translateButtons(root, say)
+      actions.translate()
+      fields.refresh()
+    },
     open,
     dispose() { disposed = true; actions.dispose(); view?.dispose(); host.remove() },
   }
