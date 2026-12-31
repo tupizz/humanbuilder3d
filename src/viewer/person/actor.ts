@@ -6,7 +6,8 @@ import type { Command } from '../../motion/mover.ts'
 import type { Person } from '../../person/person.ts'
 import type { Stage } from '../../render/stage.ts'
 import { waits } from '../shell/ready.ts'
-import { wholeBuilder } from './builder.ts'
+import { expressionOf, MOODS, type MoodName } from '../../head/moods.ts'
+import { feel, wholeBuilder } from './builder.ts'
 import { figure, replace, type Figure } from './figure.ts'
 import { createPace, type Pace } from './pace.ts'
 import { turnHead } from './presence.ts'
@@ -25,6 +26,8 @@ interface Options {
 export function createActor({ stage, finger = false, command, enter, failed }: Options) {
   // For pictures: ?turn=degrees of the head, ?t= a still moment.
   const query = new URLSearchParams(location.search), turn = Number(query.get('turn') ?? 0), still = query.has('t')
+  // ?mood=laugh&force=0.5 holds one expression.
+  const held = query.get('mood') as MoodName | null, mood = held && held in MOODS ? { moves: expressionOf(held, Number(query.get('force') ?? 1)), lids: ((MOODS[held] as { lids?: number }).lids ?? 0) * Number(query.get('force') ?? 1) } : undefined
   const world = new THREE.Group(), sight = createSight(stage, finger), report: Record<string, unknown> & { person?: Person; firstMs: number } = { stats: stage.stats, buildMs: 0, hairMs: 0, clothesMs: 0, changeMs: 0, nearMs: 0, firstMs: 0 }
   stage.scene.add(world)
   // asked for now, so that they come while the first body is made
@@ -42,7 +45,8 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
       world.position.set(-frame.com[0], pace.lift, -frame.com[2])
       enter({ person, head: whole.head, figure: next, middle: middleOf(next, whole.head.origin), before: old?.person })
       shown = { figure: next, pace, person }
-      Object.assign(report, { person, built, figure: next })
+      Object.assign(report, { person, built, figure: next, felt: false })
+      if (mood) feel(person, { origin: whole.head.origin, size: whole.size }).then((feeling) => { if (shown?.figure === next) (next.feel(feeling), next.express(mood.moves, mood.lids), Object.assign(report, { felt: true })) }, (why) => failed(String(why)))
       report.buildMs = built.buildMs
       report.hairMs = built.hairMs
       report.clothesMs = built.clothesMs

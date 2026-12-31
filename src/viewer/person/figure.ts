@@ -1,7 +1,7 @@
 /** A whole person on the stage: body, head, and all that hangs on the bone of the head. */
 import * as THREE from 'three/webgpu'
 import type { Pose } from '../../body/pose.ts'
-import { LID_REACH, LIDS, type Lid } from '../../head/base/face.ts'
+import { LID_REACH, LIDS, type Expression, type Lid } from '../../head/base/face.ts'
 import { restJoints } from '../../body/rig.ts'
 import { bone } from '../../body/skeleton.ts'
 import { MARK } from '../../body/skin.ts'
@@ -20,8 +20,9 @@ import { isShadow, pixelsPerMeter, tallOf } from '../../render/seen.ts'
 import { sighted } from '../../render/sighted.ts'
 import { skinAttributes } from '../../skin/paint.ts'
 import { createLook } from '../face/look.ts'
+import { feels, type Felt } from './feels.ts'
 import { tintRoots } from '../hair/wear.ts'
-import type { Built } from '../../three/workshop.ts'
+import type { Built, Feeling } from '../../three/workshop.ts'
 import type { Near } from '../../worker/near.ts'
 import type { Hung, Lids } from '../../worker/people.ts'
 
@@ -47,6 +48,9 @@ export interface Figure {
   learn(lids: Lids): void
   /** the same a little at a time: they move once the last piece is done */
   learning(lids: Lids): Generator<void, void>
+  /** From here on the face can move. `express` tells how much of each muscle, and how far the lids come down for it; it shows with the next `look`. */
+  feel(feeling: Feeling): void
+  express(moves: Expression, lids?: number): void
   /** makes the first squat or turn as cheap as the later ones, at the price of a moment now */
   prepare(): void
   /** how the clothes hang in the first pose, until they know how they move */
@@ -60,7 +64,7 @@ export interface Figure {
   dispose(): void
 }
 /** What outlives a figure: every material, how the clothes move and how the lids do. */
-export interface Left { look: ReturnType<typeof createLook>; materials: THREE.Material[]; clothes?: Tailored; hair: HairDye; lids?: Lids }
+export interface Left { look: ReturnType<typeof createLook>; materials: THREE.Material[]; clothes?: Tailored; hair: HairDye; lids?: Lids; felt?: Felt }
 
 /** Puts one figure in the place of another in one picture. The old one goes once the new one was drawn, or the shaders they share would be compiled again. */
 export function replace(parent: THREE.Object3D, old: Figure | undefined, next: Figure): void {
@@ -103,9 +107,9 @@ export function figure(built: Built, before?: Left): Figure {
   body.object.add(grown.object)
   const lying = (part: 'beard' | 'head', on: Roots | undefined, offset: Float32Array | undefined) => {
     const mesh = grown.object.getObjectByName(`hair-${part}`) as THREE.Mesh | undefined
-    return mesh && on && offset && rooted(mesh, on, offset)
+    return mesh && on && offset ? rooted(mesh, on, offset) : undefined
   }
-  const bends = { beard: lying('beard', roots.beard, head.offset), head: lying('head', roots.head, dressed?.moved) }
+  const bends: { beard?: ReturnType<typeof rooted>; head?: ReturnType<typeof rooted>; brows?: ReturnType<typeof rooted> } = { beard: lying('beard', roots.beard, head.offset), head: lying('head', roots.head, dressed?.moved) }
   tintRoots(look, hair)
   look.skin.material.haired.value = hair.spec.top > 6 ? 1 : 0
   const balls = skull.children.filter((part) => part.name.startsWith('eye')).map((ball) => ({ ball, z: ball.position.z }))
@@ -127,6 +131,7 @@ export function figure(built: Built, before?: Left): Figure {
   const small = [...skull.children, ...grown.object.children].map((mesh) => ({ mesh, gone: INSIDE.includes(mesh.name) ? 1 : THIN.includes(mesh.name) ? 2 : 3 }))
   const slack = patience(person.height)
   /** what they did last, for a picture that is taken before they move on, and how tall they were when folds and clothes were worked out */
+  let face: ReturnType<typeof feels> | undefined, wanted: { moves: Expression; lids: number } = { moves: {}, lids: 0 }
   let doing: { pose: Pose; weights?: Record<string, number> } | undefined, gazed: Pick<Look, 'eyes' | 'shut'> | undefined, worked = Infinity, renderer: THREE.WebGPURenderer | undefined
   const see = (camera: THREE.Camera) => {
     if (camera instanceof THREE.PerspectiveCamera) level.pixels = held(person.height * pixelsPerMeter(seen.setFromMatrixPosition(neck.matrixWorld), neck.matrixWorld, camera, pictureHeight.value || tallOf(renderer!)))
@@ -137,11 +142,11 @@ export function figure(built: Built, before?: Left): Figure {
     level.now = next
     body.show(next)
     head.show(next)
-    for (const part of small) part.mesh.visible = next < part.gone
+    for (const part of small) part.mesh.visible = next < part.gone || (part.gone === 1 && !!face?.open())
   }
   const sight = sighted(body.mesh.skeleton.bones[HIPS], () => measures.stature)
   /** whether somebody sees them, so that what changes is worked out at once, and what has waited since nobody did */
-  let shown = true, waits = { shape: false, lids: false }
+  let shown = true, waits = { shape: false, lids: false, face: false }
   /** Whoever put them away, or the group they are in, does not see them either. */
   const hidden = () => { for (let o: THREE.Object3D | null = body.object; o; o = o.parent) if (!o.visible) return true; return false }
   /** `work` is told how far skin and clothes may be off, and says whether it did anything */
@@ -154,10 +159,11 @@ export function figure(built: Built, before?: Left): Figure {
   }
   /** Somebody is about to see them: they are worked out for the pose they are in. Their bones and eyes stay as they are: whoever has the scene may have turned one since. */
   const catchUp = () => {
-    const { shape: skin, lids } = waits
-    waits = { shape: false, lids: false }
+    const { shape: skin, lids, face: moved } = waits
+    waits = { shape: false, lids: false, face: false }
     shown = true
     if (skin && doing) { const { pose, weights } = doing; shape((slack) => body.refine(pose, weights, slack)) }
+    if (moved) faceAt()
     if (lids && gazed) lidsAt(gazed)
   }
   // Three.js asks this first of all, each time a camera looks through the scene: the version is right in that very picture, also after a cut and while nobody moves.
@@ -212,9 +218,26 @@ export function figure(built: Built, before?: Left): Figure {
     if (taught) blink(names.map(() => 0))
     else if (stared) late = { ...stared, share: 1, blinks: false }
     taught = lids
+    // they start from where the lids were before the face carried them
+    face?.release()
     head.learn(skin)
     for (const [mesh, moves] of parts) moving.set(mesh, lidMesh(mesh, moves))
+    hang()
     shutBy = undefined
+  }
+  /** Brows, beard, lashes and what lies on the lids are held by the skin of the face. */
+  const hang = () => {
+    if (!face) return
+    if (!bends.brows) {
+      const mesh = grown.object.getObjectByName('hair-brows') as THREE.Mesh | undefined, count = hair.parts.brows.positions.length / 3
+      if (mesh) bends.brows = rooted(mesh, { on: new Uint16Array(count), share: new Float32Array(count) }, head.offset)
+    }
+    for (const part of ['brows', 'beard'] as const) if (bends[part]) face.carry(part, hair.parts[part], bends[part])
+    for (const [mesh, lid] of moving) face.carry(mesh.name, mesh.name === 'hair-lashes' ? hair.parts.lashes : { positions: whole.parts[mesh.name].positions }, lid)
+  }
+  const faceAt = () => {
+    if (!face?.show(wanted.moves, (gazed?.shut ?? 0) + wanted.lids * (1 - (gazed?.shut ?? 0)))) return
+    for (const part of small) if (part.gone === 1) part.mesh.visible = level.now < 1 || face.open()
   }
   const gaze = ({ eyes: turns, shut: asked }: Look) => {
     // a blink that has begun without lids is left out
@@ -225,9 +248,14 @@ export function figure(built: Built, before?: Left): Figure {
       // A blink draws the eyeball back a little, which also keeps the dome behind the lid when the eye looks aside.
       ball.position.z = z - 0.0016 * size * shut
     })
-    lidsAt((gazed = { eyes: turns, shut }))
+    gazed = { eyes: turns, shut }
+    if (shown) faceAt()
+    else waits.face = true
+    lidsAt(gazed)
   }
-  const lidsAt = ({ eyes: turns, shut }: Pick<Look, 'eyes' | 'shut'>) => {
+  const lidsAt = ({ eyes: turns, shut: blinks }: Pick<Look, 'eyes' | 'shut'>) => {
+    // a cheek that comes up under the eye leaves the upper lid a shorter way
+    const shut = face ? Math.min(face.room(), blinks + wanted.lids * (1 - blinks)) : blinks
     const yaw = (turns[0].yaw + turns[1].yaw) / 2, pitch = (turns[0].pitch + turns[1].pitch) / 2, open = 1 - shut
     if (!taught) return void (stared = { yaw, pitch })
     // from far away a blink moves less than a pixel
@@ -243,11 +271,17 @@ export function figure(built: Built, before?: Left): Figure {
     }
     const next = names.map((lid) => weights[lid])
     if (next.some((weight, i) => weight !== shutBy?.[i])) shown ? blink(next) : (waits.lids = true)
-    look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - 9.5 * shut
+    look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - 9.5 * shut + (face?.raised() ?? 0)
   }
   const learn = (lids: Lids) => void [...learning(lids)]
   // the lids go on as they did until the new ones are known
   if (before?.lids) learn(before.lids)
+  const feel = (feeling: Feeling, now = whole) => {
+    face?.release()
+    face = feels(feeling, { indices: plan.indices, whole, now, skull, lips: look.lips, wear: head.face })
+    hang()
+  }
+  if (before?.felt) feel(before.felt.at(whole))
   return {
     object: body.object, level, body, skull, hair: grown.object,
     pose(pose, weights) {
@@ -260,6 +294,8 @@ export function figure(built: Built, before?: Left): Figure {
     },
     look: gaze,
     learn, learning,
+    feel: (feeling) => feel(feeling),
+    express: (moves, lids = 0) => void (wanted = { moves, lids }),
     prepare: () => dressed?.prepare(),
     hang: (hung) => dressed?.hang(hung),
     wear(moves) {
@@ -280,9 +316,10 @@ export function figure(built: Built, before?: Left): Figure {
       openLid = look.eyes.lid.value
       size = shape.size
       const others = { ...places }
-      for (const part of ['beard', 'head'] as const) if (bends[part] && places[part]) bends[part].reshape(places[part]), delete others[part]
+      for (const part of ['beard', 'head', 'brows'] as const) if (bends[part] && places[part]) bends[part].reshape(places[part]), delete others[part]
       grown.reshape(others, grey)
       for (const part of moving.values()) part.rest()
+      face?.reshape(shape)
       shutBy = undefined
       tintRoots(look, { colors: hair.colors, spec: { ...hair.spec, grey } })
       if (clothes) dressed?.carry(clothes, trousers)
@@ -291,7 +328,7 @@ export function figure(built: Built, before?: Left): Figure {
       // the next one goes on from how the clothes of this one lie now
       catchUp()
       kept = true
-      return { look, materials: materials.splice(0), clothes: dressed?.handOver(), hair: grown.handOver(), lids: taught }
+      return { look, materials: materials.splice(0), clothes: dressed?.handOver(), hair: grown.handOver(), lids: taught, felt: face?.handOver() }
     },
     dispose() {
       if (onStage[person.seed]?.body === body) delete onStage[person.seed]

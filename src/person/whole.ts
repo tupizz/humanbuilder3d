@@ -7,6 +7,7 @@ import type { Ribbons } from '../hair/geometry.ts'
 import { paintRoots } from '../hair/skin.ts'
 import type { Strand } from '../hair/strand.ts'
 import { headJoint, LIDS, poser, type Base, type Lid } from '../head/base/face.ts'
+import { fitMouth, type Mouth } from '../head/base/mouth.ts'
 import type { Head } from '../head/head.ts'
 import { lerp, normalize, smoothstep, type V3 } from '../head/math.ts'
 import type { Part } from '../head/parts.ts'
@@ -229,6 +230,19 @@ export function lidMoves(base: Base, plan: NeckPlan, person: Person, { worn, hea
     lashes: poses.map((p) => lashesOn(person, moved(p.head, place(p.head.positions), point))),
     skin: moves(worn.positions, plan.indices, rest.head.positions, poses.map((p) => p.head.positions), (v) => plan.own[v - plan.cut.length] ?? -1),
     parts: Object.fromEntries(['tear', 'caruncle'].map((name) => [name, moves(parts[name].positions, parts[name].indices, rest.parts[name].positions, poses.map((p) => p.parts[name].positions), (v) => v)])),
+  }
+}
+
+/** What is inside the mouth of whoever moves their face, where the head is worn. */
+export interface WornMouth extends Placed { parts: Mouth['parts']; /** points of the worn skin that line the mouth, and how far each stands back */ lining: Mouth['lining'] }
+/** Where the head of somebody is, and how much larger than the model. */
+export interface Placed { origin: V3; size: number }
+export function mouthOf(base: Base, plan: NeckPlan, person: Person, { origin, size }: Placed): WornMouth {
+  const rest = poser(base, person)(), { parts, lining } = fitMouth(base, rest), place = new Map(plan.own.map((v, i) => [v, plan.cut.length + i]))
+  return {
+    origin, size,
+    parts: Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, { ...part, positions: part.positions.map((v, i) => origin[i % 3] + (v - rest.head.origin[i % 3]) * size) }])) as Mouth['parts'],
+    lining: { at: lining.at.map((v) => place.get(v)!), by: lining.by.map((v) => v * size) },
   }
 }
 

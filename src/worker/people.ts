@@ -11,6 +11,7 @@ import { usual } from '../clothes/usual.ts'
 import { lockAtlas, type Mips } from '../hair/atlas.ts'
 import { buildHair, type HairData } from '../hair/build.ts'
 import { prepareBase } from '../head/base/face.ts'
+import { muscles, type Muscles } from '../head/base/muscles.ts'
 import { shared } from '../motion/files.ts'
 import { curves, move, type CurveFile, type Shared } from '../motion/moves.ts'
 import { createRig } from '../motion/solver.ts'
@@ -22,7 +23,7 @@ import type { Onto } from '../levels/thin.ts'
 import { refineNeck } from '../person/band.ts'
 import { planNeck, type NeckPlan } from '../person/join.ts'
 import type { Person } from '../person/person.ts'
-import { LAID, lidMoves, painted as paintedWhole, rootOn, shapeWhole, underHair, type Roots, type Whole } from '../person/whole.ts'
+import { LAID, lidMoves, mouthOf, painted as paintedWhole, rootOn, shapeWhole, underHair, type Placed, type Roots, type Whole, type WornMouth } from '../person/whole.ts'
 import { memoryOf } from './give.ts'
 import { endsOf, fitted, hold, nearby, type Ends, type Fitted, type Held, type Near } from './near.ts'
 
@@ -37,10 +38,10 @@ export type Lap = ReturnType<typeof lap>
 export interface Hung { pose: Pose; clothes: Float32Array }
 /** What a second worker needs of somebody to answer at once how they would look a little different. */
 export type Wearing = Pick<Made, 'person' | 'whole' | 'hair' | 'outfit'>
-/** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. `helper` leads to a worker that was told `helps`: it paints the hair and cuts the clothes, which are the same for everybody, while this one opens its files. `alone` says that there is no such worker after all. `fit` asks for the clothes of somebody almost as light and almost as heavy as they can be, once nobody waits for a person; with `now` a finger is waiting for them, and they come first. `sure` is how much of the ends counts, 0 to 1: they come in while somebody is looking. */
-export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number; now?: boolean } | { ends: Ends } | { near: Person; id: number; sure: number }
+/** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. `helper` leads to a worker that was told `helps`: it paints the hair and cuts the clothes, which are the same for everybody, while this one opens its files. `alone` says that there is no such worker after all. `fit` asks for the clothes of somebody almost as light and almost as heavy as they can be, once nobody waits for a person; with `now` a finger is waiting for them, and they come first. `sure` is how much of the ends counts, 0 to 1: they come in while somebody is looking. `feels` asks for the inside of the mouth of somebody who moves their face. */
+export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number; now?: boolean } | { ends: Ends } | { near: Person; id: number; sure: number } | { feels: Person; at: Placed; id: number }
 /** `loaded` is the share of the files that has come, 0 to 1. `untaught` is said in place of `moves` when the movement could not be had. */
-export type Answer = { fixed: Fixed } | { atlas: Mips } | { levels: Onto[] } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; hung: Hung } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; lap: Lap } | { id: number; ends: Ends } | { id?: number; error: string }
+export type Answer = { fixed: Fixed } | { atlas: Mips } | { levels: Onto[] } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; hung: Hung } | { id: number; lids: Lids } | { muscles: Muscles } | { id: number; mouth: WornMouth } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; lap: Lap } | { id: number; ends: Ends } | { id?: number; error: string }
 
 /** `gives` is what of the message goes over without a copy: only what was made for it alone, and nothing here reads again. */
 const answer = (message: Answer, ...gives: unknown[]) => postMessage(message, { transfer: memoryOf(...gives) })
@@ -119,7 +120,8 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
 }
 
 let shop: ReturnType<typeof open> | undefined
-const people: { id: number; person: Person; painted?: boolean }[] = [], later: { id: number; made: Pick<Made, 'person' | 'whole' | 'outfit'>; step: 'hung' | 'lids' | 'moves' | 'lap'; lay?: ReturnType<typeof lying> }[] = [], fits: { id: number; people: Person[]; done: Fitted[]; now?: boolean }[] = [], gone = new Set<number>()
+const people: { id: number; person: Person; painted?: boolean }[] = [], later: { id: number; made: Pick<Made, 'person' | 'whole' | 'outfit'>; step: 'hung' | 'lids' | 'moves' | 'lap'; lay?: ReturnType<typeof lying> }[] = [], fits: { id: number; people: Person[]; done: Fitted[]; now?: boolean }[] = [], gone = new Set<number>(), feeling: { id: number; person: Person; at: Placed }[] = []
+let toldMuscles = false
 const breathe = () => new Promise((next) => setTimeout(next))
 let busy = false
 let given: Shared | undefined
@@ -132,6 +134,19 @@ async function work(): Promise<void> {
   try {
     const { body, base, plan, folds, cut, told } = await shop
     for (;;) {
+      const feels = later[0]?.step === 'hung' ? undefined : feeling.shift()
+      if (feels) {
+        // the moves are the same for everybody, and are told before the first who needs them
+        if (!toldMuscles) { const all = muscles(base, plan); toldMuscles = true; answer({ muscles: all }, all) }
+        try {
+          const mouth = mouthOf(base, plan, feels.person, feels.at)
+          answer({ id: feels.id, mouth }, Object.values(mouth.parts).map(({ positions }) => positions), mouth.lining)
+        } catch (error) {
+          answer({ id: feels.id, error: String(error) })
+        }
+        await breathe()
+        continue
+      }
       const hangs = later[0]?.step === 'hung', fit = hangs ? undefined : (fits.find(({ now }) => now) ?? (people.length ? undefined : fits[0])), next = hangs || fit ? undefined : people.shift()
       if (fit) {
         const person = fit.people[fit.done.length], shape = shapeWhole(body, base, plan, person)
@@ -196,7 +211,7 @@ async function work(): Promise<void> {
               break
             }
             if (i % 4 === 0) await breathe()
-            if (people.length || fits.length) { later.unshift(task); break }
+            if (people.length || fits.length || feeling.length) { later.unshift(task); break }
             if (gone.delete(id)) break
           }
         }
@@ -247,6 +262,7 @@ self.onmessage = ({ data }: MessageEvent<Asked>) => {
     if (data.now) for (const other of fits) other.now = false
     one.now ||= data.now
     fits.push(one)
-  } else people.push({ id: data.id, person: data.make, painted: data.painted })
+  } else if ('feels' in data) feeling.push({ id: data.id, person: data.feels, at: data.at })
+  else people.push({ id: data.id, person: data.make, painted: data.painted })
   work().catch(() => {})
 }
