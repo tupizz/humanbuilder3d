@@ -35,22 +35,30 @@ export function handoff(person: Person, order: Order, change: number) {
   return { mind, rest, tick }
 }
 
-export function fingers(p: Person, order: 'point' | 'crouch', change: number) {
-  const { mind, tick, rest } = handoff(p, order, change)
-  for (let i = 0; i < change; i++) tick(i)
+/** Frame zero is the first tick of the new order. Include the step into it. */
+export function fingerPeak(mind: Mind, advance = () => mind.tick()) {
   // Mind reuses its interpolation buffer.
   let last = copied(mind.pose(1).pose), jump = 0, finger = '', frame = 0
-  const start = forward(rest, last).position
-  for (let i = change; i < change + 180; i++) {
-    tick(i)
+  for (let i = 0; i < 180; i++) {
+    advance()
     const now = copied(mind.pose(1).pose)
     for (const k of digits) {
       const by = angle(last.rotations[k], now.rotations[k])
+      if (!Number.isFinite(by)) throw new Error(`Invalid rotation of ${BONES[k]} at tick ${i}`)
       if (by > jump) { jump = by; finger = BONES[k]; frame = i }
     }
     last = now
   }
-  return { seed: p.seed, order, change, jump, finger, frame, speed: mind.speed,
+  return { jump, finger, frame }
+}
+
+export function fingers(p: Person, order: 'point' | 'crouch', change: number) {
+  const { mind, tick, rest } = handoff(p, order, change)
+  let i = 0
+  while (i < change) tick(i++)
+  const start = forward(rest, mind.pose(1).pose).position
+  const { jump, finger, frame } = fingerPeak(mind, () => tick(i++))
+  return { seed: p.seed, order, change, jump, finger, frame: change + frame, speed: mind.speed,
     wrist: start[bone('hand_r')][1] / p.height, pelvis: start[bone('pelvis')][1] / p.height }
 }
 
