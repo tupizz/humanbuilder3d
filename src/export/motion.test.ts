@@ -3,9 +3,11 @@ import { createCharacter, personOf } from '../character/character.ts'
 import { bone, BONES } from '../body/skeleton.ts'
 import { forward } from '../body/pose.ts'
 import { restJoints } from '../body/rig.ts'
+import { sole } from '../motion/feet.ts'
+import { createRig } from '../motion/solver.ts'
 import { measure } from '../person/measure.ts'
 import { boneMaps } from './maps.ts'
-import { allowed } from './data.ts'
+import { allowed, curve } from './data.ts'
 import { requested } from './licences.ts'
 import { motions } from './motion.ts'
 
@@ -33,6 +35,21 @@ test('the entire walk is possible with only gait.json, even at the limits', asyn
   }
 })
 
+test('the fastest requested walk keeps a foot on the ground throughout the saved stride', async () => {
+  for (const height of [1.45, 1.65, 1.78, 2.08]) {
+    const person = personOf(createCharacter({ person: { seed: 41, height, sex: height < 1.78 ? 'female' : 'male' } }))
+    const m = measure(person), rig = createRig(m)
+    const [clip] = await motions(person, m, requested(await allowed(), { name: 'walk', speed: 2.5 }, []).selections, curve)
+    // Check the closed loop itself, including the corrected frames at the seam.
+    const heights = clip.poses.map(p => {
+      const world = forward(rig.rest, p)
+      const low = (side: 'l' | 'r') => Math.min(...Object.values(sole(rig, world, side)).map(point => point[1]))
+      return Math.min(low('l'), low('r')) * 1000
+    })
+    expect.soft(Math.max(...heights.map(Math.abs)), height + ' m, support error in mm').toBeLessThan(1)
+  }
+}, 30_000)
+
 test('target slots name bones that actually exist', () => {
   const maps = boneMaps()
   expect(Object.keys(maps).sort()).toEqual(['blender', 'godot', 'unity', 'unreal'])
@@ -48,8 +65,6 @@ test('target slots name bones that actually exist', () => {
 
 test('closing the loop preserves ground speed through the right foot roll', async () => {
   const { cc0Walk } = await import('../motion/moves.ts')
-  const { createRig } = await import('../motion/solver.ts')
-  const { curve } = await import('./data.ts')
   const { RATE } = await import('./motion.ts')
   const gait = await curve('gait.json')
   for (const [seed, height, speed] of [[41, 1.65, 1.2], [7, 2.05, 1.4], [9, 1.45, 1.4], [41, 1.65, 2.5]]) {

@@ -27,7 +27,7 @@ const character = createCharacter({
   mood: { name: 'smile', strength: 0.6 },
   move: { name: 'walk', speed: 1.2 },
 })
-const { glb, credits, maps, skipped } = await exportGLB(character, {
+const { glb, credits, maps, skipped, walkSpeed } = await exportGLB(character, {
   size: 'medium',
   expressions: true,
 })
@@ -63,6 +63,11 @@ It stops if it cannot draw a piece or a field accepted by the sheet and names th
 
 Select `walk` in the destination's animation player and turn on looping.
 The clip has one full stride in place, sampled at 60 Hz.
+The result's `walkSpeed` is the target speed used for the walk in meters per second, or `undefined` if there is no walk.
+The command also prints this speed.
+A sheet can ask for up to 2.5 m/s, but shorter legs can reach a run sooner.
+The exporter caps the target at the person's walking limit because the running curves cannot go in the file.
+For the exact average speed of the sampled stride, divide the clip's `extras.metres` by its duration in seconds.
 Its `extras.metres` gives the distance to move the character forward over one loop.
 The opening and closing poses match.
 Select the clip named after the initial pose to return to it.

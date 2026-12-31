@@ -72,7 +72,9 @@ function parse(file: Uint8Array): Data {
 }
 
 test('a self-contained file keeps the measured pose, credits, textures and real facial movement', async () => {
-  const { glb, credits, skipped } = await exportGLB(writeCharacter(who), { expressions: true })
+  const { glb, credits, skipped, walkSpeed } = await exportGLB(writeCharacter({ ...who, move: { name: 'walk', speed: 2.5 } }), { expressions: true })
+  expect(walkSpeed).toBeGreaterThan(1.5)
+  expect(walkSpeed).toBeLessThan(2.5)
   for (const name of ['run', 'crouch']) expect(skipped).toContainEqual({ name, reason: expect.stringMatching(/CMU.*json/) })
   const data = parse(glb)
   for (const text of [credits, data.asset.copyright]) for (const term of ['GNM Head', 'Google', 'MHR', 'Meta', 'Apache']) expect(text).toContain(term)

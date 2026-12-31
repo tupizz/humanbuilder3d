@@ -134,5 +134,6 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   await face(doc, whole, base, person, plan, onto ? thinned(head, onto.head) : head, posed, hair, level, materials, options.expressions ?? false, character.mood)
   doc.clip({ name: poseName, poses: [pose, pose], metres: 0, sources: [] })
   for (const clip of clips) doc.clip(clip)
-  return { glb: doc.finish(), credits, maps: boneMaps(), skipped }
+  const walkSpeed = clips.find(clip => clip.name === 'walk')?.speed
+  return { glb: doc.finish(), credits, maps: boneMaps(), skipped, walkSpeed }
 }

@@ -116,10 +116,12 @@ export const move = (rig: Rig, person: Person, from: Shared, at = 0): Moving => 
  * Skip the recorded starts and stops. Learned evaluates both gaits before mixing,
  * so supply the walk in both slots and expose no other commands.
  */
-export function cc0Walk(rig: Rig, person: Person, gait: Curves, speed?: number) {
+export function cc0Walk(rig: Rig, person: Person, gait: Curves, requested?: number) {
   const walking = new Learned(rig, person, { ...gait, run: gait.walk }, drawOf(person.seed))
+  // A faster command would switch the planner to a run without running curves.
+  const speed = Math.min(requested ?? walking.chosen, walking.mover.runSpeed)
   walking.command({ action: 'walk', speed })
-  return { advance: (dt: number) => walking.advance(dt) }
+  return { speed, atLimit: speed === walking.mover.runSpeed, advance: (dt: number) => walking.advance(dt) }
 }
 
 class Someone implements Moving {
