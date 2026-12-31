@@ -1,5 +1,5 @@
 /** Compare the same four orders on two revisions. Run pair.sh first.
- * node tools/free-moves/aim-film.ts sheet | 0 | 1 | 2 | 3 */
+ * node tools/free-moves/aim-film.ts sheet | <scene 0..3> [first tick] [tick count] */
 import { readFileSync } from 'node:fs'
 import { forward, skin, skinMatrices, type Pose } from '../../src/body/pose.ts'
 import { rotate } from '../../src/body/quat.ts'
@@ -125,6 +125,8 @@ if (arg === 'sheet' || arg === 'preview') {
     writePng('out/pr/aim.png', pic.width, pic.height, pic.rgb)
   }
 } else {
-  const take = comparison(Number(arg))
-  await film('aim-' + arg, 240, i => sheet(take(i)))
+  const take = comparison(Number(arg)), start = Number(process.argv[3] ?? 0)
+  const length = Number(process.argv[4] ?? 240)
+  const name = 'aim-' + arg + (length === 240 ? '' : '-' + start)
+  await film(name, length, i => sheet(take(start + i)))
 }

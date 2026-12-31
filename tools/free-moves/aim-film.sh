@@ -1,8 +1,10 @@
 #!/bin/sh
 # After pair.sh, under vez.sh -calc. Two renderers with one encoder each.
 set -eu
-node tools/free-moves/aim-film.ts sheet
-printf '%s\n' 0 1 2 3 | xargs -n 1 -P 2 node tools/free-moves/aim-film.ts
+if [ "${1:-}" != join ]; then
+  node tools/free-moves/aim-film.ts sheet
+  printf '%s\n' 0 1 2 3 | xargs -n 1 -P 2 node tools/free-moves/aim-film.ts
+fi
 for i in 0 1 2 3; do
   printf "file 'pr/aim-%s.mp4'\n" "$i"
   mv "out/pr/aim-$i.png" "out/aim-$i.png"
