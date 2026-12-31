@@ -106,7 +106,7 @@ async function show(picture: string, exported: boolean) {
 Object.assign(window, { show })
 
 /** The same body, camera and lights for the page, the reference file and the new file. */
-async function comparisons() {
+async function comparisons(mode: string) {
   const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js')
   const old = await new GLTFLoader().loadAsync(file.replace('/pr/', '/before/') + '.glb')
   old.scene.traverse(obj => {
@@ -128,7 +128,28 @@ async function comparisons() {
   const eye = new THREE.Vector3()
   for (const b of ['eye_l', 'eye_r']) eye.add(model.scene.getObjectByName(b)!.getWorldPosition(new THREE.Vector3()))
   eye.multiplyScalar(0.5)
-  for (const light of ['studio', 'neutral']) {
+  const head = model.scene.getObjectByName('head')!, turn = head.getWorldQuaternion(new THREE.Quaternion())
+  const mouth = new THREE.Vector3(...whole.head.landmarks.sto).sub(new THREE.Vector3(...rest[BONES.indexOf('head')]))
+    .applyQuaternion(turn).add(head.getWorldPosition(new THREE.Vector3()))
+  const frame = (view: string) => {
+    stage.reframe()
+    const detail = view === 'beard', high = person.height * 1.04
+    const target = detail ? mouth : eye
+    stage.look(view === 'full' ? [0, high / 2, 0] : target.toArray(), view === 'full' ? high * 1.09 : 0.4, 12)
+    if (view !== 'full') {
+      const distance = detail ? 0.19 : view === 'far' ? 1.2 : 0.4
+      controls.minDistance = 0.05
+      camera.position.sub(controls.target).setLength(distance).add(controls.target)
+      camera.fov = detail ? 45 : 51
+      camera.updateProjectionMatrix()
+      controls.update()
+      if (Math.abs(camera.position.distanceTo(target) - distance) > 0.0001) throw new Error('Wrong camera distance.')
+    }
+  }
+  const portraits = mode === 'hair' || mode === 'sweep' || mode === 'measure'
+  const views = portraits ? hair.spec.beard === 'none' ? ['face'] : ['beard', 'face', 'far'] : ['full', 'face']
+  const poses: Record<string, typeof reference> = {}
+  for (const light of mode === 'measure' || mode === 'sweep' ? [] : ['studio', 'neutral']) {
     if (light === 'neutral') {
       const room = new RoomEnvironment()
       const probe = new THREE.PMREMGenerator(renderer)
@@ -143,18 +164,11 @@ async function comparisons() {
       }
       if (!lamps.some(l => l.castShadow && l.parent)) throw new Error('No shadowed key light.')
     }
-    for (const view of ['full', 'face']) {
-      stage.reframe()
-      const portrait = view === 'face', high = person.height * 1.04
-      stage.look(portrait ? eye.toArray() : [0, high / 2, 0], portrait ? 0.4 : high * 1.09, 12)
-      if (portrait) {
-        // 40 cm from the midpoint of the eyes. Keep the entire head in view.
-        camera.position.sub(controls.target).setLength(0.4).add(controls.target)
-        camera.fov = 51
-        camera.updateProjectionMatrix()
-        controls.update()
-        if (Math.abs(camera.position.distanceTo(eye) - 0.4) > 0.0001) throw new Error('Wrong camera distance.')
-      }
+    for (const view of views) {
+      frame(view)
+      if (light === 'studio' && portraits) poses[view] = { ...reference, camera: {
+        position: camera.position.toArray(), quaternion: camera.quaternion.toArray(), fov: camera.fov,
+      } }
       for (const [index, subject] of subjects.entries()) {
         for (const s of subjects) s.visible = s === subject
         renderer.render(scene, camera)
@@ -163,6 +177,9 @@ async function comparisons() {
       frames[light + '-' + view] = strip.toDataURL('image/png').split(',')[1]
     }
   }
-  return { frames, reference }
+  const rows = portraits && (hair.spec.beard !== 'none' || mode === 'sweep')
+    ? await (await import('./coverage.ts')).visibleSkin(renderer, scene, camera, subjects, mouth, turn, frame, mode === 'sweep')
+    : []
+  return { frames, reference, rows, poses }
 }
 Object.assign(window, { comparisons })
