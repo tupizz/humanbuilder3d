@@ -5,8 +5,10 @@ import { join } from 'node:path'
 interface Letters { /** how tall a capital is */ capital: number; kern: Record<string, number>; letters: Record<string, [advance: number, outline: string]> }
 const read = () => JSON.parse(readFileSync(join(import.meta.dirname, 'letters.json'), 'utf8')) as Letters
 
-/** One line of capitals, as wide and as tall as the ink of the letters. Accents stand above it. */
-export function word(text: string): { width: number; height: number; paths: [x: number, outline: string][] } {
+/** How far accents go over a capital, and the tail of a cedilla under it. */
+const ACCENT = 244, TAIL = 310
+/** One line of capitals, as wide and as tall as the ink of the letters, and the line they stand on, counted from the top. */
+export function word(text: string): { width: number; height: number; line: number; paths: [x: number, outline: string][] } {
   const { capital, kern, letters } = read(), all = [...text.toUpperCase()], side = 16
   let x = -side
   const paths = all.map((letter, i): [number, string] => {
@@ -16,10 +18,11 @@ export function word(text: string): { width: number; height: number; paths: [x: 
     x += found[0] + (kern[letter + (all[i + 1] ?? '')] ?? 0)
     return [at, found[1]]
   })
-  return { width: x - side, height: capital, paths }
+  const line = capital + (/[ÁÂÃÀÉÊÍÓÔÕÚÜÑ]/.test(all.join('')) ? ACCENT : 0)
+  return { width: x - side, height: line + (all.includes('Ç') ? TAIL : 0), line, paths }
 }
 /** The outlines moved to their place, so that one path is the whole word. */
-export const drawing = (text: string) => { const { width, height, paths } = word(text); return { width, height, inner: paths.map(([x, d]) => d && `<path transform="translate(${x} ${height})" d="${d}"/>`).join('') } }
+export const drawing = (text: string) => { const { width, height, line, paths } = word(text); return { width, height, inner: paths.map(([x, d]) => d && `<path transform="translate(${x} ${line})" d="${d}"/>`).join('') } }
 export function lettering(text: string, attrs = ''): string {
   const { width, height, inner } = drawing(text)
   return `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true" ${attrs}>${inner}</svg>`
