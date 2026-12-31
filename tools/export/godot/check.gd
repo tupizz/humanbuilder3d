@@ -95,6 +95,18 @@ func render(model: Node, skeleton: Skeleton3D, player: AnimationPlayer, path: St
     player.seek(wanted.step / 60.0, true)
     player.pause()
     skeleton.force_update_all_bone_transforms()
+    var controls: Dictionary = wanted.get("controls", {})
+    var applied := {}
+    for mesh in model.find_children("*", "MeshInstance3D", true, false):
+        if not controls.is_empty():
+            for i in mesh.get_blend_shape_count():
+                mesh.set_blend_shape_value(i, 0)
+        for slot in controls:
+            var index: int = mesh.find_blend_shape_by_name(slot)
+            if index >= 0:
+                mesh.set_blend_shape_value(index, controls[slot])
+                applied[slot] = true
+    check(applied.size() == controls.size(), "Missing face controls in " + path)
     var delta := {}
     var worst := 0.0
     for joint in wanted.positions:
@@ -122,7 +134,7 @@ func run() -> void:
         var stem := directory.path_join(file.get_basename())
         if not check(doc.append_from_file(stem + ".glb", state) == OK, "Failed to read " + file):
             continue
-        var model := doc.generate_scene(state)
+        var model := doc.generate_scene(state, 60.0)
         root.add_child(model)
         var bones := model.find_children("*", "Skeleton3D", true, false)
         var players := model.find_children("*", "AnimationPlayer", true, false)

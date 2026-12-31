@@ -38,6 +38,13 @@ def render(path, picture, rig, scene):
     else:
         animation.action = next(a for a in bpy.data.actions if clip in a.name)
     scene.frame_set(round(animation.action.frame_range[0]) + wanted["step"])
+    applied = set()
+    for key in bpy.data.shape_keys:
+        for name, weight in wanted.get("controls", {}).items():
+            if name in key.key_blocks:
+                key.key_blocks[name].value = weight
+                applied.add(name)
+    assert applied == set(wanted.get("controls", {})), picture.name
     bpy.context.view_layer.update()
     delta = {n: 1000 * (rig.matrix_world @ rig.pose.bones[n].head - convert @ Vector(p)).length
              for n, p in wanted["positions"].items()}
