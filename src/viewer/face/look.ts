@@ -90,6 +90,7 @@ export function createLook() {
     const [ox, oy, oz] = head.origin
     skin.frame.value.set(ox, oy, oz, head.shape.ageing)
     skin.mouth.value.set(...head.landmarks.sto).sub(new THREE.Vector3(ox, oy, oz))
+    for (const [on, at] of [[skin.wing, head.landmarks.al], [skin.lipEnd, head.landmarks.ch]] as const) on.value.set(Math.abs(at[0]), at[1] - oy, at[2] - oz)
     skin.material.skull.wear(skullOf(head))
     const outer = head.lashes[0][head.lashes[0].length - 1]
     skin.corner.value.set(Math.abs(outer[0]), outer[1] - oy, outer[2])
