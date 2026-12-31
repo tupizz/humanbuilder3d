@@ -10,7 +10,8 @@
     "preview": "node tools/preview/cli.ts",
     "shots": "node tools/shots.ts",
     "library": "node tools/library/build.ts",
-    "release": "node tools/release/release.ts"
+    "release": "node tools/release/release.ts",
+    "release:rehearse": "node tools/release/rehearse.ts"
   },
   "dependencies": {
     "three": ">=0.187.0 <0.189.0"
