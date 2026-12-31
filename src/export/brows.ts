@@ -43,7 +43,7 @@ export async function brows(doc: Document, hair: HairData, origin: Vec3, skin: S
       n++
     }
     for (let k = 0; k < 3; k++) rgba[at + k] = Math.round(255 * (n ? sum[k] / n : color[k]) ** (1 / 2.2))
-    rgba[at + 3] = Math.round(225 * n / supersample ** 2)
+    rgba[at + 3] = Math.round(235 * n / supersample ** 2)
   }
   const uv = skin.uv!.map((v, i) => i % 2 ? (v * pixels - top) / h : (v * pixels - left) / w)
   const triangles: number[] = []

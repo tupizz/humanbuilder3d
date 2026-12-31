@@ -157,11 +157,16 @@ export function hairMap(level: number) {
 
 /** Open the ribbons against their own surface, so the export needs no camera-dependent vertex shader. */
 export function ribbons(hair: HairData, part: Part, level: number) {
-  const r = hair.parts[part], { wide, share } = farOf[part]([0.00012, 0.003, 0.012][level])
+  // Match the page at portrait distance when baking the brow overlay.
+  const pixel = part === 'brows' ? 0.0006 : [0.00012, 0.003, 0.012][level]
+  const r = hair.parts[part], { wide, share } = farOf[part](pixel)
   const { positions: p, tangents: t, mass, hair: h, skinIndex, skinWeight } = r
   const positions = p.slice(), normals = new Float32Array(p.length), color = normals.slice(), uv = new Float32Array(p.length / 3 * 2)
   // A fixed card loses light between strands, especially in dark hair pulled straight.
   const dark = hair.spec.curl === 'straight' ? 1.4 : 1.25
+  // Brows have no strand atlas. Pale strands and tightly layered coils already
+  // pick up more light from the color extended under the transparent texels.
+  const base = part === 'head' && hair.spec.curl === 'coily' ? 1 : dark
   const grey = greyOf(part, hair.spec, hair.spec.grey)
   for (let i = 0; i < p.length / 3; i++) {
     const a = i * 3, b = i * 4, tangent: Vec3 = [t[a], t[a + 1], t[a + 2]], out: Vec3 = [mass[b], mass[b + 1], mass[b + 2]]
@@ -170,10 +175,10 @@ export function ribbons(hair: HairData, part: Part, level: number) {
     // Hair cards that all lie flat lose the outline of a curl in profile. Fan them about their tangents.
     const roll = isFlat(column) || isRope(column) ? 0 : ((mass[b + 3] * 43.7 % 1) - 0.5) * 1.4 * smoothstep(0.08, 0.35, h[b + 3])
     const curled = column === Column.curl || column === Column.coil || column === Column.ringlet || column === Column.mirrored
-    const width = Math.abs(h[b]) * (isRope(column) ? 1 : part === 'brows' ? 1.7 * wide : wide)
+    const width = Math.abs(h[b]) * (isRope(column) ? 1 : wide)
     const white = part === 'beard' ? hair.colors.grizzle : hair.colors.white
     const tone = mass[b + 3] < grey ? white : hair.colors[part]
-    const gain = dark + (1.7 - dark) * smoothstep(0.08, 0.36, toneOf(tone))
+    const gain = part === 'brows' ? 0.78 : base + (1.28 - base) * smoothstep(0.08, 0.32, toneOf(tone))
     for (let k = 0; k < 3; k++) {
       positions[a + k] += (across[k] + roll * turn[k]) * width * side
       normals[a + k] = out[k] + (curled ? 0.36 : 0.12) * across[k] * (side - roll)
