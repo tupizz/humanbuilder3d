@@ -28,6 +28,8 @@ export class CharacterError extends Error {
   }
 }
 
+/** Names and keys are added without another version of the format. */
+const NEWER = ` A newer ${FORMAT} may know more.`
 /** Problems that are written out, and letters of what came that are repeated. */
 const SAID = 30, SHOWN = 60
 /** Letters of a file; a whole character has about 1500. */
@@ -64,7 +66,7 @@ export function check(source: unknown): { character: Character; problems: Proble
   const problems: Problem[] = [], wrong = (path: string, got: unknown, why: string, more: Partial<Problem> = {}) => void problems.push({ path, got: told(got), ...more, message: `${path ? `${path} ` : ''}${why}` })
   const named = (path: string, value: string, names: readonly string[], what: string) => {
     const near = nearest(value, names)
-    wrong(path, value, `is ${seen(value)}, and there is no such ${what}.${near ? ` Did you mean "${near}"?` : ''} It takes ${list(names)}.${near ? '' : ' A newer humanbuilder3d may know more names.'}`, { accepts: names, ...(near && { nearest: near }) })
+    wrong(path, value, `is ${seen(value)}, and there is no such ${what}.${near ? ` Did you mean "${near}"?` : ''} It takes ${list(names)}.${near ? '' : NEWER}`, { accepts: names, ...(near && { nearest: near }) })
   }
   /** the sex says how tall, fat and strong somebody can be */
   const given = isObject(source) && Object.hasOwn(source, 'person') && isObject(source.person) && Object.hasOwn(source.person, 'sex') ? source.person.sex : undefined
@@ -82,7 +84,7 @@ export function check(source: unknown): { character: Character; problems: Proble
       // editors look for the schema of a file here; it is never opened
       if (key === '$schema' && !path && typeof value[key] === 'string') continue
       const near = nearest(key, known), hint = rule.hints && Object.hasOwn(rule.hints, key) ? rule.hints[key] : undefined
-      wrong(under(cut(key)), value[key], `is not known here. ${hint ?? `${near ? `Did you mean "${near}"? ` : ''}There is ${list(known)}.`}`, { accepts: known, ...(near && !hint && { nearest: near }) })
+      wrong(under(cut(key)), value[key], `is not known here. ${hint ?? `${near ? `Did you mean "${near}"? ` : ''}There is ${list(known)}.${near ? '' : NEWER}`}`, { accepts: known, ...(near && !hint && { nearest: near }) })
     }
     if (rule.some && Object.keys(rule.fields).every((key) => value[key] === 0)) wrong(path, value, 'needs at least one weight above 0.')
     return out

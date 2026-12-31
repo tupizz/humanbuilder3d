@@ -148,6 +148,11 @@ describe('a character with mistakes', () => {
     expect(() => fromLink(toLink(sample()).replace('=1_', '=2_'))).toThrow(/up to 1/)
   })
 
+  it('a name or a key that is like none of ours may come from a newer version, and the answer says so', () => {
+    for (const [path, value] of [['clothes.top.piece', 'kimono'], ['clothes.top.print', 'stripes'], ['wings', {}], ['move.name', 'fly']] as const) expect(problems(withThis(path, value))[0].message, path).toMatch(/A newer humanbuilder3d may know more/)
+    expect(problems(withThis('clothes.top.piece', 'tshrit'))[0].message).not.toMatch(/newer/)
+  })
+
   it('what is no JSON, or no object, says where it breaks', () => {
     expect(problems('{ "format": "humanbuilder3d", }')[0].message).toMatch(/not JSON/)
     for (const it of ['', 'null', '[]', '"a"', '7', null, undefined, [], 7]) expect(problems(it).length).toBe(1)
