@@ -1,0 +1,271 @@
+/**
+ * A character is a small file that anybody may hand to anybody. What could go wrong, and is tried here: a saved character turns into somebody else, by file, by link or in a later
+ * version of the library; a mistake in a file is changed or dropped without a word, or told one at a time; a file from a stranger brings a page down or gets something into it; an old
+ * link stops opening; and the names in the types, the schema, the reader and the link stop being the same ones.
+ */
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { coloursOf } from '../clothes/colors.ts'
+import { hairSpec } from '../hair/spec.ts'
+import { MOODS } from '../head/moods.ts'
+import { createPerson } from '../human/fields.ts'
+import { createPerson as fill, type Person, type PersonPatch } from '../person/person.ts'
+import { toQuery } from '../person/url.ts'
+import { CharacterError, characterSchema, clothesOf, createCharacter, fromLink, personOf, readCharacter, toLink, writeCharacter, type Character } from './character.ts'
+import { MOVES, PIECES } from './lists.ts'
+
+const seeds = Array.from({ length: 200 }, (_, i) => (i < 100 ? i : Math.imul(i, 2654435761) >>> 0))
+/** What a hand may have set, on top of the seed. */
+const BY_HAND: PersonPatch[] = [
+  {},
+  { sex: 0.5, age: 61, height: 1.81, fat: 0.3333333333333333, muscle: 18.123456789012, proportions: { legs: 1.5, shoulders: -1.5 }, posture: { back: 1.1 }, skin: { melanin: 0.93, tan: 0 }, origins: { africa: 1, europe: 0.1 } },
+  { sex: 1, age: 72, hair: { type: 'coily', loss: 'crown', beard: 'moustache', colour: 'grey' }, face: { jaw: -1.2, eyes: 0.4 } },
+  { sex: 0, age: 84, hair: { length: 'long' } },
+  { sex: 1, hair: { length: 'bald', beard: 'full' } },
+  { sex: 0, age: 25, hair: { style: 'wolf', colour: 'red' } },
+]
+const everybody = seeds.flatMap((seed) => BY_HAND.map((patch) => fill(seed, patch)))
+const sample = (): Character => createCharacter({ name: 'Ana', person: { seed: 7, sex: 'female', age: 34, height: 1.68, weight: 64 }, mood: { name: 'smile', strength: 0.6 }, move: { name: 'walk', speed: 1.3 } })
+const problems = (source: unknown) => {
+  try {
+    readCharacter(source as string)
+  } catch (why) {
+    if (why instanceof CharacterError) return why.problems
+    throw why
+  }
+  return []
+}
+/** The sample with one thing in it changed, as a stranger may write it. */
+const withThis = (path: string, value: unknown): unknown => {
+  const whole = JSON.parse(writeCharacter(sample())) as Record<string, unknown>, keys = path.split('.'), last = keys.pop()!
+  let at = whole
+  for (const key of keys) at = at[key] as Record<string, unknown>
+  if (value === undefined) delete at[last]
+  else at[last] = value
+  return whole
+}
+
+describe('the same person again', () => {
+  it('who was saved looks as they did, and nothing with a name is left to the seed', () => {
+    for (const person of everybody) {
+      const character = createCharacter({ person }), again = personOf(character), spec = hairSpec(person)
+      expect(hairSpec(again)).toEqual(spec)
+      // as a file holds numbers, which knows no 0 below 0
+      expect(JSON.stringify({ ...again, hair: 0, eyes: 0, face: 0 })).toBe(JSON.stringify({ ...person, hair: 0, eyes: 0, face: 0 }))
+      expect(again.face).toEqual(person.face)
+      const { type, style, color, beard } = character.person.hair
+      expect([type, style, color, beard]).toEqual([spec.curl, spec.style ?? 'bald', spec.shade === 'grey' ? 'gray' : spec.shade, spec.beard === 'moustache' ? 'mustache' : spec.beard])
+      const drawn = coloursOf(person.seed)
+      expect(Object.values(clothesOf(character)).slice(0, 2).map((c) => Number.parseInt(c.slice(1), 16))).toEqual([drawn.shirt, drawn.trousers])
+    }
+  })
+
+  it('goes through a file and through a link with every number as it was', () => {
+    for (const [i, person] of everybody.entries()) {
+      const mood = i % 3 ? { name: Object.keys(MOODS)[i % 8] as keyof typeof MOODS, strength: (i % 11) / 10 } : undefined, move = ([undefined, { name: 'walk' }, { name: 'run', speed: 3.1 }, { name: 'crouch', depth: 0.25 }] as const)[i % 4]
+      const character = createCharacter({ person, name: i % 2 ? `Zoë_${i} *é%&=\u{1f469}‍\u{1f680}` : undefined, mood, move, clothes: i % 5 ? undefined : { top: { color: '#0A0b0c' } } })
+      expect(readCharacter(writeCharacter(character))).toEqual(character)
+      expect(fromLink(`?view=face&${toLink(character)}&lang=pt`)).toEqual(character)
+      // the text of a link is not changed by what writes addresses
+      expect(new URLSearchParams(toLink(character)).toString()).toBe(toLink(character))
+      expect(JSON.stringify(personOf(fromLink(toLink(character))))).toBe(JSON.stringify(personOf(character)))
+      expect(createCharacter({ person: personOf(character) }).person).toEqual(character.person)
+    }
+  })
+
+  it('who was saved with version 1 is still read, and still the same', () => {
+    const file = readFileSync(new URL('./samples/character-1.json', import.meta.url), 'utf8'), link = readFileSync(new URL('./samples/character-1.txt', import.meta.url), 'utf8').trim()
+    const character = readCharacter(file)
+    // written down by hand from the day it was made, not worked out here
+    expect(character.name).toBe('Marta Luz')
+    expect(personOf(character)).toEqual({
+      seed: 2026, sex: 0, age: 46, height: 1.63, fat: 0.35, muscle: 16.1, fatPattern: 0.31,
+      proportions: { legs: -0.42, arms: 0.13, shoulders: 0.2, hips: 0.9, neck: -0.31, hands: 0.05, feet: -0.77, head: 0.4 }, posture: { back: 0.6, pelvis: -0.2, head: 1.1 },
+      skin: { melanin: 0.57, blood: 0.44, tan: 0.2, freckles: 0.02 }, origins: { europe: 0.4, africa: 0.45, americas: 0.12, eastAsia: 0, westAsia: 0.03 },
+      face: { jaw: 0.5 }, hair: { type: 'curly', style: 'rounded', colour: 'darkbrown', beard: 'none', loss: 'none' }, eyes: {},
+    })
+    expect(clothesOf(character)).toEqual({ shirt: '#c26b3f', trousers: '#2f3b52', shoes: '#35322f' })
+    expect([character.mood, character.move]).toEqual([{ name: 'grin', strength: 0.35 }, { name: 'walk', speed: 1.1 }])
+    expect(fromLink(link)).toEqual(character)
+    expect(toLink(character)).toBe(link)
+    expect(JSON.parse(writeCharacter(character))).toEqual(JSON.parse(file))
+  })
+
+  it('whoever came with an old link still comes', () => {
+    for (const person of everybody) {
+      const { person: again, mood, move } = fromLink(`?${toQuery(person)}&view=person&mood=laugh&force=0.5&do=run`)
+      expect(again).toEqual(createCharacter({ person }).person)
+      expect([mood, move]).toEqual([{ name: 'laugh', strength: 0.5 }, { name: 'run' }])
+    }
+    const bob = fromLink('?s=7&hr.style=bob')
+    expect([bob.person.seed, bob.person.hair.style, bob.mood, bob.move]).toEqual([7, 'bob', undefined, undefined])
+    expect(fromLink('s=7&mood=joy&force=x&do=fly')).toEqual(fromLink('s=7'))
+  })
+})
+
+describe('a character with mistakes', () => {
+  it('hears all of them at once, each with its place, what came, what is taken and the nearest name', () => {
+    const wrong = JSON.parse(writeCharacter(sample())) as Record<string, any>
+    wrong.clothes.top.piece = 'tshrit'
+    wrong.person.hair.style = 'pony tail'
+    wrong.person.height = 168
+    wrong.mood.name = 'happy'
+    wrong.moood = {}
+    delete wrong.person.seed
+    const told = problems(wrong), of = (path: string) => told.find((p) => p.path === path)!
+    expect(told.map((p) => p.path).sort()).toEqual(['clothes.top.piece', 'mood.name', 'moood', 'person.hair.style', 'person.height', 'person.seed'])
+    expect(of('clothes.top.piece')).toMatchObject({ got: 'tshrit', nearest: 'tshirt', accepts: ['tshirt'] })
+    expect(of('person.hair.style').nearest).toBe('ponytail')
+    expect(of('moood').nearest).toBe('mood')
+    expect(of('mood.name').accepts).toEqual(Object.keys(MOODS))
+    // she is a woman, so the range is that of women
+    expect(of('person.height').message).toMatch(/168.*1\.4 to 1\.92/)
+    let said = ''
+    try { readCharacter(wrong) } catch (why) { said = (why as Error).message }
+    for (const { path } of told) expect(said).toContain(path)
+  })
+
+  it.each([
+    ['person.age', 17], ['person.age', 91], ['person.age', '34'], ['person.age', null], ['person.seed', 1.5], ['person.seed', -1], ['person.seed', 2 ** 32], ['person.sex', 1.1], ['person.fat', 0.5], ['person.muscle', 23], ['person.fatPattern', -0.1],
+    ['person.proportions.legs', 2.6], ['person.proportions.shoulders', 1.6], ['person.posture.back', 3], ['person.skin.melanin', 1.01], ['person.origins.africa', -1], ['person.origins.africa', 1e300], ['person.face', { nose: 1 }], ['person.face', { jaw: 3 }],
+    ['person.hair.color', 'grey'], ['person.hair.beard', 'moustache'], ['person.hair.loss', 'all'], ['person.hair', 'bob'], ['person.weight', 64], ['person.eyes', {}], ['person.origins', { europe: 0, africa: 0, americas: 0, eastAsia: 0, westAsia: 0 }],
+    ['clothes.over', { piece: 'jacket', color: '#000000' }], ['clothes.socks', { piece: 'socks', color: '#000000' }], ['clothes.bottom', undefined], ['clothes.shoes', undefined], ['clothes.hat', {}], ['clothes', undefined], ['clothes', []],
+    ['clothes.top.color', 'navy'], ['clothes.top.color', '#fff'], ['clothes.top.color', 'url(https://example.com/a.png)'], ['clothes.top.color', undefined], ['clothes.top.image', 'https://example.com/a.png'],
+    ['mood.strength', 1.2], ['mood.strength', undefined], ['mood', 'smile'], ['move.name', 'fly'], ['move.speed', 9], ['move.depth', 1], ['move.to', [1, 0, 0]], ['name', ''], ['name', 'a'.repeat(41)], ['name', 'a\nb'], ['name', 'a\u202eb'], ['name', '\ud800'], ['name', 7],
+    ['format', 'gltf'], ['format', undefined], ['version', '1'], ['version', 0], ['version', undefined], ['version', 1.5], ['person', undefined], ['image', 'a.png'],
+  ])('%s cannot be %j', (path, value) => {
+    const told = problems(withThis(path, value))
+    expect(told.length).toBeGreaterThan(0)
+    for (const p of told) expect(p.path === path || p.path.startsWith(`${path}.`), p.path).toBe(true)
+    for (const p of told) expect(p.message).toContain(p.path)
+  })
+
+  it('a newer version says so, and nothing about what this one cannot know', () => {
+    const told = problems({ ...(withThis('version', 2) as object), wings: {}, person: {} })
+    expect(told.map((p) => p.path)).toEqual(['version'])
+    expect(told[0].message).toMatch(/2.*up to 1/)
+    expect(() => fromLink(toLink(sample()).replace('=1_', '=2_'))).toThrow(/up to 1/)
+  })
+
+  it('a name or a key that is like none of ours may come from a newer version, and the answer says so', () => {
+    for (const [path, value] of [['clothes.top.piece', 'kimono'], ['clothes.top.print', 'stripes'], ['wings', {}], ['move.name', 'fly']] as const) expect(problems(withThis(path, value))[0].message, path).toMatch(/A newer humanbuilder3d may know more/)
+    expect(problems(withThis('clothes.top.piece', 'tshrit'))[0].message).not.toMatch(/newer/)
+  })
+
+  it('what is no JSON, or no object, says where it breaks', () => {
+    expect(problems('{ "format": "humanbuilder3d", }')[0].message).toMatch(/not JSON/)
+    for (const it of ['', 'null', '[]', '"a"', '7', null, undefined, [], 7]) expect(problems(it).length).toBe(1)
+  })
+
+  it('a link with a mistake says it as a file would', () => {
+    const link = toLink(sample())
+    const of = (text: string) => { try { fromLink(text) } catch (why) { return (why as CharacterError).problems.map((p) => p.path) } return [] }
+    expect(of(link.replace('tshirt', 'tshrit'))).toEqual(['clothes.top.piece'])
+    expect(of(link.replace('_7_', '_x_'))).toEqual(['person.seed'])
+    expect(of(`${link}${'_1'.repeat(20)}`)).toEqual(['character'])
+    expect(of(`character=1_${'a'.repeat(5000)}`)).toEqual(['character'])
+    expect(of('character=')).toEqual(['character'])
+    expect(of('lang=pt')).toEqual(['character'])
+    expect(of(link.replace('_Ana_', '_*zz_'))).toEqual(['name'])
+    expect(of(link.replace('_Ana_', '_*ff_'))).toEqual(['name'])
+  })
+
+  it('what is made in code is held to the same', () => {
+    expect(() => createCharacter({ person: { seed: 7 }, clothes: { top: { color: 'navy' } } })).toThrow(CharacterError)
+    expect(() => createCharacter({ person: { seed: 7 }, clothes: { hat: {} } as never })).toThrow(/hat/)
+    expect(() => createCharacter({ person: { seed: 7 }, mode: 1 } as never)).toThrow(/mode/)
+    expect(() => createCharacter({ person: { seed: 7, height: 3 } })).toThrow(/height/)
+    expect(() => writeCharacter({ ...sample(), name: 'a\nb' })).toThrow(/name/)
+    expect(createCharacter({ person: { seed: 7 } })).toEqual(createCharacter({ person: createPerson({ seed: 7 }) }))
+  })
+})
+
+describe('a character from a stranger', () => {
+  it('cannot be endless, nor make the answer endless', () => {
+    expect(problems(' '.repeat(20_000) + writeCharacter(sample())).map((p) => p.message).join()).toMatch(/long/)
+    expect(problems('['.repeat(15_000)).length).toBe(1)
+    const many = { ...(withThis('name', 'x'.repeat(9000)) as object), ...Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`k${i}`, 'y'.repeat(100)])) }
+    try { readCharacter(many as never) } catch (why) { expect((why as Error).message.length).toBeLessThan(12_000) }
+  })
+
+  it('cannot reach what objects share', () => {
+    const text = writeCharacter(sample())
+    for (const key of ['__proto__', 'constructor', 'toString']) {
+      expect(problems(text.replace('"name"', `"${key}": { "polluted": 1 }, "name"`)).map((p) => p.path), key).toEqual([key])
+      expect(problems(withThis('clothes.top.piece', key)).map((p) => p.path)).toEqual(['clothes.top.piece'])
+      expect(problems(withThis('move', { name: key })).map((p) => p.path)).toEqual(['move.name'])
+      expect(problems(withThis('mood.name', key)).map((p) => p.path)).toEqual(['mood.name'])
+    }
+    expect(({} as { polluted?: number }).polluted).toBeUndefined()
+    // what only its prototype has is not in it
+    expect(problems(Object.create(sample())).map((p) => p.path)).toContain('person')
+  })
+
+  it('is read into a new object, which shares nothing with what came', () => {
+    const given = sample(), read = readCharacter(given)
+    expect(read).toEqual(given)
+    given.person.hair.style = 'bob'
+    given.clothes.top.color = '#000000'
+    expect(read).toEqual(sample())
+  })
+
+  it('a link may be pasted with the spaces and the line break around it', () => {
+    expect(fromLink(`  https://example.com/demo?${toLink(sample())}\n`)).toEqual(sample())
+    expect(fromLink(`${toLink(sample())}\n`)).toEqual(sample())
+  })
+
+  it('may name its schema for an editor, which nobody opens', () => {
+    expect(readCharacter({ $schema: './node_modules/humanbuilder3d/schema/character-1.json', ...sample() } as never)).toEqual(sample())
+    expect(problems({ $schema: 7, ...sample() }).map((p) => p.path)).toEqual(['$schema'])
+  })
+})
+
+/** As much of JSON Schema as ours uses, read by itself, so that the schema is held to the reader and not to its own table. */
+function fits(schema: any, value: any): boolean {
+  if (schema.anyOf) return schema.anyOf.some((one: any) => fits(one, value))
+  if ('const' in schema) return value === schema.const
+  if (schema.enum) return schema.enum.includes(value)
+  if (schema.type === 'integer') { if (!Number.isInteger(value)) return false } else if (schema.type === 'object') { if (!value || typeof value !== 'object' || Array.isArray(value)) return false } else if (typeof value !== schema.type) return false
+  if (schema.type === 'object') return (schema.required ?? []).every((k: string) => Object.hasOwn(value, k)) && Object.keys(value).every((k) => (Object.hasOwn(schema.properties, k) ? fits(schema.properties[k], value[k]) : schema.additionalProperties !== false))
+  if (schema.type === 'string') return [...value].length >= (schema.minLength ?? 0) && [...value].length <= (schema.maxLength ?? Infinity) && (!schema.pattern || new RegExp(schema.pattern, 'u').test(value))
+  return value >= (schema.minimum ?? -Infinity) && value <= (schema.maximum ?? Infinity)
+}
+
+describe('the schema', () => {
+  const schema = characterSchema()
+  it('takes whoever the library writes', () => {
+    for (const person of everybody) expect(fits(schema, JSON.parse(writeCharacter(createCharacter({ person }))))).toBe(true)
+    expect(fits(schema, sample())).toBe(true)
+  })
+
+  it('turns away what the library does', () => {
+    for (const [path, value] of [['person.age', 17], ['person.hair.style', 'mohawk'], ['person.weight', 64], ['clothes.top.color', 'navy'], ['clothes.over', { piece: 'jacket', color: '#000000' }], ['clothes.bottom', undefined], ['mood.strength', 2], ['move.name', 'fly'], ['move.depth', 1], ['name', ''], ['name', 'a\nb'], ['image', 'a.png'], ['version', 2]] as const)
+      expect(fits(schema, withThis(path, value)), path).toBe(false)
+  })
+
+  it('is one with the lists of garments and of moves', () => {
+    const text = JSON.stringify(schema)
+    for (const pieces of Object.values(PIECES)) for (const name of Object.keys(pieces)) expect(text).toContain(`"${name}"`)
+    for (const [name, { options }] of Object.entries(MOVES)) {
+      expect(readCharacter(withThis('move', { name }) as never).move).toEqual({ name })
+      for (const [option, { range }] of Object.entries(options)) for (const value of range) {
+        const move = { name, [option]: value }
+        expect(fits(schema, withThis('move', move))).toBe(true)
+        expect(fromLink(toLink(readCharacter(withThis('move', move) as never))).move).toEqual(move)
+      }
+    }
+  })
+})
+
+it('works in Node, and never opens three.js', () => {
+  const here = JSON.stringify(new URL('./character.ts', import.meta.url).href)
+  const script = `import { registerHooks } from 'node:module'
+registerHooks({ resolve(name, context, next) { if (/^three(\\/|$)/.test(name)) throw new Error('three.js was opened by ' + context.parentURL); return next(name, context) } })
+const { createCharacter, fromLink, personOf, readCharacter, toLink, writeCharacter } = await import(${here})
+const one = createCharacter({ person: { seed: 7 } })
+console.log(JSON.stringify([personOf(readCharacter(writeCharacter(one))), personOf(fromLink(toLink(one)))]))`
+  const [file, link] = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' })) as Person[], here2 = personOf(createCharacter({ person: { seed: 7 } }))
+  expect(file).toEqual(here2)
+  expect(link).toEqual(here2)
+})

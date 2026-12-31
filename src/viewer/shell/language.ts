@@ -59,11 +59,25 @@ export function say(text: string): string {
 /** How numbers are written. */
 export const locale = () => (language === 'pt' ? 'pt-BR' : 'en-US')
 
+let called: string | undefined
+/** The tab of the browser and the picture bear the name of who is there. A name comes from anybody, so it is only ever a text. */
+function entitle(): void {
+  document.title = called ? `${called} - humanbuilder3d` : say('humanbuilder3d: pessoas 3D para three.js')
+  const picture = document.querySelector('canvas')
+  picture?.setAttribute('role', 'img')
+  picture?.setAttribute('aria-label', called ?? say('Pessoa'))
+}
+export function introduce(name: string | undefined): void {
+  if (name === called) return
+  called = name
+  entitle()
+}
+
 function speak(next: Language): void {
   language = next
   memory(next)
   document.documentElement.lang = next === 'pt' ? 'pt-BR' : 'en'
-  document.title = say('humanbuilder3d: pessoas 3D para three.js')
+  entitle()
   document.querySelector<HTMLMetaElement>('meta[name=description]')!.content = say('humanbuilder3d faz pessoas 3D em código. Você ajusta altura, peso, idade, rosto e cabelo, no navegador.')
 }
 

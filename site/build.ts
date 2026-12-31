@@ -7,6 +7,7 @@ import { examplesPage, MAIN } from './examples/page.ts'
 import { homePage } from './home/page.ts'
 import { demoPage } from './demo-page.ts'
 import { plain, read, root } from './markdown.ts'
+import { schemaText } from '../tools/library/schema.ts'
 import { addressOf, docs, DOCS, EXAMPLES } from './pages.ts'
 
 /** Address to page. `/docs` is the file docs/index.html, so that the pages below it have a folder. */
@@ -26,6 +27,7 @@ const TEXTS: Record<string, () => string> = {
   '/examples.md': () => `${plain('examples/README.md', 'en')}\n${EXAMPLES.map(example).join('\n')}`,
   '/docs/search.json': () => JSON.stringify(searchIndex('en')),
   '/pt/docs/search.json': () => JSON.stringify(searchIndex('pt')),
+  '/schema/character-1.json': schemaText,
   '/robots.txt': () => 'User-agent: *\nDisallow: /\n',
   '/llms.txt': () => `# humanbuilder3d
 

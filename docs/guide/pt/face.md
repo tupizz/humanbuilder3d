@@ -92,7 +92,7 @@ const joao = await people.add({ seed: 12, sex: 'male', hair: { type: 'wavy', sty
 ## Roupas
 
 Todo mundo usa camisa, calça e sapatos fechados.
-Você escolhe as cores da camisa e da calça, em qualquer forma que o three.js aceite: `'#7a2e2e'`, `0x7a2e2e` ou `'navy'`.
+Você escolhe as cores, como `shirt`, `trousers` e `shoes`, em qualquer forma que o three.js aceite: `'#7a2e2e'`, `0x7a2e2e` ou `'navy'`.
 Ainda não há outras peças.
 
 Em `people.add`, as cores vão no segundo objeto, como `clothes`.

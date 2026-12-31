@@ -26,6 +26,7 @@ export function faceControls({ store, panel, feel }: Pick<Parameters<View['mount
   const tell = () => {
     strength.hidden = !mood
     choose({ mood, amount: force })
+    store.feel(mood ? { name: mood, strength: force } : undefined)
     feel(mood, force)
   }
   choices(panel, [{ id: '', label: 'Repouso' }, ...Object.entries(NAMES).map(([id, label]) => ({ id, label }))], mood ?? '', (id) => {

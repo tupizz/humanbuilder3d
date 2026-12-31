@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { rolldown, type Plugin } from 'rolldown'
 import { filesOf, licenses, notices } from './notices.ts'
+import { schemaText } from './schema.ts'
 
 const root = join(import.meta.dirname, '../..'), out = resolve(root, process.argv[2] ?? 'dist-lib'), dist = join(out, 'dist')
 const NAME = 'humanbuilder3d'
@@ -75,6 +76,10 @@ const sweep = (dir: string) => {
 }
 sweep(types)
 
+// ---- for the editors of whoever writes a character by hand
+mkdirSync(join(out, 'schema'))
+writeFileSync(join(out, 'schema/character-1.json'), schemaText())
+
 // ---- what npm needs, taken from the one package.json
 const { name, version, description, keywords, repository, homepage, bugs, author, license, peerDependencies, peerDependenciesMeta } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 writeFileSync(join(out, 'package.json'), `${JSON.stringify({
@@ -85,12 +90,13 @@ writeFileSync(join(out, 'package.json'), `${JSON.stringify({
     './early': { types: './types/early.d.ts', default: './dist/early.js' },
     './crowd': { types: './types/crowd/crowd.d.ts', default: './dist/crowd.js' },
     './crowd/lists': { types: './types/crowd/lists.d.ts', default: './dist/crowd-lists.js' },
+    './schema/*': './schema/*',
     './worker': './dist/worker.js',
     './data/*': './dist/data/*',
     './package.json': './package.json',
   },
   types: './types/index.d.ts', main: './dist/index.js', module: './dist/index.js',
-  files: ['dist', 'types', 'licenses', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt'],
+  files: ['dist', 'types', 'schema', 'licenses', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt'],
   peerDependencies, peerDependenciesMeta,
 }, null, 2)}\n`)
 // the package has no docs folder, so its links lead to the repository

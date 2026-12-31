@@ -11,7 +11,8 @@ import type { Look } from '../../head/gaze.ts'
 import { LID_WAY, lidFall } from '../../head/moods.ts'
 import type { LidMoves, Roots } from '../../person/whole.ts'
 import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
-import { clothe, coloursOf, type Clothed, type Tailored } from '../../render/cloth.ts'
+import { coloursOf } from '../../clothes/colors.ts'
+import { clothe, type Clothed, type Tailored } from '../../render/cloth.ts'
 import { hairObject, pictureHeight, type HairDye } from '../../render/hair.ts'
 import { GROWN, levelAt, patience, sighting, type Level } from '../../render/levels.ts'
 import { headMesh } from '../../render/headMesh.ts'
@@ -174,14 +175,18 @@ export function figure(built: Built, before?: Left): Figure {
     bends.beard?.follow()
     bends.head?.follow()
   }
-  /** Somebody is about to see them: they are worked out for the pose they are in. Their bones and eyes stay as they are: whoever has the scene may have turned one since. */
+  /** They are worked out for the pose they are in, which says nothing of whether anybody sees them. Their bones and eyes stay as they are: whoever has the scene may have turned one since. */
   const catchUp = () => {
     const { shape: skin, lids, face: moved } = waits
     waits = { shape: false, lids: false, face: false }
-    shown = true
     if (skin && doing) { const { pose, weights } = doing; shape((slack) => body.refine(pose, weights, slack)) }
-    if (lids && gazed) lidsAt(gazed)
+    if (lids && gazed) lidsAt(gazed, true)
     if (moved) faceAt()
+  }
+  /** Somebody is about to see them. */
+  const appear = () => {
+    shown = true
+    catchUp()
   }
   // Three.js asks this first of all, each time a camera looks through the scene: the version is right in that very picture, also after a cut and while nobody moves.
   const watch = new THREE.LOD()
@@ -206,13 +211,13 @@ export function figure(built: Built, before?: Left): Figure {
       if (level.now < was || level.pixels >= worked * GROWN) waits.shape = true
       if (level.now < was && was === 2) waits.lids = true
     }
-    if (seen) catchUp()
+    if (seen) appear()
   }
   body.object.add(watch)
   body.object.children.unshift(body.object.children.pop()!)
   // a lamp does not ask: it draws whoever throws a shadow, one mesh after the other, and the first has to bring all of them up to date
   // The camera that draws comes third. The fourth is that of the lamp, which SunLight does not use, and of which a map in tiles has several.
-  for (const part of parts) part.onBeforeShadow = (_by, _part, lamp) => { if (sight.shades(lamp)) catchUp() }
+  for (const part of parts) part.onBeforeShadow = (_by, _part, lamp) => { if (sight.shades(lamp)) appear() }
   // which renderer it is only a mesh is told
   head.mesh.onBeforeRender = (by, scene, camera) => {
     if (isShadow(scene)) return
@@ -281,7 +286,7 @@ export function figure(built: Built, before?: Left): Figure {
     else waits.face = true
     if (taught && level.now < 2) look.eyes.lid.value = lidNow + (face?.raised() ?? 0)
   }
-  const lidsAt = ({ eyes: turns, shut: blinks }: Pick<Look, 'eyes' | 'shut'>) => {
+  const lidsAt = ({ eyes: turns, shut: blinks }: Pick<Look, 'eyes' | 'shut'>, atOnce = shown) => {
     const shut = face ? down(blinks) : blinks
     const yaw = (turns[0].yaw + turns[1].yaw) / 2, pitch = (turns[0].pitch + turns[1].pitch) / 2, open = 1 - shut
     if (!taught) return void (stared = { yaw, pitch })
@@ -297,7 +302,7 @@ export function figure(built: Built, before?: Left): Figure {
       if (!late.share) late = undefined
     }
     const next = names.map((lid) => weights[lid])
-    if (next.some((weight, i) => weight !== shutBy?.[i])) shown ? blink(next) : (waits.lids = true)
+    if (next.some((weight, i) => weight !== shutBy?.[i])) atOnce ? blink(next) : (waits.lids = true)
     lidNow = openLid + 3.5 * weights.up - 4.1 * weights.down - LID_WAY * shut
   }
   const learn = (lids: Lids) => void [...learning(lids)]

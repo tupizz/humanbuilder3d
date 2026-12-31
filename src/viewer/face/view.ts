@@ -31,7 +31,7 @@ export const view: View = {
     // ?clay=1 shows the bare form, to judge it under the same lights as the skin.
     const clay = query.get('clay') === '1' ? folding(new THREE.MeshStandardNodeMaterial({ color: 0xb8b0a8, roughness: 0.75 })) : undefined
     const actor = createActor({
-      stage, finger: true, command: { action: 'stop' },
+      stage, finger: true, command: { action: 'stop' }, clothes: () => store.clothes,
       enter({ person, head, figure, middle, before }) {
         if (clay) figure.hair.visible = false
         if (clay) figure.object.traverse((o) => { if (o instanceof THREE.SkinnedMesh && !Array.isArray(o.material)) o.material = clay })
