@@ -1,4 +1,4 @@
-/** node tools/clothes/lift.ts before|after [first] [last]
+/** node tools/clothes/lift.ts <name> [first] [last]
  * Build the selected revision of the library in out/fix/packages/<name> first.
  * One simulation, two cameras at eight degrees above the horizon. */
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'

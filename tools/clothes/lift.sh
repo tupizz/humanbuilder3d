@@ -2,9 +2,11 @@
 # Run lift.ts on the two builds first. Pair every frame by its simulation step.
 set -eu
 dir=out/fix
-last=$(find "$dir/before" -name 'front-*.png' | wc -l)
+before=${1:-before}
+after=${2:-after}
+last=$(find "$dir/$before" -name 'front-*.png' | wc -l)
 test "$last" -gt 0
-for build in before after; do
+for build in "$before" "$after"; do
   for view in front side; do
     test "$(find "$dir/$build" -name "$view-*.png" | wc -l)" -eq "$last"
     cp "$dir/$build/waist-$view.png" "out/pr/lift-$build-$view.png"
@@ -14,7 +16,7 @@ set --
 filters=
 i=0
 for view in front side; do
-  for build in before after; do
+  for build in "$before" "$after"; do
     set -- "$@" -threads 1 -framerate 60 -start_number 1 -i "$dir/$build/$view-%03d.png"
     filters="$filters[$i:v]pad=iw:ih+34:0:34:color=0x272629,drawtext=text='$build / $view':fontsize=18:fontcolor=white:x=(w-tw)/2:y=6[v$i];"
     i=$((i + 1))
