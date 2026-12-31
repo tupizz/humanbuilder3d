@@ -22,10 +22,10 @@ export const box = { size: [0.32, 0.24, 0.28], mass: 3 } as const
 export function scene(name: Scene, seed: number, gap = 0.8) {
   const person = createPerson(seed), m = measure(person), rest = m.rest as Vec3[], mind = new Mind(person, m, {}, here)
   const see = viewer({ rest, person }), to = { at: arc(0) }
-  const tick = (i: number) => {
+  const tick = (i: number, passer?: Vec3) => {
     if (name === 'orbit' || name === 'pass' || name === 'reverse') {
       if (name === 'orbit') to.at = arc(Math.min(1, Math.max(0, (i - 90) / 600)) * 2 * Math.PI)
-      if (name === 'pass') to.at = [gap, 1.42, 3 - 1.3 * Math.max(0, i - 60) * TICK]
+      if (name === 'pass') to.at = passer ?? [gap, 1.42, 3 - 1.3 * Math.max(0, i - 60) * TICK]
       if (name === 'reverse') to.at = arc((i < 32 ? 149 : i < 125 ? -124 : 21) * deg)
       if (!i) mind.do('point', { to })
     } else if (name === 'switch') {
