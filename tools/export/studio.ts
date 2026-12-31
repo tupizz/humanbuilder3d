@@ -8,7 +8,8 @@ import { BONES } from '../../src/body/skeleton.ts'
 import { clothesOf, personOf, readCharacter } from '../../src/character/character.ts'
 import { lying } from '../../src/clothes/moves.ts'
 import { outfit } from '../../src/clothes/outfit.ts'
-import { assets, curve } from '../../src/export/data.ts'
+import { allowed, assets, curve } from '../../src/export/data.ts'
+import { requested } from '../../src/export/licences.ts'
 import { motions, RATE } from '../../src/export/motion.ts'
 import { lockAtlas } from '../../src/hair/atlas.ts'
 import { buildHair } from '../../src/hair/build.ts'
@@ -52,7 +53,7 @@ model.scene.traverse(obj => {
 })
 const mixer = new THREE.AnimationMixer(model.scene)
 const lay = lying(worn, shape.body, measures, folds, whole.scale)
-const [walk] = await motions(person, measures, [sheet.move?.name === 'walk' ? sheet.move : { name: 'walk' }], curve)
+const [walk] = await motions(person, measures, requested(await allowed(), sheet.move?.name === 'walk' ? sheet.move : { name: 'walk' }, []), curve)
 const pause = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 async function show(picture: string, exported: boolean) {
   const name = picture === 'walk' || picture === 'armsUp' ? picture : 'stand'

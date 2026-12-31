@@ -5,6 +5,8 @@ import { forward } from '../body/pose.ts'
 import { restJoints } from '../body/rig.ts'
 import { measure } from '../person/measure.ts'
 import { boneMaps } from './maps.ts'
+import { allowed } from './data.ts'
+import { requested } from './licences.ts'
 import { motions } from './motion.ts'
 
 const who = createCharacter({ person: { seed: 41, sex: 'female' } })
@@ -13,7 +15,7 @@ test('the entire walk is possible with only gait.json, even at the limits', asyn
   const person = personOf(who), m = measure(person)
   for (const speed of [0.2, 2.5]) {
     const opened: string[] = []
-    const [clip] = await motions(person, m, [{ name: 'walk', speed }], async name => {
+    const [clip] = await motions(person, m, requested(await allowed(), { name: 'walk', speed }, []), async name => {
       opened.push(name)
       if (name !== 'gait.json') throw new Error(name)
       const { readFile } = await import('node:fs/promises')

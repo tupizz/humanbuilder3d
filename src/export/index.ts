@@ -13,11 +13,12 @@ import { reduced, thinned } from '../levels/thin.ts'
 import { neckMoves } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
 import { painted, shapeWhole, underHair } from '../person/whole.ts'
-import { assets, copyright, curve } from './data.ts'
+import { allowed, assets, copyright, curve } from './data.ts'
 import { face } from './face.ts'
 import { document } from './glb.ts'
 import { boneMaps } from './maps.ts'
-import { motions, requested } from './motion.ts'
+import { requested } from './licences.ts'
+import { motions } from './motion.ts'
 import { relief } from './relief.ts'
 import { complexion, hairMap, iris, linear, ribbons, skinPaint, weave } from './paint.ts'
 
@@ -36,7 +37,7 @@ export interface ExportOptions {
 
 /** Make a portable, self-contained character from a versioned sheet. */
 export async function exportGLB(source: Character | string, options: ExportOptions = {}) {
-  const character = readCharacter(source), moves = requested(character.move, options.moves)
+  const character = readCharacter(source), moves = requested(await allowed(), character.move, options.moves)
   const level = sizes.indexOf(options.size ?? 'close'), poseName = options.pose ?? 'stand'
   if (level < 0) throw new RangeError('Size must be close, medium or far.')
   if (poseName !== 'stand' && poseName !== 'armsUp') throw new RangeError('Pose must be stand or armsUp.')

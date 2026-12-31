@@ -8,6 +8,7 @@ import { misfits, signed } from '../levels/sign.ts'
 import { beside } from '../motion/where.ts'
 import type { CurveFile } from '../motion/moves.ts'
 import { refineNeck } from '../person/band.ts'
+import { freeFiles } from './licences.ts'
 import { planNeck } from '../person/join.ts'
 
 async function bytes(url: URL) {
@@ -21,6 +22,8 @@ async function bytes(url: URL) {
 }
 
 const text = async (url: URL) => new TextDecoder().decode(await bytes(url))
+let licences: Promise<Set<string>> | undefined
+export const allowed = () => licences ??= text(new URL('../../docs/SOURCES.md', import.meta.url)).then(freeFiles).catch(error => { licences = undefined; throw error })
 export const curve = async (name: CurveFile) => JSON.parse(await text(new URL(beside()[name])))
 
 export const copyright = [

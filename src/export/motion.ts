@@ -1,6 +1,7 @@
 import { copied, type Pose } from '../body/pose.ts'
 import type { CharacterMove } from '../character/character.ts'
-import { MOVES, type MoveName } from '../character/lists.ts'
+import { curves, CURVE_FILES, move as createMotion } from '../motion/moves.ts'
+import type { Selection } from './licences.ts'
 import type { CurveFile } from '../motion/moves.ts'
 import { drawOf, type Curves } from '../motion/real/gait.ts'
 import { Learned } from '../motion/real/learned.ts'
@@ -11,24 +12,6 @@ import { lerp } from '../person/vec.ts'
 
 export const RATE = 60
 export interface Clip { name: string; poses: Pose[]; metres: number; sources: CurveFile[] }
-
-// Only the continuous cycle is exported. The start and stop in MOVES.walk belong to People, one layer above Learned.
-function sources(name: MoveName): CurveFile[] {
-  if (!Object.hasOwn(MOVES, name)) throw new RangeError(`Unknown move "${name}".`)
-  return MOVES[name].data.filter(f => !(name === 'walk' && f === 'steps.json'))
-}
-
-const free = (f: CurveFile) => f === 'gait.json' || f === 'stairs.json'
-export function requested(move?: CharacterMove, names: readonly MoveName[] = (Object.keys(MOVES) as MoveName[]).filter(n => sources(n).every(free))): CharacterMove[] {
-  const all = new Map<MoveName, CharacterMove>()
-  if (move) all.set(move.name, move)
-  for (const name of names) if (!all.has(name)) all.set(name, { name })
-  for (const { name } of all.values()) for (const f of sources(name)) if (!free(f)) {
-    if (['steps.json', 'run.json', 'acts.json'].includes(f)) throw new RangeError(`Cannot export "${name}". The CMU licence for ${f} forbids reselling motion data, even converted to an animation track. Choose a free move or remove the move from the character.`)
-    throw new RangeError(`No export licence for ${f} in "${name}".`)
-  }
-  return [...all.values()]
-}
 
 function closeLoop(poses: Pose[]) {
   const last = poses.length - 1, start = last - Math.min(10, Math.floor(last / 4))
@@ -45,12 +28,36 @@ function closeLoop(poses: Pose[]) {
   poses[last] = copied(poses[0])
 }
 
-export async function motions(person: Person, m: Measures, moves: CharacterMove[], read: (file: CurveFile) => Promise<Curves>) {
+type Read = (file: CurveFile) => Promise<Curves>
+
+/** Other actions use the engine's command interface. Even its eager loader only receives approved files. */
+async function action(person: Person, m: Measures, move: CharacterMove, files: CurveFile[], read: Read): Promise<Clip> {
+  const gait = await read('gait.json')
+  const addresses = Object.fromEntries(CURVE_FILES.map(f => [f, f])) as Record<CurveFile, string>
+  const from = curves(addresses, async key => {
+    if (key === 'gait.json') return gait
+    if (key === 'run.json') return { run: gait.walk }
+    if (key === 'steps.json') return { names: [], pieces: [] }
+    const file = files.find(f => f === key)
+    if (!file) throw new Error(`Undeclared curve ${key} in ${move.name}.`)
+    return read(file)
+  })
+  await from.bring('walk')
+  const actor = createMotion(createRig(m), person, from)
+  const { name, ...how } = move
+  await actor.command({ action: name, ...how })
+  const poses = Array.from({ length: 4 * RATE + 1 }, () => copied(actor.advance(1 / RATE).pose))
+  return { name, poses, metres: 0, sources: files }
+}
+
+export async function motions(person: Person, m: Measures, moves: Selection[], read: Read) {
   const clips: Clip[] = []
-  for (const move of moves) {
-    const files = sources(move.name)
-    if (files.some(f => !free(f))) throw new Error('Only free curves can be sampled.')
-    if (files.length !== 1 || files[0] !== 'gait.json') throw new Error(`Unsupported curves for ${move.name}.`)
+  for (const { move, files } of moves) {
+    if (move.name !== 'walk') {
+      clips.push(await action(person, m, move, files, read))
+      continue
+    }
+    if (files.length !== 1 || files[0] !== 'gait.json') throw new Error('The sources of the walk have changed.')
     const gait = await read(files[0])
     // Learned evaluates both slots before mixing them. Fill both with CC0 walking data.
     const walking = new Learned(createRig(m), person, { ...gait, run: gait.walk }, drawOf(person.seed))
