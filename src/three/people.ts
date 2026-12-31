@@ -31,6 +31,8 @@ export interface PeopleOptions extends WorkshopOptions {
   camera?: THREE.Camera
   /** Told how far the files are. */
   progress?: (progress: Progress) => void
+  /** Somebody will be held as soon as they are there: the worker for `people.hold` gets ready while the first person is made, so that the first touch is answered. */
+  hold?: boolean
 }
 /** How far something is that takes a while. */
 export interface Progress {
@@ -410,7 +412,7 @@ export class People {
   private readonly end = new AbortController()
 
   private constructor(options: PeopleOptions) {
-    this.shop = workshop(options, options.progress && ((share) => options.progress!({ part: 'files', share })), () => { if (this.held) void this.trail(this.held) })
+    this.shop = workshop(options, options.progress && ((share) => options.progress!({ part: 'files', share })), () => { if (this.held) void this.trail(this.held) }, options.hold)
     this.renderer = options.renderer
     this.camera = options.camera
     this.object.name = 'people'
@@ -521,7 +523,7 @@ export class People {
 
   /**
    * Gets one human ready to follow a finger: from then on `change` shows about how they will look within a few hundredths of a second, and the exact body once the finger rests.
-   * Hair, skin and clothes only go along until then. It takes a worker of its own, and one human at a time.
+   * Hair, skin and clothes only go along until then. It takes a worker of its own, which needs about half a second to open its files unless `People.create` was told `hold`, and one human at a time.
    * @example people.hold(ana); addEventListener('pointermove', (e) => people.change(ana, { weight: 55 + e.clientX / 40 }))
    */
   hold(human: Human): void {

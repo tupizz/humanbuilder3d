@@ -15,7 +15,7 @@ let shop: Workshop | undefined, loaded = 0, loading = (_: number) => {}, broken:
 const lose = (why: unknown) => lost((broken = why instanceof Error ? why : new Error(String(why))))
 
 function open(): Workshop {
-  const opened = workshop({}, (share) => loading((loaded = share)), () => better())
+  const opened = workshop({}, (share) => loading((loaded = share)), () => better(), true)
   // whoever asks next may try again
   opened.ready.catch((why) => {
     shop = undefined

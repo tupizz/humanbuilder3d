@@ -178,6 +178,7 @@ What was made for an older wish is thrown away.
 There is one worker for the page and the library, `src/worker/people.ts`, and one way to it, `src/three/workshop.ts`.
 The worker does its work in steps of some tens of milliseconds, and looks after each what goes first: clothes that have to hang before somebody can be shown, what a finger waits for, a person who was asked for, a mouth, how whoever stands there moves, and at last the people whom the page only expects.
 Those come one after the other, each with all they learn, and whoever is asked for after all leaves that row at once.
+On our pages the second copy opens its files while the first person is made, so that the first touch is answered.
 
 ## 9. Who owns which files
 

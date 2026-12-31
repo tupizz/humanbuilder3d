@@ -27,8 +27,8 @@ const OVER = 8
 const FAMILIES = 8
 export const HELP = ' If your bundler or server moves files, copy the folder humanbuilder3d/dist/data to your public folder and say People.create({ base: \'/data/\' }).'
 
-/** `better` is told when `near` starts to know more about whoever is held: it is worth asking about the same person again. */
-export function workshop(options: WorkshopOptions, loading?: (share: number) => void, better?: () => void) {
+/** `better` is told when `near` starts to know more about whoever is held: it is worth asking about the same person again. With `holds` the worker that follows a finger opens its files while the first person is made, and is ready when they are there. */
+export function workshop(options: WorkshopOptions, loading?: (share: number) => void, better?: () => void, holds = false) {
   const { make, files, placed, worker, helper, replay } = started(options)
   const waiting = new Map<number, Wait>(), send = (message: Asked) => worker.postMessage(message)
   /** The light and the heavy clothes, by who wears them; somebody who only got thinner has the same. */
@@ -93,7 +93,11 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   worker.onerror = (e) => fail(`The worker of humanbuilder3d did not start${e.message ? `: ${e.message}` : ''}.${HELP}`)
   worker.onmessage = ({ data }: MessageEvent<Answer>) => void (unheard && 'id' in data && data.id !== undefined ? unheard.push(data) : hear(data))
   const hear = (data: Answer): void => {
-    if ('fixed' in data) return know(data.fixed)
+    if ('fixed' in data) {
+      // the files are here by now, and it gets them without another way to the server
+      if (holds) second ??= follower()
+      return know(data.fixed)
+    }
     if ('levels' in data) return void ((thinned = true), thin(data.levels))
     if ('loaded' in data) return loading?.(data.loaded)
     if ('atlas' in data) return void painted(data.atlas)

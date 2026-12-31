@@ -1,12 +1,37 @@
 /**
  * Somebody touches the page as soon as there is a person on it.
- * What could go wrong: somebody else who was made ahead comes only when they have learnt all, and so later than whoever was not.
+ * What could go wrong: the weight does nothing until the exact body is made, because the worker that follows a finger is not ready; the answer comes, but later there is none, or the exact body never does;
+ * somebody else who was made ahead comes only when they have learnt all, and so later than whoever was not.
  */
 import { expect, test } from 'vitest'
-import { createPerson } from '../index.ts'
+import { createPerson, weigh } from '../index.ts'
 import { threaded, unseen, type Made } from './testing.ts'
+import { steps } from './testing-box.ts'
 
 const pause = (ms = 4) => new Promise((next) => setTimeout(next, ms))
+
+test('the weight answers a finger that comes with the first person, while they still learn to move', { timeout: 240_000 }, async () => {
+  const made: Made[] = [], people = await unseen({ worker: threaded(made), hold: true }), ana = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }), said = (what: string) => made[0].said.filter((one) => one.what === what).length
+  people.hold(ana)
+  // the page draws them before anybody can touch it
+  await pause(300)
+  let over = false
+  const seen = new Set<number>()
+  for (let weight = 65; weight <= 90; weight++) {
+    void people.change(ana, { weight }).then(() => (over = weight === 90))
+    await pause(33)
+    steps(people, 1 / 60)
+    if (ana.shown !== ana.person) seen.add(Math.round(weigh(ana.shown)))
+  }
+  // nobody else was made: what was seen came from the finger alone
+  expect(said('made')).toBe(1)
+  expect(seen.size).toBeGreaterThan(3)
+  while (!over) await pause()
+  expect(weigh(ana.person)).toBeCloseTo(90, 1)
+  expect(ana.shown).toBe(ana.person)
+  await ana.ready
+  people.dispose()
+})
 
 test('whoever was made ahead and is asked for before they have learnt all comes as soon as they can stand there', { timeout: 240_000 }, async () => {
   const made: Made[] = [], people = await unseen({ worker: threaded(made) }), ana = await people.add({ seed: 7 }), next = createPerson({ seed: 8 }), said = (what: string) => made[0].said.filter((one) => one.what === what).length

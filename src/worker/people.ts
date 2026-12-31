@@ -285,12 +285,18 @@ async function* feeling(id: number, person: Person, at: Placed): Steps {
 }
 
 let held: Held | undefined, ends: Ends | undefined
+/** The first answers of a worker take up to three times as long as the later ones, while the browser still translates what they do. */
+const REHEARSALS = 3
+let rehearsed = 0
 async function follow(data: Extract<Asked, { hold: unknown } | { near: unknown } | { ends: unknown }>) {
   const { body, base, plan } = await shop!
   if ('hold' in data) {
     // the ends stay until there are better ones: the page says which, and how much they count
     held = hold(data.hold.person, data.hold.whole, data.hold.hair.parts, data.hold.outfit)
-    return answer({ holds: true })
+    answer({ holds: true })
+    // nobody hears these; a finger that comes meanwhile waits for one of them at most
+    for (const { person } = data.hold; rehearsed < REHEARSALS; await breathe()) rehearsed++, nearby(body, base, plan, held, endsOf(person)[rehearsed % 2])
+    return
   }
   if ('ends' in data) return void (ends = data.ends)
   const near = nearby(body, base, plan, held!, data.near, data.sure ? ends : undefined, data.sure), { shape, hair, clothes } = near
