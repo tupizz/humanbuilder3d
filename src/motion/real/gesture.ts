@@ -250,7 +250,8 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
     turnBeyond,
     get request() { return request },
     get side() { return side },
-    get started() { return !!side || walking },
+    // One link of preparation can be dropped without playing a stroke on the way out.
+    get started() { return request.action === 'point' ? !!side : elapsed > link('elbow') },
     update(next: Request) {
       if (next.action !== request.action) return false
       if (next.action === 'wave' && request.action === 'wave' && (next.side ?? 'r') !== (request.side ?? 'r')) return false

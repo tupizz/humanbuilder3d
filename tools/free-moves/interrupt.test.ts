@@ -138,3 +138,20 @@ test('a new destination cancels an existing wave', () => {
   }
   expect(top).toBeLessThan(0.72 * p.height)
 })
+
+test.each([false, true])('cancelling before the arm lifts never raises it on the way out, walking=%s', walking => {
+  const mind = new Mind(p, m, {}, here)
+  if (walking) {
+    mind.do('walk', { speed: 1.3 })
+    tick(mind, 110)
+  }
+  mind.do('wave', {})
+  tick(mind, 1)
+  const stopped = mind.do('stop', {})
+  let top = 0
+  for (let i = 0; i < 90; i++) {
+    top = Math.max(top, tick(mind, 1))
+    if (i === 2 && !walking) expect(stopped.status).toBe('done')
+  }
+  expect(top).toBeLessThan(p.height * 0.62)
+})
