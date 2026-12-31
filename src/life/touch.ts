@@ -72,6 +72,10 @@ const LIFTING = 0.004, SURFACING = 0.01, ARRIVING = 0.06, BURIED = 0.003, LIFT =
 const FROM = 0.1, FROM_BEHIND = 0.2, UPON = 0.03
 /** seconds in which it is */
 const SETTLING = 0.25
+/** how much of its way the elbow of a hand that is held somewhere leaves for the next tick */
+const ELBOW_STAYS = 0.4
+/** how much of the way to what is worked out an arm on its way goes in a tick */
+const SOFTLY = 0.35
 /** seconds after which a hand that found no way round is put there all the same, and metres a second that it is then reached for from further off */
 const CAUGHT_FOR = 0.4, REACHES = 0.4
 /** seconds in which arms that have just come to rest find their elbows, and how fast they do at first */
@@ -679,11 +683,12 @@ export class Touch {
       // on the way there it is asked to be as far as it has got
       return arms.flatMap((i, a) => [...this.unplaced(limbs[i], rests[i]!, i).map((v, k) => v - from[a][k]), ...this.into(scene, limbs[i], i).map((v) => v * 1000 * (rests[i]!.off ? 1 : YIELDING)), ...(['held', 'over'].includes(rests[i]!.name) ? this.pressed(limbs, i) : [])])
     }
-    const q0 = q, cost = (q: number[], e: number[]) => dots(e, e) + joints.reduce((s, j, k) => s + light[k] * ((q[j] - q0[j]) / deg) ** 2, 0)
-    let now = q, e = off(now)
+    // where the hand is held the elbow is still free to go round it: it goes on from where it was, or it would shake between two places as good
+    const q0 = this.last ? q.map((v, k) => mix(v, this.last![k], ELBOW_STAYS)) : q, cost = (q: number[], e: number[]) => dots(e, e) + joints.reduce((s, j, k) => s + light[k] * ((q[j] - q0[j]) / deg) ** 2, 0)
+    let now = q0, e = off(now)
     for (let round = 0; round < PINNING; round++) {
       const was = cost(now, e), J = joints.map((j) => off(now.map((v, k) => (k === j ? v + 0.1 * deg : v))).map((v, k) => (v - e[k]) / 0.1))
-      const rest = [...e], solved = () => linear(J.map((a, r) => J.map((b, c) => dots(a, b) + (r === c ? light[r] : 0))), J.map((row, r) => dots(row, rest) + light[r] * ((now[joints[r]] - q[joints[r]]) / deg)))
+      const rest = [...e], solved = () => linear(J.map((a, r) => J.map((b, c) => dots(a, b) + (r === c ? light[r] : 0))), J.map((row, r) => dots(row, rest) + light[r] * ((now[joints[r]] - q0[joints[r]]) / deg)))
       const to = (step: number[]) => joints.map((j, k) => now[j] - clamp(step[k], -12, 12) * deg), first = to(solved()), next = [...now]
       // a joint at its end gives no more: the others do its share
       first.forEach((v, k) => {
@@ -882,6 +887,9 @@ export class Touch {
   private chin?: Side
   /** the arms of the tick before */
   private last?: number[]
+  /** the arms as they were shown last, and how much each of them rests, 0 to 1 */
+  private drawn?: number[]
+  private calm = [1, 1]
   /** arms that were somebody else's until now, and how much they still are from what this body asks for */
   private taken?: { arms: number[]; gap?: number[]; at: number }
 
@@ -1188,14 +1196,21 @@ export class Touch {
       return v + this.pace[i] * dt
     })
     const back = hold.l.behind || hold.r.behind ? leaning(world) - BACK * deg : -Infinity
-    const slow = this.slower(wish.map((v, i) => clamp(v + this.kept[i], i % N ? low(i) : Math.max(low(i), back), high(i))), SWIFT * dt), out = this.clear(scene, slow), settled = Math.min(...scene.rested), apart = settled < 1 ? this.part(scene, out) : out
+    // the clothes under a hand that rests are heeded where it is held: taken out of them here first, it would be drawn back in every tick
+    const slow = this.slower(wish.map((v, i) => clamp(v + this.kept[i], i % N ? low(i) : Math.max(low(i), back), high(i))), SWIFT * dt), out = this.clear(scene, slow).map((v, i) => mix(v, slow[i], scene.rested[i < N ? 0 : 1])), settled = Math.min(...scene.rested), apart = settled < 1 ? this.part(scene, out) : out
     const q = this.yielding(scene, this.slower(this.pin(scene, apart.map((v, i) => mix(v, out[i], settled)), dt), PARTING * dt))
     const open = this.opened(scene, q)
     this.open = this.last ? clamp(open, this.open - dt / CLOSING, this.open + dt / CLOSING) : open
     this.last = q
     this.kept = q.map((v, i) => v - wish[i])
-    const shown = this.handed(q, dt)
+    const shown = this.handed(this.calmed(q, scene.rested, dt), dt)
     return { l: { ...l, ...armOf(shown, 0), ...this.digits(scene, q, 0) }, r: { ...r, ...armOf(shown, N), ...this.digits(scene, q, 1) } }
+  }
+
+  /** What is worked out for an arm on its way goes to and fro by a little from tick to tick: it is followed softly. A hand that rests stays where it is. */
+  private calmed(q: number[], rested: number[], dt: number): number[] {
+    this.calm = this.calm.map((v, i) => clamp(v + (rested[i] === 1 ? dt : -dt) / SETTLING, 0, 1))
+    return (this.drawn = q.map((v, i) => mix(this.drawn?.[i] ?? v, v, mix(SOFTLY, 1, this.calm[i < N ? 0 : 1]))))
   }
 
   /** While an arm is on its way, the one below waits rather than go further into the other than it was. */
@@ -1263,7 +1278,8 @@ export class Touch {
   /** Shoulder and elbow of one arm, turned the shortest way until what is `inside` is less than `enough`. */
   private out(q: number[], arm: number, inside: (q: number[]) => number, enough: number): number[] {
     let deep = inside(q)
-    for (let round = 0; round < 6 && deep > enough; round++) {
+    // it stops where that is, and not beyond: put further out, it would come back in the next tick, and shake
+    for (let round = 0; round < 6 && deep > enough * 1.05; round++) {
       const slope = [0, 1, 2, 3].map((k) => {
         const near = [...q]
         near[arm * N + k] += 0.5 * deg
@@ -1272,7 +1288,7 @@ export class Touch {
       const steep = slope.reduce((s, v) => s + v * v, 0)
       if (steep < 1e-8) break
       const next = [...q]
-      slope.forEach((v, k) => (next[arm * N + k] = clamp(q[arm * N + k] - clamp((v * deep) / steep, -6 * deg, 6 * deg), low(k), high(k))))
+      slope.forEach((v, k) => (next[arm * N + k] = clamp(q[arm * N + k] - clamp((v * (deep - enough)) / steep, -6 * deg, 6 * deg), low(k), high(k))))
       const left = inside(next)
       if (left >= deep) break
       ;(q = next), (deep = left)
