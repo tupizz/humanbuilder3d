@@ -73,6 +73,17 @@ const targets = async () => {
 }
 mkdirSync('out/pr', { recursive: true })
 try {
+  if (which === 'example' || which === 'react') {
+    const path = site.base + (which === 'react' ? '/builder.html' : '/')
+    await page.goto(path + '?character=broken')
+    assert.match(await page.getByRole('alert').innerText(), /character in this link/)
+    assert.ok(await button('Undo').isDisabled())
+    await shot(which + '-invalid')
+    const visitor = createCharacter({ name: 'Luz', person: { seed: 10 } })
+    await page.goto(path + '?' + toLink(visitor))
+    assert.equal(await page.locator('.name').inputValue(), 'Luz')
+    assert.ok(await button('Undo').isDisabled())
+  }
   if (which === 'react') {
     await page.addInitScript(() => {
       const hosts = { added: 0, removed: 0 }
@@ -113,6 +124,14 @@ try {
     assert.equal(await button('Hair').count(), 0)
     assert.equal(await button('Corpo').count(), 1)
     const before = await page.evaluate('a.character')
+    await page.locator('#two .name').focus()
+    assert.equal(await page.evaluate(`a.open('  {"s=4":')`), false)
+    assert.match(await page.getByRole('alert').innerText(), /JSON/)
+    assert.equal(await page.evaluate('document.activeElement.parentElement.id'), 'two')
+    assert.equal(await page.evaluate('a.open("?s=21")'), true)
+    assert.equal(await page.evaluate('a.character.person.seed'), 21)
+    assert.equal(await page.evaluate('document.activeElement.parentElement.id'), 'two')
+    await page.evaluate((value) => (window as any).a.open(value), before)
     await tap('Sortear tudo')
     assert.deepEqual(before, await page.evaluate('a.character'))
     assert.equal(await page.evaluate('changes.length === 1 && b.character.person.age >= 18'), true)

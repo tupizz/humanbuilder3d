@@ -1,13 +1,14 @@
 import { StrictMode, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createCharacter, fromLink } from 'humanbuilder3d'
+import { createCharacter } from 'humanbuilder3d'
 import { createBuilder } from 'humanbuilder3d/builder'
 
 function CharacterEditor() {
   const host = useRef<HTMLElement>(null)
   useEffect(() => {
-    const character = new URLSearchParams(location.search).has('character')
-      ? fromLink(location.href)
+    const query = new URLSearchParams(location.search)
+    const character = query.has('character') || query.has('s')
+      ? location.href
       : createCharacter({ name: 'Caio', person: { seed: 59, age: 38 } })
     const editor = createBuilder(host.current!, {
       character,

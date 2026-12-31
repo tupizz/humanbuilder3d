@@ -1,4 +1,4 @@
-import { createCharacter, readCharacter, type Character } from '../index.ts'
+import { createCharacter, fromLink, readCharacter, type Character } from '../index.ts'
 import type { Progress, Studio } from '../three/index.ts'
 import { controls } from './controls.ts'
 import { catalog, historyOf, parts, randomize, type Part } from './edit.ts'
@@ -11,7 +11,8 @@ import { words, type Language } from './words.ts'
 export type { Part, Language }
 
 export interface BuilderOptions {
-  character?: Character
+  /** A character, JSON file or link. The initial character takes no undo step. */
+  character?: Character | string
   /** Called for every edit, including each step of a drag, undo, redo and open. */
   onChange?(character: Character): void
   language?: Language
@@ -31,7 +32,7 @@ export interface BuilderOptions {
 export interface Builder {
   /** A copy. Pass it to open to apply any changes you make. */
   readonly character: Character
-  /** Shows file errors as text, returns false and keeps the last valid character. */
+  /** Shows file and link errors as text, returns false and keeps the last valid character. */
   open(character: Character | string): boolean
   dispose(): void
 }
@@ -52,12 +53,24 @@ export function createBuilder(element: HTMLElement, options: BuilderOptions = {}
   }
 }
 
+function read(value: Character | string): Character {
+  if (typeof value === 'string') {
+    const text = value.trimStart()
+    if (!text.startsWith('{') && /(?:^|[?&])(?:character|s)=/.test(text)) return fromLink(text)
+  }
+  return readCharacter(value)
+}
+
 function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   const language = options.language ?? 'en', say = words(language)
   const available = [...new Set(options.parts ?? parts)]
   if (!available.length || available.some((key) => !parts.includes(key))) throw new RangeError(`Choose one or more parts from ${parts.join(', ')}.`)
   let part = options.initialPart && available.includes(options.initialPart) ? options.initialPart : available[0]
-  const edits = historyOf(options.character ?? createCharacter({ person: { seed: 7 } }))
+  let initial: Character | undefined, invalid: unknown
+  if (options.character !== undefined) {
+    try { initial = read(options.character) } catch (why) { invalid = why }
+  }
+  const edits = historyOf(initial ?? createCharacter({ person: { seed: 7 } }))
   const current = () => edits.current
   const host = element('div')
   const shadow = host.attachShadow({ mode: 'open' })
@@ -137,6 +150,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   for (const key of available) tabs.append(button(say(key), () => select(key), key))
   tabs.hidden = available.length === 1
   select(part)
+  if (invalid) actions.error(invalid)
 
   function end() {
     edits.end()
@@ -167,7 +181,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   }
   function open(value: Character | string) {
     let next: Character
-    try { next = readCharacter(value) } catch (why) { actions.error(why); return false }
+    try { next = read(value) } catch (why) { actions.error(why); return false }
     actions.close()
     return set(next)
   }

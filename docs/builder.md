@@ -9,23 +9,24 @@ The rest of the page receives a [character](character.md) whenever someone makes
 [Install the package and three.js](install.md), then run this in the browser.
 
 ```ts
-import { createCharacter, fromLink } from 'humanbuilder3d'
+import { createCharacter } from 'humanbuilder3d'
 import { createBuilder } from 'humanbuilder3d/builder'
 
 const host = document.createElement('div')
 host.style.height = '80dvh'
 document.body.append(host)
 
+const query = new URLSearchParams(location.search)
 const editor = createBuilder(host, {
-  character: createCharacter({ name: 'Rosa', person: { seed: 82 } }),
+  character: query.has('character') || query.has('s')
+    ? location.href
+    : createCharacter({ name: 'Rosa', person: { seed: 82 } }),
   onChange(character) {
     document.title = character.name ?? 'Character builder'
   },
 })
 
-if (new URLSearchParams(location.search).has('character')) {
-  editor.open(fromLink(location.href))
-}
+document.title = editor.character.name ?? 'Character builder'
 ```
 
 The editor returns immediately.
@@ -41,16 +42,17 @@ For React, run the example and open `/builder.html`.
 `editor.character` gives you a copy of the current file as an object.
 You can pass it to `people.add` in a scene, serialize it with `writeCharacter` or keep it for later.
 
-`editor.open(character)` accepts that object or the JSON text of a file.
+`editor.open(character)` accepts that object, a JSON file as text, a full URL or the query returned by `toLink`.
+It also reads older links that start with `?s=`.
 It returns `true` on success.
-If the file has errors, the editor shows the reader's message as text, returns `false` and keeps the previous character and undo history.
+If a file or link has errors, the editor shows the reader's message as text, returns `false` and keeps the previous character and undo history.
 Opening a different character is one undo step.
 
 ## Options
 
 | Option | Effect |
 | --- | --- |
-| `character` | A validated initial character, or one made from seed 7 if omitted. |
+| `character` | Accepts the same inputs as `open` and starts with an empty undo history. Invalid input shows the error and falls back to the default character from seed 7. |
 | `onChange` | Receives a fresh copy for each change, including undo, redo and each step of a drag. |
 | `loading` | Your own element in place of the spinner. Style it on the page and remove it in `onReady`. When both are supplied the controls wait for the reveal. |
 | `onProgress({ part, share })` | Tracks the first preview from 0 to 1. The stages are `files`, `person`, `materials` and `upload`. Background preparation does not restart it. |
