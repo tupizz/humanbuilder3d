@@ -2,7 +2,7 @@
  * node tools/free-moves/sight.ts before|after */
 import { writeFileSync } from 'node:fs'
 import { forward, type Pose } from '../../src/body/pose.ts'
-import { inverse, rotate } from '../../src/body/quat.ts'
+import { inverse, mul, rotate, rx, ry } from '../../src/body/quat.ts'
 import { bone } from '../../src/body/skeleton.ts'
 import { createGaze } from '../../src/head/gaze.ts'
 import { Mind } from '../../src/human/mind.ts'
@@ -40,7 +40,9 @@ function viewer({ rest, person }: Figure) {
     const { position, rotation } = forward(rest, pose)
     const finger = to && add(pivot, rotate(inverse(rotation[head]), sub(to, position[head])))
     const look = gaze.advance(1 / 60, { finger })
-    return { rotations: turnHead(pose.rotations, look.head), translation: pose.translation }
+    const rotations = turnHead(pose.rotations, look.head)
+    for (const [j, e] of look.eyes.entries()) rotations[bone(j ? 'eye_r' : 'eye_l')] = mul(ry(e.yaw * deg), rx(-e.pitch * deg))
+    return { rotations, translation: pose.translation }
   }
 }
 
