@@ -805,7 +805,7 @@ The table gives maxima across each group of 480 starts.
 | Small wave | 0.101 | 0.001 | 19.50 |
 | Broad wave | 0.101 | 0.001 | 19.91 |
 | Wave while walking | 2.94 | 0.022 | 38.14 |
-| Point | 0.101 | 0.001 | 9.85 |
+| Point | 0.101 | 0.001 | 1.50 |
 | Talk | 0.101 | 0.001 | 16.91 |
 
 The hand test uses vertices of the deformed hand and fingers against the trunk, legs and the outer surfaces of a fitted shirt and trousers.
