@@ -105,8 +105,8 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     blood = lerp(blood, neck.blood, throat)
     melanin = lerp(melanin, neck.melanin, throat)
     const c = colour(melanin, blood)
-    // the red reaches into the corner, or its last point would stand there as a light one when the lips part
-    const pit = near(p, l.ch, 0.0022, 0.002, 0.004), shade = 1 - 0.3 * pit
+    // The red reaches into the corner. The fold in which the lips end lies in their shade, which no map of shadows is fine enough for: when they part it would stand there as a light point.
+    const pit = near(p, [l.ch[0] - Math.sign(l.ch[0]) * 0.0025, l.ch[1], l.ch[2] - 0.0025], 0.003, 0.0022, 0.0022), shade = 1 - 0.9 * pit
     if (fade[i] > 0 || pit > 0.02 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : Math.max(fade[i], 0.8 * pit)) * (1 - (0.1 + 0.15 * person.sex) * old))
     // Into the nose the light dies away slowly, blue before red. Between the lips it does so too, and at once where they come together at a corner.
     const aside = smoothstep(0.2, 0.5, ax / l.ch[0])
