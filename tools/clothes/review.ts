@@ -4,7 +4,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
-import { createCharacter, personOf } from '../../src/character/character.ts'
+import { BOOT, HIGH, LONG, SHORT, TRAINER } from '../../src/character/lists.ts'
+import { createCharacter, fromLink, personOf, toLink } from '../../src/character/character.ts'
 import { shapeWhole } from '../../src/person/whole.ts'
 import { base, data, plan } from '../levels/people.ts'
 import { bodies, sample } from './cases.ts'
@@ -75,6 +76,45 @@ try {
         console.log('Median number of plaid edges in a horizontal scan of the outer calf:', median)
         if (median < 4) process.exitCode = 1
       }
+    }
+    if (!asked.length || asked.includes('switches')) {
+      await page.setViewportSize({ width: 670, height: 700 })
+      for (const drag of [false, true]) {
+        const c = createCharacter({ person: personOf(plain), clothes: {
+          top: { piece: LONG, color: '#136766', pattern: 'stripes' },
+          bottom: { ...(drag && { piece: SHORT }), color: '#334260', pattern: 'plaid' },
+          ...(drag && { socks: { piece: HIGH, color: '#f1dfb6' } }),
+          shoes: { piece: drag ? BOOT : TRAINER, color: '#8e482b' },
+        } })
+        const photos = await page.evaluate(({ c, drag }) => window.switches(c, drag), { c, drag })
+        for (const [name, url] of Object.entries(photos)) {
+          writeFileSync(dir + '/' + name + '.png', Buffer.from(url.split(',')[1], 'base64'))
+          console.log(name)
+        }
+      }
+    }
+    if (!asked.length || asked.includes('demo')) {
+      const c = sample(13, 35, true)
+      await page.setViewportSize({ width: 1050, height: 820 })
+      await page.goto(server.resolvedUrls!.local[0] + 'demo?' + toLink(c))
+      await page.waitForFunction(() => Reflect.get(window, 'PERSON'), undefined, { timeout: 120000 })
+      const cut = (age: number) => page.waitForFunction(({ age, seed }) => {
+        const one = Reflect.get(window, 'ONSTAGE')?.[seed]?.built
+        const o = one?.outfit
+        return one?.person.age === age && o?.long && o.ankle[0] < 0 && o.layers.length === 2 && one.person.cut.shoe === 'boot'
+      }, { age, seed: c.person.seed }, { timeout: 60000 })
+      await cut(c.person.age)
+      await page.locator('#making').waitFor({ state: 'hidden', timeout: 120000 })
+      await page.locator('#panel input[max="90"]').evaluate((range: HTMLInputElement) => {
+        range.value = '40'
+        range.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await cut(40)
+      const saved = fromLink(new URL(page.url()).search)
+      if (saved.person.age !== 40 || JSON.stringify(saved.clothes) !== JSON.stringify(c.clothes)) throw new Error('Changed clothes in the link')
+      await page.locator('#poster').waitFor({ state: 'hidden', timeout: 120000 })
+      await page.screenshot({ path: dir + '/demo.png' })
+      console.log('Demo cut, age and saved link match')
     }
   } finally { await browser.close() }
 } finally { await server.close() }

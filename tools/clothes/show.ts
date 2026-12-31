@@ -55,5 +55,46 @@ async function show({ reverse, who, aim, wide, angle = 8, level, space = 0.74, p
   }
   return { distance: camera.position.distanceTo(controls.target), levels: who.map((c) => stage[c.person.seed].level.now), image: canvas.toDataURL() }
 }
-declare global { interface Window { show: typeof show } }
+async function switches(who: Character, drag: boolean) {
+  for (const human of people.humans.values()) people.remove(human)
+  last = ''
+  const human = await people.add(who)
+  const photos: Record<string, string> = {}
+  function capture(key: string) {
+    stage[who.person.seed].level.fixed = 0
+    people.step(0)
+    studio.look(drag ? [0, 0.29, 0.03] : [0, 0.88, 0], drag ? 0.66 : 1.87, drag ? 46 : 12)
+    renderer.updateFrame()
+    draw(performance.now())
+    photos[key] = canvas.toDataURL()
+  }
+  capture(drag ? 'height-before' : 'weight-before')
+  await human.ready
+  if (drag) {
+    people.hold(human)
+    let done = false
+    const change = people.change(human, { height: 1.88 }).then(() => { done = true })
+    while (!done) {
+      people.step(0)
+      if (human.shown !== human.person && !photos['height-during']) capture('height-during')
+      await new Promise((resolve) => setTimeout(resolve, 8))
+    }
+    await change
+    if (!photos['height-during']) throw new Error('No intermediate height')
+    capture('height-after')
+  } else {
+    for (const weight of [66, 67, 68, 69, 70]) {
+      await people.change(human, { weight })
+      people.step(0)
+    }
+    capture('weight-after')
+    const fresh = human.character
+    people.remove(human)
+    await people.add(fresh)
+    capture('weight-direct')
+  }
+  return photos
+}
+declare global { interface Window { show: typeof show; switches: typeof switches } }
+window.switches = switches
 window.show = show
