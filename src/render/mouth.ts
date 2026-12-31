@@ -102,8 +102,8 @@ export function mouthMaterial() {
   const beside = lips.beside(at).toVar(), open = lips.open(at).mul(beside).toVar()
   material.colorNode = colour
   material.aoNode = open
-  // what comes back from the walls is the same red dusk everywhere
-  material.emissiveNode = colour.mul(vec3(...FLESH)).mul(smoothstep(0, 0.012, lips.open(at)).mul(0.6))
+  // what comes back from the walls is a red dusk, as much of it as came in between the lips
+  material.emissiveNode = colour.mul(vec3(...FLESH)).mul(smoothstep(0, 0.12, lips.open(at)).mul(0.6))
   material.roughnessNode = mix(float(0.34), float(0.5), soft)
   const mirrored = inHead(reflect(positionViewDirection.negate(), normalView) as unknown as V3)
   // a film of water lies on all of it, and shows the room as far as the lips leave it open
