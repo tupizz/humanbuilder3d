@@ -1,6 +1,6 @@
 /**
  * node site/home/check.ts [<folder for photos>] [<part of the names of the checks to run>] : looks at the start of the built site, in dist or in the folder DIST, on phones and desks, and fails when
- * the name, the buttons or the cast are cut or lie over the face of the shortest or the tallest person, the page is wider than its screen, the scene and the page differ in color, a tap or a key does not change the person at once,
+ * the name, the buttons or the cast are cut or lie over the face of the shortest or the tallest person, the page is wider than its screen, the scene and the page differ in color, a word of the code cannot be read beside somebody's colors, a tap or a key does not change the person at once,
  * or somebody without JavaScript, without a scene or with an old address finds nothing.
  */
 import { mkdirSync } from 'node:fs'
@@ -116,6 +116,22 @@ async function streaks(page: Page, ink: string): Promise<string[]> {
     return found
   }, { png, ink })
 }
+/** In the page: every color that a word of the code has, and the ground it stands on, as the browser paints them. */
+const words = () => {
+  const hex = (color: string) => `#${color.match(/[\d.]+/g)!.slice(0, 3).map((v) => Math.round(Number(v)).toString(16).padStart(2, '0')).join('')}`, found = new Map<string, { word: string; color: string; ground: string }>()
+  for (const code of document.querySelectorAll('.code')) {
+    const walk = document.createTreeWalker(code, NodeFilter.SHOW_TEXT)
+    for (let node; (node = walk.nextNode()); ) {
+      const word = node.textContent!.trim()
+      if (!word) continue
+      let under = node.parentElement!
+      while (getComputedStyle(under).backgroundColor === 'rgba(0, 0, 0, 0)') under = under.parentElement!
+      const color = hex(getComputedStyle(node.parentElement!).color), ground = hex(getComputedStyle(under).backgroundColor)
+      found.set(color + ground, { word: word.split('\n')[0], color, ground })
+    }
+  }
+  return [...found.values()]
+}
 const tasks: [string, () => Promise<void>][] = [
   // the longest and the shortest name that a cast may have, and the ones it has
   ...[['Jô', 'Maximiliana'], CAST.map(({ character }) => character.name!)].map((names): [string, () => Promise<void>] => [`the name: ${names}`, async () => {
@@ -212,6 +228,26 @@ const tasks: [string, () => Promise<void>][] = [
     say(where, seen.join(' | '))
     await context.close()
   }])),
+  ...([[390, 844], [1440, 900]] as const).map(([width, height]): [string, () => Promise<void>] => [`words of the code, ${width}x${height}`, async () => {
+    const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage()
+    await page.goto(server.base)
+    await until(page)
+    for (const { id } of CAST) {
+      await page.evaluate(`document.querySelector('#who-${id}').click()`)
+      await page.waitForFunction(`!document.documentElement.classList.contains('changing') && document.querySelector('#made code').textContent.includes("'${id}'")`, undefined, { timeout: 60_000 })
+      // a change of the person brings the numbers into the code
+      await page.evaluate(`(() => { const age = document.querySelector('#age'); age.value = 51; age.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+      await page.waitForFunction(`document.querySelector('#made .number')`, undefined, { timeout: 30_000 })
+      const seen = (await page.evaluate(words)).map((w) => ({ ...w, by: contrast(w.color, w.ground) })), least = seen.reduce((a, b) => (b.by < a.by ? b : a))
+      wrong.push(...seen.filter(({ by }) => by < 4.5).map(({ word, color, ground, by }) => `${width}x${height}, the code of ${id}: ${word} is ${color} on ${ground}, ${by.toFixed(2)} to 1`))
+      say(`the code at ${width}`, id, `${seen.length} colors, the least ${least.by.toFixed(2)} to 1 (${least.word})`)
+      if (!to || (id !== 'alma' && id !== FIRST.id)) continue
+      // the posters above get their height as they are passed
+      for (let i = 0; i < 3; i++) { await page.evaluate(`document.querySelector('.use').scrollIntoView({ behavior: 'instant' })`); await page.waitForTimeout(300) }
+      await page.locator('.use').screenshot({ path: join(to, `code-${id}-${width}.png`) })
+    }
+    await context.close()
+  }]),
   ['create a character', async () => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...touch(390) }), page = await context.newPage(), star = CAST.at(-1)!
     page.on('pageerror', (e) => wrong.push(`create a character: ${e.message}`))

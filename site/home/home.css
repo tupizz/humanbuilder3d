@@ -6,7 +6,7 @@ html:has(> .home) { scroll-padding-top: 0; }
 
 /* Posters: one flat color, words as large as the page, and people in front of them. */
 .home { --side: clamp(16px, 2.2vw, 32px); background: var(--field); }
-.home .bar { position: absolute; inset: 0 0 auto; background: none; color: var(--text); padding-inline: var(--side); }
+.home .bar { position: absolute; inset: 0 0 auto; background: none; color: var(--words); padding-inline: var(--side); }
 .home :is(.bar, .acts, .panel, .failed, .ways, .copy, summary), .license > div > p { font-family: Bricolage, -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-weight: 650; }
 .home .bar .name { display: grid; place-items: center; height: 44px; }
 .home .bar nav > * { color: inherit; }
@@ -14,7 +14,7 @@ html:has(> .home) { scroll-padding-top: 0; }
 .home :focus-visible { border-radius: 999px; }
 
 /* ---- the first screen, and the one below it: the same person, and what changes them comes up from under the cast */
-.hero { --panel: 232px; --c: min(100svh - clamp(88px, 14svh, 148px), 200vw); --band: calc(100svh - var(--c)); --letters: 64px; --tall: 44%; --free: 96px; position: relative; background: var(--field); color: var(--text); }
+.hero { --panel: 232px; --c: min(100svh - clamp(88px, 14svh, 148px), 200vw); --band: calc(100svh - var(--c)); --letters: 64px; --tall: 44%; --free: 96px; position: relative; background: var(--field); color: var(--words); }
 .moves .hero { height: calc(100svh + var(--panel) + 40svh); }
 /* no line of the color between this and what follows, where a pixel is cut in two */
 .hero + * { margin-top: -1px; }
@@ -22,7 +22,7 @@ html:has(> .home) { scroll-padding-top: 0; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; touch-action: pan-y; }
 .shown .stage canvas { opacity: 1; transition: opacity 0.2s linear; }
 .shown.changing .stage canvas { opacity: 0; transition: none; }
-.stage canvas:focus-visible { outline: 3px solid var(--text); outline-offset: -8px; border-radius: 20px; }
+.stage canvas:focus-visible { outline: 3px solid var(--words); outline-offset: -8px; border-radius: 20px; }
 
 /* where site/media.ts found the person: the window of scene.ts, and a little above and below it */
 .stage :is(.figure, .clip.lettering) { top: -3.5%; height: 150%; }
@@ -49,11 +49,11 @@ html:has(> .home) { scroll-padding-top: 0; }
 .sheet { position: relative; z-index: 1; }
 .moves .sheet { position: sticky; top: calc(100svh - var(--band) - var(--panel)); }
 .acts { position: absolute; left: var(--side); bottom: calc(100% + 28px); display: flex; gap: 10px; transition: opacity 0.18s; }
-.acts a { display: grid; place-items: center; min-height: 56px; padding: 0 26px; border-radius: 999px; background: var(--field); color: var(--text); box-shadow: inset 0 0 0 2px var(--text); text-decoration: none; white-space: nowrap; }
+.acts a { display: grid; place-items: center; min-height: 56px; padding: 0 26px; border-radius: 999px; background: var(--field); color: var(--words); box-shadow: inset 0 0 0 2px var(--words); text-decoration: none; white-space: nowrap; }
 .low .acts { visibility: hidden; opacity: 0; transition: opacity 0.18s, visibility 0s 0.18s; }
-.acts a.create { background: var(--text); color: var(--field); }
+.acts a.create { background: var(--words); color: var(--field); }
 .acts a:active, .panel :is(a, button):active { transform: scale(0.97); }
-:is(.acts a, .cast label):focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+:is(.acts a, .cast label):focus-visible { outline: 3px solid var(--words); outline-offset: 3px; }
 
 .cast { display: flex; height: var(--band); min-width: 0; margin: 0; padding: 0; border: 0; background: var(--field); }
 .cast label { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--own); cursor: pointer; transition: flex-grow 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
@@ -116,7 +116,7 @@ html:not(.moves) .panel { display: none; }
 .film.walk :is(img, video) { min-height: 62svh; object-fit: cover; }
 .range { --above: clamp(24px, 4vw, 56px); position: relative; overflow: hidden; padding: var(--above) var(--side) 0; background: var(--field); }
 /* the heads go up into the word, and never out of the poster */
-.range .row { margin: max(-22%, -100% * var(--word) - var(--above)) calc(var(--side) * -1) 0; overflow-x: auto; scrollbar-width: none; }
+.range .row { margin: max(-22%, -100% * var(--high) - var(--above)) calc(var(--side) * -1) 0; overflow-x: auto; scrollbar-width: none; }
 .range .row img { width: 100%; min-width: 900px; height: auto; margin-inline: auto; max-width: none; }
 
 /* ---- how to have them */
@@ -127,12 +127,12 @@ html:not(.moves) .panel { display: none; }
 .use .code pre { padding-inline: clamp(16px, 4vw, 20px); font-size: clamp(11.5px, 3.2vw, 14px); }
 .ways { display: flex; flex-wrap: wrap; align-content: start; gap: 4px 28px; margin-top: 20px; }
 .ways a { display: inline-flex; align-items: center; min-height: 44px; }
-.license { padding: clamp(56px, 8vw, 112px) var(--side); background: var(--field); color: var(--text); }
+.license { padding: clamp(56px, 8vw, 112px) var(--side); background: var(--field); color: var(--words); }
 .license > div { margin-top: clamp(24px, 3vw, 40px); }
 .license p { max-width: 40em; }
 .license > div > p { font-size: clamp(20px, 1.8vw, 26px); line-height: 1.35; text-wrap: balance; }
-.license .code { margin-top: 24px; background: var(--text); color: var(--field); }
-.license .copy { background: var(--field); color: var(--text); }
+.license .code { margin-top: 24px; background: var(--words); color: var(--field); }
+.license .copy { background: var(--field); color: var(--words); }
 .license summary { display: inline-flex; align-items: center; min-height: 44px; margin-top: 12px; text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 1px; cursor: pointer; list-style: none; }
 .license summary::-webkit-details-marker { display: none; }
 .license details p + p { margin-top: 0.6em; }

@@ -52,7 +52,7 @@ const DETAILS: Record<Lang, string[]> = {
   ],
 }
 
-const vars = ({ field, ink, text, onInk }: Tones) => `--field:${field};--ink:${ink};--text:${text};--on-ink:${onInk}`
+const vars = ({ field, ink, text, onInk }: Tones) => `--field:${field};--ink:${ink};--words:${text};--on-ink:${onInk}`
 /** Who is chosen is known to the page itself, so name, color and picture change with the tap, before any script has heard of it. */
 const choice = ({ id, color, text }: CastMember) => `:root:has(#who-${id}:checked){${vars(tonesOf(color, text))}}:root:not(:has(#who-${id}:checked)) .of-${id}{display:none}`
 
@@ -66,7 +66,7 @@ const film = (one: Poster, lang: Lang) => {
 }
 const range = (one: Poster, lang: Lang) => {
   const { width, height } = drawing(one[lang].word)
-  return `<section class="range ${one.id}" style="${vars(tonesOf(one.color))};--word:${(height / width).toFixed(4)}">${heading(one[lang].word, one[lang].title)}<div class="row"><img src="/site/media/${one.id}.webp" alt="" width="${one.size[0]}" height="${one.size[1]}" loading="lazy" /></div></section>`
+  return `<section class="range ${one.id}" style="${vars(tonesOf(one.color))};--high:${(height / width).toFixed(4)}">${heading(one[lang].word, one[lang].title)}<div class="row"><img src="/site/media/${one.id}.webp" alt="" width="${one.size[0]}" height="${one.size[1]}" loading="lazy" /></div></section>`
 }
 
 export function homePage(lang: Lang): string {
