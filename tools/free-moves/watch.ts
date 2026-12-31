@@ -6,10 +6,11 @@ import { createGaze } from '../../src/head/gaze.ts'
 import { Mind, placeOf } from '../../src/human/mind.ts'
 import { here } from '../../src/motion/analyse.ts'
 import { add, sub, type Vec3 } from '../../src/person/vec.ts'
+import { vertexNormals } from '../../src/person/part.ts'
 import { turnHead } from '../../src/viewer/person/presence.ts'
 import { writePng } from '../preview/png.ts'
 import { sheet, label } from '../preview/sheet.ts'
-import { clay, figure } from '../preview/subjects/learned.ts'
+import { clay, DATA, figure } from '../preview/subjects/learned.ts'
 import { sample } from './check.ts'
 import { film, views } from './film.ts'
 import { runner } from './run.ts'
@@ -19,6 +20,7 @@ const live = action === 'talk' ? 30 : action === 'wave' ? 4 : action === 'walk' 
 const end = 30 + live * 60, frames = end + (action === 'walk' ? 270 : 120)
 const actors = (action === 'talk' ? [sample[4], sample[13]] : action === 'wave' ? [runner, sample[8]] : [runner]).map((p, i) => {
   const body = figure(p), { rest } = body, head = bone('head'), pivot = rest[head]
+  const materials = clay(body.joined.positions)
   const gaze = createGaze(p.seed, { eyes: [rest[bone('eye_l')], rest[bone('eye_r')]], pivot })
   const mind = new Mind(p, body.measures, {}, here)
   const to: Vec3 = [2.6, 1.6, 4]
@@ -41,7 +43,8 @@ const actors = (action === 'talk' ? [sample[4], sample[13]] : action === 'wave' 
     const [x, y, z] = pose.translation
     const at = { rotations: turnHead(pose.rotations, look.head), translation: [x, y, z - mind.at[2]] as Vec3 }
     const title = action === 'wave' ? i ? 'broad' : 'small' : action === 'talk' ? i ? 'b' : 'a' : action
-    const viewsOf = views(clay(body.pose(at).positions), p.height, 0, title, 252, 332)
+    const { positions } = body.pose(at), normals = vertexNormals(positions, DATA.worn.indices)
+    const viewsOf = views(materials.map(m => ({ ...m, positions, normals })), p.height, 0, title, 252, 332)
     label(viewsOf[1], (tick / 60).toFixed(2), 8, 8, 2)
     return viewsOf
   }

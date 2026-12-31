@@ -3,6 +3,8 @@
 set -eu
 mkdir -p out/pr
 for i in 0 210 420 630; do
+  file="out/pr/at-$i.mp4"
+  if [ "${RESUME:-0}" = 1 ] && [ -f "$file" ] && [ "$(ffprobe -v error -select_streams v:0 -show_entries stream=width,nb_frames -of csv=p=0 "$file")" = 1388,210 ]; then continue; fi
   echo "Rendering from tick $i"
   node tools/free-moves/film.ts "at-$i" "$i" 210
 done
