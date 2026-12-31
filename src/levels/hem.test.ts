@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { garmentLevels, loadClothLevels, reducedCloth } from '../clothes/levels.ts'
+import { signature } from '../../tools/clothes/sign.ts'
+import * as baked from '../clothes/maps.ts'
+import { garmentLevels, layerLevels, loadClothLevels, reducedCloth } from '../clothes/levels.ts'
 import { patterns } from '../clothes/middle.ts'
 import { outfit } from '../clothes/outfit.ts'
 import { shapeWhole } from '../person/whole.ts'
@@ -58,5 +60,32 @@ for (const seed of [7, 101]) for (const long of [false, true]) describe(`hems on
     const P = g.positions, left = rim(reducedCloth(g, g.indices, maps[name], collar)[i])
     const worst = Math.max(...[...new Set(rim(drawn).flat())].map((v) => Math.min(...left.map((side) => away(P, v, side)))))
     expect(worst).toBeLessThan(limit)
+  })
+})
+
+const hose = [
+  ['ankles', false, 'plain', 'low'], ['calves', true, 'plain', 'high'],
+  ['covered', false, 'plain', 'high'], ['above', true, 'boot', 'high'],
+] as const
+it('the extra collapse maps belong to these six ordered patterns', () => {
+  const cut = design({ long: true, short: true, shoe: 'plain', sock: undefined })
+  const signs = Object.fromEntries(hose.map(([name, short, shoe, sock]) =>
+    [name, signature(design({ long: false, short, shoe, sock }).layers!.sock!)]))
+  expect(baked.signatures).toEqual({ ...signs, long: signature(cut.shirt.pattern), short: signature(cut.trousers.pattern) })
+})
+
+for (const seed of [7, 101]) describe('sock openings on ' + seed, () => {
+  const person = createPerson(seed), { body, measures } = shapeWhole(data, base, plan, person)
+  for (const [name, short, shoe, sock] of hose) it(name + ' stays within a pixel on both lighter meshes', () => {
+    const layer = outfit(design({ long: false, short, shoe, sock }), body, measures).layers[0]
+    expect(layer.reduction).toBe(name)
+    const drawn = layerLevels(layer)
+    for (const [i, { under }] of SWITCH.entries()) {
+      const left = rim(drawn[i + 1])
+      const edge = new Set(rim(layer.lists[i + 1]).flat())
+      expect(edge.size).toBeGreaterThan(0)
+      const worst = Math.max(...[...edge].map(v => Math.min(...left.map(side => away(layer.positions, v, side)))))
+      expect(worst, 'level ' + (i + 1)).toBeLessThan(person.height / under)
+    }
   })
 })
