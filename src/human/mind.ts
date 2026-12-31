@@ -36,9 +36,20 @@ const PAUSE = 60, STUCK = 180
 
 /** Told apart as an array, because arrays have a method called `at`. */
 export const placeOf = (target: Target): Vec3 => (Array.isArray(target) ? (target as Vec3) : (target as { at: Vec3 }).at)
+const valid = (at: Vec3) => Array.isArray(at) && at.length === 3 && Number.isFinite(at[0]) && Number.isFinite(at[1]) && Number.isFinite(at[2])
 function checked(at: Vec3, name: string): Vec3 {
-  if (!Array.isArray(at) || at.length !== 3 || !at.every(Number.isFinite)) throw new TypeError(`${name} must be [x, y, z] in metres, or something with an \`at\` like that.`)
+  if (!valid(at)) throw new TypeError(`${name} must be [x, y, z] in metres, or something with an \`at\` like that.`)
   return at
+}
+/** A moving target may reuse one array and lose a coordinate for a frame.
+ * Validate the first sample, then keep a copy of the last complete position. */
+export function track(target: Target, name = 'to') {
+  let last: Vec3 = [...checked(placeOf(target), name)]
+  return (): Vec3 => {
+    const at = placeOf(target)
+    if (valid(at) && (at[0] !== last[0] || at[1] !== last[1] || at[2] !== last[2])) last = [...at]
+    return last
+  }
 }
 function number(value: number | undefined, name: string, least: number, most: number): void {
   if (value !== undefined && !(value >= least && value <= most)) throw new RangeError(`${name} must be a number from ${least} to ${most}, not ${value}.`)
@@ -66,7 +77,7 @@ export class Mind {
   private turn = 0
   private worn?: Worn
   private job?: Running
-  private aim?: Target
+  private aim?: Vec3
   get pointing() {
     return this.job?.action === 'point' ? this.aim : undefined
   }
@@ -221,7 +232,6 @@ export class Mind {
   private order(action: Action, how: Actions['walk'] & Actions['wave'] & Actions['talk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: (is?: Wish) => void, fail: (why: string) => void, wish?: Wish) => (() => void) | undefined {
     const say = (c: Command) => this.tell(c), { to } = how
     // whatever is taken goes to a part of the body, and everybody else to a place
-    if (action !== 'take' && to !== undefined && typeof to !== 'number') checked(placeOf(to), 'to')
     const heading = (at: Vec3) => { const [x, , z] = this.inside(at); return Math.atan2(x - this.now.com[0], z - this.now.com[2]) }
     switch (action) {
       case 'walk':
@@ -230,14 +240,15 @@ export class Mind {
         number(how.heading, 'heading', -Infinity, Infinity)
         if (to === undefined) return () => { say({ action, speed: how.speed, heading: how.heading === undefined ? undefined : how.heading - this.turn }); return undefined }
         if (typeof to === 'number') throw new TypeError(`"${action}" goes to a place. For a direction use heading: ${to}.`)
+        const read = track(to)
         if (how.heading !== undefined) throw new TypeError('Give `to` or `heading`, not both.')
         return (finish, fail) => {
-          let phase: 'stand' | 'turn' | 'go' | 'stop' = 'stand', top = how.speed ?? 0, tries = 0, asked = 0, since = 0, idle = 0, calm = CALM, spot = [...placeOf(to)]
+          let phase: 'stand' | 'turn' | 'go' | 'stop' = 'stand', top = how.speed ?? 0, tries = 0, asked = 0, since = 0, idle = 0, calm = CALM, spot = read()
           const [still, each] = COASTS
           const turn = (way: number) => { phase = 'turn'; asked = way; since = 0; say({ action: 'stop' }); say({ action: 'turn', heading: way }) }
           return () => {
-            const goal = placeOf(to)
-            if (Math.hypot(goal[0] - spot[0], goal[2] - spot[2]) > STIRS) { spot = [...goal]; calm = tries = 0 } else calm++
+            const goal = read()
+            if (Math.hypot(goal[0] - spot[0], goal[2] - spot[2]) > STIRS) { spot = goal; calm = tries = 0 } else calm++
             const { com, heading: facing, state, speed, contact } = this.now, [x, , z] = this.inside(goal), far = Math.hypot(x - com[0], z - com[2])
             const way = heading(goal), aside = Math.abs(wrap(way - facing)), down = contact.l && contact.r, stands = state === 'stand' && down
             // whoever takes something, puts it down or comes up again is at work, and not stuck
@@ -287,16 +298,17 @@ export class Mind {
         return () => { say({ action, turn: how.turn }); return undefined }
       case 'point': {
         if (to === undefined || typeof to === 'number') throw new TypeError('Point needs a target in the world.')
+        const read = track(to)
         return () => {
-          this.aim = to
-          say({ action, to: () => this.inside(placeOf(to)) })
-          return undefined
+          this.aim = read()
+          say({ action, to: () => this.inside(this.aim!) })
+          return () => { this.aim = read() }
         }
       }
       case 'turn': {
         if (to === undefined || (typeof to === 'number' && !Number.isFinite(to))) throw new TypeError('"turn" needs `to`: a place, or a direction in radians.')
+        const goal = typeof to === 'number' ? to - this.turn : heading(checked(placeOf(to), 'to'))
         return (finish) => {
-          const goal = typeof to === 'number' ? to - this.turn : heading(placeOf(to))
           say({ action: 'stop' })
           say({ action: 'turn', heading: goal })
           return () => void (this.now.state === 'stand' && Math.abs(wrap(this.now.heading - goal)) < 0.05 && this.now.contact.l && this.now.contact.r && finish())
