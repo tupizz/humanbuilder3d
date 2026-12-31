@@ -34,7 +34,7 @@ const motion = actions(personOf(plain))
 for (const [name, angle, y, wide] of [['squat-front', 0, 0.68, 1.19], ['squat-side', 90, 0.68, 1.19], ['arms', 0, 1.18, 1.48]] as const) {
   cases[name] = { who: [plain], aim: [0, y, angle ? 0.04 : 0], wide, angle, pose: motion.filter((p) => p.name === (name === 'arms' ? 'raise' : 'crouch')).at(-1)!.pose }
 }
-cases.shoulder = {
+cases['collar-gap'] = {
   who: [sample(1, 18, true)], aim: [-0.075, 1.468, -0.051], wide: 0.32, angle: 0,
   pose: actions(bodies[1]).find((p) => p.name === 'raise' && p.frame === 9)!.pose,
 }

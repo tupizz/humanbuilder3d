@@ -1,8 +1,10 @@
 /** Run after review.ts plaid-top. Check the ink in the photo and follow
  * the same colour bands by arc length over the shoulders of body 13. */
 import { execFileSync } from 'node:child_process'
+import { forward } from '../../src/body/pose.ts'
+import { grounded, POSES } from '../../src/body/poses.ts'
 import { at } from '../../src/clothes/drape.ts'
-import { shoulderCourse } from '../../src/clothes/grain.ts'
+import { grainOf, shoulderCourse, sleeves } from '../../src/clothes/grain.ts'
 import { patterns } from '../../src/clothes/middle.ts'
 import { outfit } from '../../src/clothes/outfit.ts'
 import { shapeWhole } from '../../src/person/whole.ts'
@@ -12,6 +14,10 @@ import { bodies } from './cases.ts'
 const { body, measures } = shapeWhole(data, base, plan, bodies[13])
 const { shirt: g, rest } = outfit(patterns(data, cut)({ short: false, long: true, shoe: 'plain', sock: undefined }), body, measures)
 const shoulder = rest[at('upperarm_l')], p = g.positions
+// At rest the sleeve cut uses the flat pattern. Its boundary need not
+// coincide with the weights of the bones that move the cloth.
+const grain = grainOf(g, rest, true, false)
+sleeves(g, rest, grain)(p, forward(rest, grounded(measures, POSES.stand)))
 const height = (v: number) => shoulderCourse(p[3 * v + 1], p[3 * v + 2], shoulder)
 
 function shoulderRun(x: number) {
@@ -23,7 +29,7 @@ function shoulderRun(x: number) {
       const t = (x - p[3 * a]) / (p[3 * b] - p[3 * a])
       const between = (a: number, b: number) => (1 - t) * a + t * b
       const y = between(p[3 * a + 1], p[3 * b + 1])
-      if (y < shoulder[1] - 0.025 || between(g.arm[a], g.arm[b]) >= 0.5) continue
+      if (y < shoulder[1] - 0.025 || between(grain[4 * a + 2], grain[4 * b + 2]) >= 0.5) continue
       points.push({ y, z: between(p[3 * a + 2], p[3 * b + 2]), v: between(height(a), height(b)) })
     }
   }

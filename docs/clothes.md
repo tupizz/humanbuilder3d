@@ -68,7 +68,10 @@ During a height drag the four extremes of each sole move the entire upper, inclu
 The exact refit reuses the materials for each slot.
 The pose buffer holds the fit before collar, hem and leg adjustments so these changes apply once per frame.
 
-The shader computes stripes, plaid and color blocks from the dye and the dimensions of the panel at rest.
+The shader computes stripes, plaid and color blocks from the dye and the dimensions of each panel.
+For long sleeves the upper arm carries its own print coordinates.
+The cut runs across the posed shoulder and returns to the flat pattern as the armpit closes.
+The signed distance to this cut occupies the existing panel channel in `grain`.
 The shader filters each side of the armhole separately.
 For plaid, the mesh stores offsets from the limb axis.
 Each pixel computes the angle around that axis, so the checks continue around the side of a leg without a discontinuity inside a triangle.
@@ -96,6 +99,11 @@ node tools/clothes/report.ts out/final
 node tools/clothes/feet.ts
 node tools/clothes/foot-edges.ts
 node tools/clothes/budget.ts
+node tools/clothes/armhole.ts > out/pr/armhole.csv
+PRESETS=1 node tools/clothes/armhole.ts > out/pr/armhole-poses.csv
+REACH=1 node tools/clothes/armhole.ts 7 30 45 55 65 75 80 85 90 95 100 105 115 125 135 145 155 165 172 > out/pr/armhole-reach.csv
+SO_NA_FOTO=0 node tools/clothes/shoulder.ts
+SO_NA_FOTO=0 FILM=1 node tools/clothes/shoulder.ts
 SO_NA_FOTO=0 node tools/clothes/review.ts
 SO_NA_FOTO=0 node tools/clothes/photos.ts
 sh tools/clothes/sheet.sh
@@ -105,7 +113,14 @@ SO_NA_FOTO=0 FILM=1 node tools/clothes/photos.ts
 sh tools/clothes/film.sh
 ```
 
-The ruler samples the exposed vertices and triangle centres after skinning.
+The armhole test traces the panel boundary on the close mesh after skinning with the quantized weights.
+Each sleeve must have one closed seam.
+At every triangle edge the seam must stay within 3 mm of the cubic through the points 10 and 20 mm away along the seam on either side.
+The default run measures both arms on the twelve seeded bodies at 7, 45, 90 and 165 degrees.
+The studio close-ups use the same lift at 125.5 degrees.
+Set `ROOT` to a checkout of the earlier revision and `OUTPUT` to another directory to take the comparison pictures.
+
+The contact ruler samples the exposed vertices and triangle centres after skinning.
 It looks for the outer panel along the inner surface normal within 20 mm.
 A positive depth means the inner sample lies beyond that panel.
 A negative value gives clearance, with -20 as the search limit.
