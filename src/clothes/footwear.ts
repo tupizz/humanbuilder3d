@@ -64,7 +64,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       ]
       const body = (row: number, flare: number, lift: number): Point => [
         mix(rest[foot][0], p(row, k, 0), flare), p(row, k, 1) + lift * size,
-        p(row, k, 2) * (1 + (flare - 1) * (row === collar ? 1 : 0.16)), 0,
+        p(row, k, 2) * (1 + (flare - 1) * (row === collar ? (p(row, k, 2) < 0 ? 0.4 : 1) : 0.16)), 0,
       ]
       const lip = body(collar, boot ? 1.13 : 1.25, boot ? 0.015 : 0.012 + 0.008 * back + 0.007 * front)
       lip[2] += size * (0.004 * front - 0.006 * back)
@@ -75,7 +75,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
         body(9, 1.085, 0.007), body(10, 1.11, 0.009), body(11, 1.13, 0.01), body(12, 1.14, 0.012), lip,
       ]
       const shades = boot ? [0.14, 0.16, 0.18, 0.48, 0.92, 0.8, 0.92, 1, 1, 0.97, 0.86] : [0.56, 0.62, 0.96, 1, 0.8, 1, 1, 0.9, 1, 1, 0.92]
-      const cream = boot ? [0, 0, 0, 0.05, 0, 0, 0, 0, 0, 0, 0] : [0.18, 0.22, 0.95, 0.93, 0, 0, 0, 0, 0, 0, 0]
+      const cream = boot ? [0, 0, 0, 0.05, 0, 0, 0, 0, 0, 0, 0] : [0.95, 0.95, 0.95, 0.93, 0, 0, 0, 0, 0, 0, 0]
       for (let j = 5; j < 10; j++) {
         // A firm counter covers the heel. It wraps a little further at sole level.
         rows[j][2] -= 0.006 * back * size
@@ -113,7 +113,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       const end = rows.at(-1)!, last = rows[rows.length - 2]
       last[1] = mix(last[1], end[1] - 0.006 * size, boot ? 1 : 0.65)
       const midX = boot ? cx : ankle[0], midZ = boot ? cz : ankle[2]
-      for (const [width, down, dark] of [[0.84, 0.0004, 0.51], [0.58, 0.019, 0.16]]) {
+      for (const [width, down, dark] of [[0.84, boot ? 0.003 : 0.0004, 0.51], [0.58, 0.019, 0.16]]) {
         rows.push([mix(midX, end[0], width), end[1] - down * size, mix(midZ, end[2], width), end[3]])
         shades.push(dark)
         cream.push(0)
@@ -156,7 +156,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
     for (let l = 0; l < 3; l++) {
       const by = [1, 3, 4][l], rows = sections[0].rows.length
       const draw = l === 0 ? Array.from({ length: rows }, (_, i) => i) :
-        [0, 2, ...(l === 1 ? [3] : []), 4, 7, 9, 11, ...(boot ? [13, 15] : []), rows - 1]
+        [0, 2, ...(l === 1 ? [3] : []), 4, 7, 9, 11, ...(boot ? (l === 1 ? [13, 14, 15] : [13, 15]) : []), rows - 1]
       for (let i = 0; i < around; i += by) {
         const a = sections[i].ids, b = sections[(i + by) % around].ids
         for (let j = 1; j < draw.length; j++) quad(l, a[draw[j - 1]], b[draw[j - 1]], b[draw[j]], a[draw[j]])
@@ -223,7 +223,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       strip(-1, 1, i, i + 0.87, 0.105, 0.0036, 1, boot ? 0.24 : 0.95)
       strip(1, -1, i, i + 0.87, 0.105, 0.0044, 1, boot ? 0.24 : 0.95)
     }
-    strip(-1, 1, 7, 7, 0.116, 0.0023, 1, boot ? 0.24 : 0.95)
+    strip(-1, 1, 7, 7, 0.116, 0.0036, 1, boot ? 0.24 : 0.95)
   }
   return { slot: 'shoes', positions: Float32Array.from(positions), skinIndex: Uint16Array.from(bones), skinWeight: Float32Array.from(weights), trim: Float32Array.from(trims), lists: lists.map((idx) => Uint32Array.from(idx)) }
 }
