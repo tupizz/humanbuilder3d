@@ -21,7 +21,7 @@ for (const file of [...DATA, ...MOVES.map((f) => `${CURVES}/${f}`)]) copyFileSyn
 const beside: Plugin = {
   name: 'beside',
   transform: (code, id) => {
-    if (id.endsWith('/src/export/data.ts')) return code.replace(/new URL\('\.\.\/[^']*\/data\/([^']+)'/g, "new URL('./data/$1'").replaceAll("../../docs/licences/", "../licenses/")
+    if (id.endsWith('/src/export/data.ts')) return code.replace(/new URL\('\.\.\/[^']*\/data\/([^']+)'/g, "new URL('./data/$1'").replaceAll("../../docs/licences/", "../licenses/").replace("../../docs/SOURCES.md", "./data/motion-sources.txt")
     if (id.endsWith('/src/motion/where.ts')) {
       const moved = code.replaceAll("new URL('./real/data/", "new URL('./data/")
       if (moved.split("'./data/").length !== MOVES.length + 1) throw new Error('src/motion/where.ts names other files than its folder holds')
@@ -57,6 +57,7 @@ await make({ export: 'src/export/index.ts', 'export-cli': 'tools/export/cli.ts' 
   name: 'export-cli',
   resolveId: id => id.startsWith('node:') ? { id, external: true } : null,
 })
+writeFileSync(join(dist, 'data/motion-sources.txt'), readFileSync(join(root, 'docs/SOURCES.md'), 'utf8').split('\n').filter(line => line.startsWith('| `src/motion/real/data/')).join('\n'))
 chmodSync(join(dist, 'export-cli.js'), 0o755)
 mkdirSync(join(dist, 'maps'))
 for (const [key, map] of Object.entries(boneMaps())) writeFileSync(join(dist, 'maps', key + '.json'), JSON.stringify(map, null, 2) + '\n')
