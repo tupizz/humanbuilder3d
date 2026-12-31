@@ -27,16 +27,14 @@ test.each([5, 13])('the speaking hand clears the knee as the person rises, seed 
 
 // The earlier lap checks stop while the hands are still above the knees.
 // The first step can swing one hand back in through the side of the thigh.
-test.each([94, 150])('both hands clear the legs through the first step after tick %i', change => {
-  const contacts = []
-  for (const p of people) {
-    const gap = probe(figure(p)), { mind, tick } = handoff(p, 'crouch', change)
-    for (let t = 0; t < change + 180; t++) {
-      tick(t)
-      if (t < change) continue
-      const { knee, thigh } = gap(mind.pose(1).pose)
-      if (!(knee >= 0 && thigh >= 0)) contacts.push({ seed: p.seed, t, knee, thigh })
-    }
+// One person per test: a slow machine needs two minutes for all of them.
+test.each(people.flatMap(p => [94, 150].map(change => ({ p, seed: p.seed, change }))))('both hands clear the legs through the first step, seed $seed after tick $change', ({ p, change }) => {
+  const contacts = [], gap = probe(figure(p)), { mind, tick } = handoff(p, 'crouch', change)
+  for (let t = 0; t < change + 180; t++) {
+    tick(t)
+    if (t < change) continue
+    const { knee, thigh } = gap(mind.pose(1).pose)
+    if (!(knee >= 0 && thigh >= 0)) contacts.push({ t, knee, thigh })
   }
   expect(contacts).toEqual([])
-}, 120000)
+}, 60000)
