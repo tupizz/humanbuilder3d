@@ -223,7 +223,8 @@ func run() -> void:
             "tracks": counts, "editableMeshes": editable, "initial": weights,
         }
         for other in files:
-            if other.begins_with(file.get_basename() + "-") and other.ends_with(".joints.json"):
+            # A reference ends in -<view>.joints.json. Model names can share a prefix.
+            if other.ends_with(".joints.json") and other.rsplit("-", true, 1)[0] == file.get_basename():
                 await render(model, skeleton, player, directory.path_join(other), map)
         model.free()
         var report := FileAccess.open(directory.path_join("godot.json"), FileAccess.WRITE)
