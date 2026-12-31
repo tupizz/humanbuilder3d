@@ -2,7 +2,7 @@
 import { LAST_SHAPE, level, SHOE_VERTICES } from '../body/shoe.ts'
 import { cut, rings, whole, type Pattern } from './cut.ts'
 import { at, sew, smooth, under, type Body } from './drape.ts'
-import { fair } from './edges.ts'
+import { fair, spaceEvenly } from './edges.ts'
 import { footwear, type Layer } from './footwear.ts'
 import type { Style } from './style.ts'
 
@@ -51,7 +51,7 @@ function stockings(pattern: Pattern, body: Body, style: Style): Layer {
     const tuck = smooth(lip + 0.029, lip - 0.018, y) * smooth(top - 0.03, top - 0.054, y)
     const ease = 0.0038 + smooth(top - 0.043, top - 0.02, y) * 0.0036
     if (k === 1) return end.has((i / 3) | 0) ? top : Math.min(y + normal[i] * ease, top - 0.0002)
-    return p + normal[i] * ease + tuck * (center[k] - p) * (style.shoe === 'plain' ? 0.32 : 0.17)
+    return p + normal[i] * ease + tuck * (center[k] - p) * (style.shoe === 'plain' ? 0.25 : 0.17)
   })
   // Knit follows the outline of the calf. It bridges the hollows either side of
   // the ankle bone. Average the radius along the leg without moving a stitch down.
@@ -74,8 +74,22 @@ function stockings(pattern: Pattern, body: Body, style: Style): Layer {
     tube[i] += change * x
     tube[i + 2] += change * z
   }
-  for (const loop of loops) for (const span of [0.018, 0.014, 0.011, 0.009]) fair(tube, loop, span)
-  const g = sew(pattern, body, tube, hold, skin, normal, edge.map((ring) => ({ ring, rows: [[0, 0.004]], seamed: true })), new Uint8Array(n), (b) => b, undefined, [], undefined, true)
+  for (const loop of loops) {
+    spaceEvenly(tube, loop, end.has(loop[0]) ? 4 : 12, 0.64)
+    for (const span of [0.018, 0.014, 0.011, 0.009]) fair(tube, loop, span)
+  }
+  // Elastic spreads a local fold across several stitches. Average the skin
+  // anchors and bone weights together, including the turned-in row.
+  const anchors = pattern.anchors.slice()
+  for (const loop of loops) for (const [i, v] of loop.entries()) {
+    const shares = new Map<number, number>()
+    for (let j = -4; j <= 4; j++) {
+      const u = loop[(i + j + loop.length) % loop.length]
+      for (const [b, w] of pattern.anchors[u]) shares.set(b, (shares.get(b) ?? 0) + w * (5 - Math.abs(j)) / 25)
+    }
+    anchors[v] = [...shares]
+  }
+  const g = sew({ ...pattern, anchors }, body, tube, hold, skin, normal, edge.map((ring) => ({ ring, rows: [[0, 0.004]], seamed: true })), new Uint8Array(n), (b) => b, undefined, [], undefined, true)
   // Roll the cuff inwards in the plane of the opening. A skin normal at the top
   // of a steep calf can point down and make a second visible edge.
   for (let v = g.outer * 3; v < g.positions.length; v += 3) g.positions[v + 1] = top - 0.0004

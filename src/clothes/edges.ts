@@ -32,3 +32,17 @@ export function fair(p: Float32Array, loop: number[], span = 0.012) {
     }
   }
 }
+
+/** Slide edge vertices along the tangent where a cut went very close to a corner. */
+export function spaceEvenly(p: Float32Array, loop: number[], passes: number, gain = 1) {
+  const n = loop.length, spread = new Float32Array(n * 3)
+  for (let pass = 0; pass < passes; pass++) {
+    for (let i = 0; i < n; i++) {
+      const a = 3 * loop[(i + n - 1) % n], b = 3 * loop[(i + 1) % n], v = loop[i] * 3
+      const dist = (u: number) => Math.hypot(p[u] - p[v], p[u + 1] - p[v + 1], p[u + 2] - p[v + 2])
+      const d = dist(a), e = dist(b), balance = 0.5 * gain * (e - d) / (d + e || 1)
+      for (let k = 0; k < 3; k++) spread[i * 3 + k] = p[v + k] + balance * (p[b + k] - p[a + k])
+    }
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) p[loop[i] * 3 + k] = spread[i * 3 + k]
+  }
+}
