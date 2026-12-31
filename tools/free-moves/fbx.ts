@@ -4,7 +4,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import type { Arm } from '../../src/body/joints.ts'
 import { clamp } from '../../src/person/person.ts'
 
-type Measured = Required<Pick<Arm, 'flex' | 'abd' | 'rot' | 'elbow'>> & Pick<Arm, 'pronation'>
+type Measured = Required<Pick<Arm, 'flex' | 'abd' | 'rot' | 'elbow'>> & Pick<Arm, 'pronation' | 'wrist' | 'deviation'>
 export type Sample = { l: Measured; r: Measured }
 
 /** Resolve both the Max Biped and the plain long names. No side is inferred from a track's order. */
@@ -62,8 +62,14 @@ export function readArms(buffer: ArrayBuffer, fps = 30): Sample[] {
       const rot = Math.sin(elbow) < 1e-4 ? (prev?.rot ?? 0) : Math.atan2(-sign * fore.x, fore.z)
       const a: Measured = { flex, abd, rot, elbow }
       if (index && little) {
-        const thumb = inUpper(inChest(little, index)).applyAxisAngle(Y, sign * rot).applyAxisAngle(X, elbow)
-        a.pronation = Math.atan2(-sign * thumb.x, thumb.z)
+        // Unwind the elbow before decomposing the palm in the engine's Y-Z-X order.
+        const local = (v: Vector3) => inUpper(v).applyAxisAngle(Y, sign * rot).applyAxisAngle(X, elbow)
+        const palm = unit(inChest(wrist, index).add(inChest(wrist, little)))
+        const down = local(palm), thumb = local(inChest(little, index))
+        const across = unit(thumb.cross(down)), ahead = across.clone().cross(down).negate()
+        a.pronation = -sign * Math.atan2(-across.z, across.x)
+        a.wrist = -sign * Math.asin(clamp(across.y, -1, 1))
+        a.deviation = -Math.atan2(-ahead.y, -down.y)
       }
       return a
     }
