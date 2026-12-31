@@ -243,11 +243,13 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   let duration = length()
   const speaking = () => request.action !== 'talk' || request.turn === undefined || turn % 2 === request.turn
   const active = () => speaking() && (request.action === 'point' || elapsed < duration)
-  let walking = false, time = 0, settling = 0
+  let walking = false, time = 0, settling = 0, direction = 0
   const releaseTime = point?.fall ?? 0.7
   const cue = measured ? gaze : 0, delay = cue + (point?.headLead ?? 0)
   return {
     turnBeyond,
+    get request() { return request },
+    get side() { return side },
     get started() { return !!side || walking },
     update(next: Request) {
       if (next.action !== request.action) return false
@@ -317,10 +319,19 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       const mirror = request.action === 'talk' || side === (take?.side ?? 'l') ? 1 : -1
       // With group measurements the head starts first. Its turn is relative to the
       // pelvis. The eyes track the remaining angle in the resulting head frame.
-      let headTurn = 0, azimuth = 0
+      let headTurn = 0, azimuth = 0, aimAt = target
       if (measured) {
-        const [x, , z] = sub(target!, base.world.position[bone('pelvis')])
-        const bearing = wrap(Math.atan2(x, z) - (base.angles.pelvis?.turn ?? base.heading))
+        const pelvis = base.world.position[bone('pelvis')], heading = base.angles.pelvis?.turn ?? base.heading
+        const [x, , z] = sub(target!, pelvis)
+        // Use one bounded ray for the whole chain, even while the old reach
+        // lowers and the pelvis turns underneath it. Never aim behind the arm.
+        const raw = wrap(Math.atan2(x, z) - heading)
+        direction += wrap(raw - direction)
+        const bearing = mirror * clamp(mirror * direction, -10 * deg, turnBeyond)
+        if (Math.abs(raw - bearing) > 1e-10) {
+          const radius = Math.hypot(x, z)
+          aimAt = [pelvis[0] + radius * Math.sin(heading + bearing), target![1], pelvis[2] + radius * Math.cos(heading + bearing)]
+        }
         azimuth = mirror * bearing / deg
         headTurn = bearing * point.headShare * fade * point.progress((elapsed - cue) / point.rise)
       }
@@ -335,7 +346,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         if (!lift && !previous[s]) continue
         const goal: Arm = take ? sample(take, request.action === 'talk' ? s : take.side, t / duration) : {}
         const rest = base.angles[s]!.arm!, arm = { ...rest }
-        if (point) aim(rig, base, s, target!, goal, reach, point)
+        if (point) aim(rig, base, s, aimAt!, goal, reach, point)
         else {
           const { hip, waist, biacromial, hand } = rig.measures.breadth
           const room = Math.max(0, Math.max(hip, waist) - 0.8 * biacromial) / rig.measures.stature
@@ -363,7 +374,8 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         for (const k of Object.keys(goal) as (keyof Arm)[]) {
           const desired = bound(k, mix(rest[k] ?? 0, goal[k]!, lift * weight(link(k))))
           const last = previous[s]?.[k] ?? rest[k] ?? 0
-          const by = fastest[k] ? fastest[k] * dt * 1.45 : Infinity
+          // A target may teleport. Bound IK corrections to five degrees per 60 Hz tick.
+          const by = fastest[k] ? fastest[k] * dt * 1.45 : measured && k !== 'fist' ? 300 * deg * dt : Infinity
           arm[k] = clamp(desired, last - by, last + by)
         }
         if (lift || channels.some(k => Math.abs(arm[k]! - (rest[k] ?? 0)) > 1e-7)) arms[s] = arm

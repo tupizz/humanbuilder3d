@@ -12,7 +12,7 @@
  */
 import type { gesture, Request } from './real/gesture.ts'
 import type { Action } from './real/gestureFile.ts'
-import { wrap } from './real/legs.ts'
+import { deg, wrap } from './real/legs.ts'
 import { headFollows } from '../head/gaze.ts'
 import type { Person } from '../person/person.ts'
 import type { Ask, Told } from './ask.ts'
@@ -233,7 +233,9 @@ class Someone implements Moving {
   get has() {
     return this.people?.has
   }
+  private turning?: number
   private release() {
+    this.turning = undefined
     this.pending = undefined
     if (this.play) {
       this.play.stop()
@@ -247,13 +249,35 @@ class Someone implements Moving {
     const { seed, age } = this.person
     const play = player(this.rig, seed, file.pieces, c, file.point, headFollows(seed, Math.max(0, age - 40) / 40))
     this.begin()
-    if (c.action === 'point') {
-      const [x, , z] = c.to(), f = this.current
-      const heading = Math.atan2(x - f.com[0], z - f.com[2])
-      if (Math.abs(wrap(heading - f.heading)) > play.turnBeyond) this.people!.command({ action: 'turn', heading })
-    }
     this.pending = undefined
     this.play = play
+  }
+  /** Recheck the bearing after braking and every time the feet land. A moving
+   * target can leave the reach before a hand has even been chosen. */
+  private face(frame: Frame) {
+    const play = this.play, request = play?.request
+    if (!play || request?.action !== 'point') return true
+    if (this.turning === undefined && !play.started && (frame.state !== 'stand' || frame.speed > 0.08)) return false
+    const [x, , z] = request.to()
+    const heading = Math.atan2(x - frame.com[0], z - frame.com[2])
+    const angle = wrap(heading - frame.heading)
+    // The same arm keeps its reach through small oscillations at either edge.
+    const margin = play.side ? 3 : this.turning === undefined ? 0 : -8
+    const beyond = Math.abs(angle) > play.turnBeyond + margin * deg
+    const across = play.side && (play.side === 'l' ? angle : -angle) < -10 * deg
+    if (play.started && (beyond || across)) {
+      this.release()
+      this.start(request)
+    }
+    if (beyond) {
+      if (this.turning === undefined || Math.abs(wrap(heading - this.turning)) > 15 * deg) {
+        this.people!.command({ action: 'turn', heading })
+        this.turning = heading
+      }
+      return false
+    }
+    if (play.started) this.turning = undefined
+    return true
   }
   private async load(c: Request) {
     this.pending = c
@@ -309,12 +333,13 @@ class Someone implements Moving {
       const f = this.people.advance(dt, ask), { follows } = this
       if (follows) Object.assign(follows.is, follows.now)
       // New orders start on this tick. Blend over the outgoing pose as it settles.
+      const ready = this.face(f)
       let base = f
       if (this.leaving.length) {
         for (const previous of this.leaving) base = previous.advance(base, dt)
         this.leaving = this.leaving.filter(g => !g.finished)
       }
-      this.shown = this.play ? this.play.advance(base, dt) : base === f ? undefined : base
+      this.shown = ready && this.play ? this.play.advance(base, dt) : base === f ? undefined : base
       return this.shown ?? f
     }
     this.facing = ask?.face
