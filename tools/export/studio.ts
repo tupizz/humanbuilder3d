@@ -35,12 +35,14 @@ const original = figure({
   whole, person, plan, folds, roots, hair, levels, outfit: worn, mark: body.worn.mark, atlas: lockAtlas(),
   breaths: breaths(shape.body, rest, person), id: 1, buildMs: 0, hairMs: 0, clothesMs: 0,
 })
-original.level.fixed = 0
+original.level.fixed = file.includes('/far-') ? 2 : file.includes('/medium-') ? 1 : 0
 dye(original.object, person.seed, clothesOf(sheet))
 original.learn(lidMoves(base, plan, person, whole))
-if (sheet.mood) {
+if (sheet.mood || file.endsWith('-editable')) {
   const mouth = mouthOf(base, plan, person, { origin: whole.head.origin, size: whole.size })
   for (const step of original.feeling({ mouth, muscles: muscles(base, plan) })) await step
+}
+if (sheet.mood) {
   const { name, strength } = sheet.mood, mood: Mood = MOODS[name]
   original.express(expressionOf(name, strength), (mood.lids ?? 0) * strength, { forehead: 0, frown: 0, eyes: 0, cheeks: 0, ...mood.lines })
 }
@@ -62,10 +64,27 @@ async function show(picture: string, exported: boolean) {
   const world = forward(rest, pose)
   original.object.visible = !exported
   model.scene.visible = exported
+  const controls: Record<string, number> = picture === 'blink' ? { eyeBlinkLeft: 1, eyeBlinkRight: 1 } : picture === 'jaw' ? { jawOpen: 0.7 } : {}
+  if (file.endsWith('-editable')) {
+    original.express(picture === 'jaw' ? { jaw_drop: 0.7 } : {})
+    let hits = 0
+    model.scene.traverse(obj => {
+      const mesh = obj as THREE.Mesh
+      if (!mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return
+      mesh.morphTargetInfluences.fill(0)
+      for (const [slot, weight] of Object.entries(controls)) {
+        const index = mesh.morphTargetDictionary[slot]
+        if (index === undefined) throw new Error('Missing ' + slot)
+        mesh.morphTargetInfluences[index] = weight
+        hits++
+      }
+    })
+    if (Object.keys(controls).length && !hits) throw new Error('No visible face controls.')
+  }
   if (!exported) {
     original.hang({ pose, clothes: lay(pose) })
     original.pose(pose)
-    original.look({ head: { yaw: 0, pitch: 0, roll: 0 }, eyes: [{ yaw: 0, pitch: 0 }, { yaw: 0, pitch: 0 }], shut: 0 })
+    original.look({ head: { yaw: 0, pitch: 0, roll: 0 }, eyes: [{ yaw: 0, pitch: 0 }, { yaw: 0, pitch: 0 }], shut: picture === 'blink' ? 1 : 0 })
   }
   mixer.stopAllAction()
   const clip = model.animations.find(a => a.name === name)!
@@ -73,13 +92,13 @@ async function show(picture: string, exported: boolean) {
   mixer.setTime(step / RATE)
   model.scene.updateMatrixWorld(true)
   const delta = BONES.map((joint, i) => model.scene.getObjectByName(joint)!.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(...world.position[i])) * 1000)
-  const high = person.height * (name === 'armsUp' ? 1.28 : 1.04), portrait = picture === 'laugh' || picture === 'face'
+  const high = person.height * (name === 'armsUp' ? 1.28 : 1.04), portrait = ['face', 'laugh', 'blink', 'jaw'].includes(picture)
   stage.reframe()
   stage.look(portrait ? [0, person.height - 0.135, 0.055] : [0, high * 0.5, 0], portrait ? 0.41 : high * 1.09, name === 'walk' ? 45 : 12)
   await pause()
   await pause()
   return {
-    name, step, maxMM: Math.max(...delta), positions: Object.fromEntries(BONES.map((b, i) => [b, world.position[i]])),
+    name, step, controls, maxMM: Math.max(...delta), positions: Object.fromEntries(BONES.map((b, i) => [b, world.position[i]])),
     lights: [KEY, RIM].map(lamp => ({ direction: towards(lamp), color: new THREE.Color(lamp.color).toArray(), power: lamp.intensity })),
     camera: { position: stage.camera.position.toArray(), quaternion: stage.camera.quaternion.toArray(), fov: stage.camera.fov },
   }
