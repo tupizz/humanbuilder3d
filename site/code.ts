@@ -27,14 +27,15 @@ export function program(person: Person, options?: PersonOptions, walks = false):
 /** The same for a whole character, by the text of their link: with their name, clothes, mood and what they do. */
 export const programOf = (link: string): string => written(`fromLink('${link}')`, 'fromLink')
 
-/** The same for somebody of the cast, and what was changed about them. They stand until they are told to walk. */
+/** The same for somebody of the cast, and what was changed about them. They stand until they are told to walk: whoever begins with the move of their file is soon out of the picture. */
 export const programFrom = ({ id }: CastMember, said: PersonOptions = {}, walks = false): string => {
-  const then = [...(walks ? [] : [`${id}.stop()`]), ...(Object.keys(said).length ? [`await people.change(${id}, ${literal(said, `await people.change(${id}, )`.length)})`] : []), ...(walks ? [`${id}.do('walk')`] : [])]
+  const then = [...(Object.keys(said).length ? [`await people.change(${id}, ${literal(said, `await people.change(${id}, )`.length)})`] : []), ...(walks ? [`${id}.do('walk')`] : [])]
   return `import { cast } from 'humanbuilder3d/cast'\n${opened()}const { character } =
   cast.find(({ id }) => id === '${id}')!
-const ${id} = await people.add(character)
-${then.join('\n')}
-`
+const ${id} = await people.add({
+  ...character, move: undefined,
+})
+${then.map((line) => `${line}\n`).join('')}`
 }
 
 const opened = (reads?: string) => `import { createStudio, ${reads ? `${reads}, ` : ''}People }
