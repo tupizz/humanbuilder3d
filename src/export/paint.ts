@@ -1,7 +1,7 @@
 import { ATLAS_COLUMNS, lockAtlas } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import { Column, isFlat, isRope } from '../hair/strand.ts'
-import { greyOf, toneOf } from '../hair/color.ts'
+import { greyOf, isLoose, toneOf } from '../hair/color.ts'
 import { drawnAt, farOf, type Part } from '../hair/far.ts'
 import { clamp, smoothstep } from '../head/math.ts'
 import type { Person } from '../person/person.ts'
@@ -214,7 +214,9 @@ export function ribbonLayers(doc: Document, hair: HairData, level: number, stran
     if (part === 'head' && ['medium', 'long', 'tied', 'braids', 'locs'].includes(spec.cut)) {
       // Show the underside of hanging locks. Flipping normals at the crown would leave a black rim.
       const cutoff = spec.cut === 'long' ? 0.12 : 0.32, y = (v: number) => hair.parts.head.positions[3 * v + 1]
-      return split((a, b, c) => Math.min(y(a), y(b), y(c)) >= earY,
+      // Start at the bend of each long lock. One horizontal cut leaves a visible step at the temple.
+      const falling = (v: number) => isLoose(spec) && hair.parts.head.tangents[3 * v + 1] <= -0.66
+      return split((a, b, c) => Math.min(y(a), y(b), y(c)) >= earY && !falling(a),
         spec.cut === 'long' ? () => doc.material('Long hair', 0.83, undefined, strands, { cutoff, specular }) : regular,
         () => doc.material('Hanging hair', 0.83, undefined, strands, { cutoff, specular, doubleSided: true }))
     }

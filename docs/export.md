@@ -134,7 +134,7 @@ Short bangs and beards mix cutout strands (`MASK`) with translucent strands (`BL
 Forcing every strand to use a cutoff can leave gaps in a mustache and blunt the tips of the bangs.
 Individual hairs can still look softer or group together as the camera moves away.
 Each hair triangle appears once in the file.
-Hanging locks below ear level use a two-sided material so they stay visible from underneath.
+Hanging locks use a two-sided material so they stay visible from underneath.
 Keep the top of the head single-sided to avoid a dark outline.
 Duplicating the triangles with reversed winding can turn even white hair black in Blender Cycles.
 A second UV set places a normal map along the hems.
