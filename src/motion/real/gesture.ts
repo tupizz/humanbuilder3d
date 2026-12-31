@@ -377,8 +377,9 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         // Return all the way to this person's clothed resting arm between strokes.
         const lift = request.action === 'talk' ? smooth((body[s === 'l' ? 7 : 8] - 100) / 200) : 1
         if (!lift && !previous[s]) continue
-        // A speaker's second hand may join long after the stroke began.
-        grip[s] = lift * weight(0.1) * (opening[s] ? gentle((time - shoulderTime) / releaseTime) : 1)
+        // The fist below already follows lift. A closed hand can also have
+        // individual finger bends to release when this arm joins the stroke.
+        grip[s] = weight(0.1) * (opening[s] ? lift * gentle((time - shoulderTime) / releaseTime) : 1)
         const goal: Arm = take ? sample(take, request.action === 'talk' ? s : take.side, t / duration) : {}
         const rest = base.angles[s]!.arm!, arm = { ...rest }
         if (point) aim(rig, base, s, aimAt!, goal, reach, point)
