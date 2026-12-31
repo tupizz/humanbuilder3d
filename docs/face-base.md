@@ -162,6 +162,9 @@ Brows, beard, moustache, lashes and what lies on the lids go with the skin at th
 Whoever shows nothing has none of it: no table, no fitted mouth and no work in a picture.
 
 A mouth is fitted in the worker, away from the page, and whoever waits there for somebody new goes first.
+One that nobody waits for any more, because its owner left or became somebody else, is forgotten before it is made.
+Somebody may be made taller while their mouth is on its way.
+What grows on the skin still finds its root on the head as it was built, and the mouth is moved to where the lips are now.
 The page then finds where every hair of brows, beard and lashes stands on the skin, one part in each picture, and the face starts to move once all of them hang on it.
 `node tools/faces/moods-cost.ts` measures all of this.
 
@@ -173,6 +176,10 @@ So the back of the mouth is dark, an upper tooth is brighter at its edge than at
 What comes back from the walls is red, and as much as came in: with the lips just parted the molars disappear.
 The fold in which the lips end is finer than the map of shadows, so `src/skin/paint.ts` paints its shade.
 Teeth have a wet shine, a warm neck and an edge that lets some light through.
+
+Nobody sees any of it while the lips are shut, so it is not drawn then: its 7,480 triangles come with the first gap between the lips.
+All mouths share that one material, and each part tells it about the lips of its owner.
+Its program is made after the mouth has come and before the face starts to move, or the first smile would wait for it.
 
 ## Eight expressions
 
