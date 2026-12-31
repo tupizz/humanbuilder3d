@@ -62,14 +62,15 @@ describe('the mouth comes while a finger makes somebody taller', () => {
     expect(apart(points(who, 'hair-brows'), brows)).toBeGreaterThan(0.5)
   }, 30_000)
   it('in the middle of finding out what hangs on the face, and the finger goes on', () => {
-    const who = stands()
+    const [who, still] = [stands(), stands()], steps = who.feeling(came())
     who.reshape(nearer, hairSpec(taller).grey)
-    const steps = who.feeling(came())
     for (let i = 0; i < 3; i++) steps.next()
-    who.reshape(near, hairSpec(tall).grey)
-    shows(who, 'laugh')
-    // the face does not move yet, and no part of the mouth has gone ahead of the rest
-    expect(apart(points(who, 'lower'), points(who, 'lower'))).toBe(0)
+    for (const one of [who, still]) {
+      one.reshape(near, hairSpec(tall).grey)
+      shows(one, 'laugh')
+    }
+    // the face does not move yet, and no part of the mouth has gone ahead of the rest: all of it lies as on somebody whose mouth was never asked for
+    for (const name of PARTS) expect(apart(points(who, name), points(still, name)), name).toBeLessThan(0.001)
     through(steps)
     shows(who, 'laugh')
     like(who)

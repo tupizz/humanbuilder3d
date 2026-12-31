@@ -42,13 +42,14 @@ test('somebody laughs, changes their weight meanwhile, and comes to rest', { tim
 
   // another body of the same person goes on laughing
   const open = went(shut, was)
-  const change = all.change(ana, { weight: 80 })
+  const change = all.change(ana, { weight: 80 }), turns = jaw(ana), goes = () => { all.step(1 / 60); turns.look() }
   let over = false
   void change.then(() => (over = true))
-  await until(() => { all.step(1 / 60); return over })
-  await until(() => { all.step(1 / 60); return said('mouth') === 2 })
+  await until(() => { goes(); return over })
+  await until(() => { goes(); return said('mouth') === 2 })
   await new Promise((next) => setTimeout(next, 20))
-  steps(all, 0.5)
+  steps(all, 0.5, turns.look)
+  expect(turns.most, 'while the body changes').toBeLessThan(CALM)
   const laughs = points(ana, 'lower')
   // small in the picture they let go of it: nothing jumps in the picture in which the lighter version comes, and the teeth are drawn until the lips have met
   const { level } = (globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE[7]
@@ -64,11 +65,15 @@ test('somebody laughs, changes their weight meanwhile, and comes to rest', { tim
   expect(part(ana, 'lower').visible).toBe(false)
   // and near again they laugh as before
   level.fixed = 0
-  steps(all, 2)
+  const back = jaw(ana)
+  steps(all, 2, back.look)
+  expect(back.most, 'on the way back').toBeLessThan(CALM)
   expect(went(laughs, points(ana, 'lower'))).toBeLessThan(0.003)
 
   ana.feel(null)
-  steps(all, 3)
+  const ends = jaw(ana)
+  steps(all, 3, ends.look)
+  expect(ends.most, 'on the way to rest').toBeLessThan(CALM)
   const rests = points(ana, 'lower')
   expect(went(rests, laughs)).toBeGreaterThan(0.6 * open)
   // and the jaw stands still then
