@@ -556,6 +556,126 @@ Response means the first difference above 1° at any measured arm joint against 
 The first response to a stop came after 83 ms, the other hand started waving after 83 to 100 ms, pointing after 500 ms and a conversation after 650 ms.
 The walker came to a stop in 1.78 to 1.90 s.
 
+### Reduced gesture files
+
+Each file in `src/motion/real/data/` has **one source**.
+The names below stay the same when the recording changes.
+An order loads its own file once, and `bring('gesture')` preloads all three.
+
+| File | Contents |
+| --- | --- |
+| `wave.json` | One or more `wave` takes. Each records one side. The player can mirror it. |
+| `talk.json` | One or more `talk` takes and optionally `listen` takes from the same source. Without listening takes, the listener stays at rest. |
+| `point.json` | A `point` object and empty `pieces` for group measurements. The current presentation uses one guide take instead. |
+
+Every file has a nonempty `source` credit, a `license` string naming the notice beside the file and a `pieces` array.
+Keep the source link, licence version, credit and description of the changes in the notice, `docs/SOURCES.md` and `THIRD_PARTY.md`.
+The player never selects behaviour from a source name.
+Use `readGesture(action, parsedJSON)` from `src/motion/real/gestureFile.ts` to check a reduction.
+The browser and the offline tests use the same reader.
+
+#### Take columns
+
+Each entry in `pieces` has a nonempty string `id`, a `kind`, a `side` (`l` or `r` for the person's own left or right), positive `fps` in samples per second, `rows` and `body`.
+The first sample is at zero seconds and the last at `(body.length - 1) / fps`.
+Use at least two samples at uniform intervals.
+Keep both endpoints and preserve array order because it affects the seeded draw.
+Use finite numbers throughout.
+Angles in both arrays are in **tenths of a degree**.
+The coordinate axes are X to the person's left, Y up and Z forward.
+
+Each `rows[i]` holds 14 absolute arm angles in the chest frame.
+Use the first seven columns for the left arm and repeat them for the right arm.
+The neutral arm hangs straight down with the thumb forward.
+Each side uses its own anatomical sign.
+
+| Left / right index | Joint | Positive direction |
+| --- | --- | --- |
+| 0 / 7 | `flex` | Upper arm forward |
+| 1 / 8 | `abd` | Away from the ribs |
+| 2 / 9 | `rot` | Upper arm turned inward |
+| 3 / 10 | `elbow` | Flexion from straight |
+| 4 / 11 | `pronation` | Palm turned back from neutral |
+| 5 / 12 | `wrist` | Flexion towards the palm |
+| 6 / 13 | `deviation` | Towards the thumb |
+
+Omit no columns when wrist orientation is unavailable.
+Use zero for the unavailable angles.
+The format carries no finger tracks.
+For `listen` alone, set `rows` to `[]`.
+For every other kind, give `rows` and `body` equal lengths.
+
+Each `body[i]` has nine values.
+Express chest and head rotations independently relative to the pelvis.
+For each, multiply the current orientation by the inverse of the first, decompose in YXZ order and store X, minus Z, Y.
+The player subtracts the chest contribution before rotating the neck and head.
+
+| Index | Quantity | Unit and sign |
+| --- | --- | --- |
+| 0, 1, 2 | Chest flexion, side bend, twist | 0.1° forward, leaning left, turning left |
+| 3, 4, 5 | Head flexion, side bend, twist | 0.1° forward, leaning left, turning left |
+| 6 | Clavicle swing on `side` relative to chest at the start | 0.1° forward. Use zero when unused. |
+| 7, 8 | Left and right wrist rise | Thousandths of arm length. Zero hanging, 1000 level with shoulder, higher above it. |
+
+For wrist rise project the shoulder-to-wrist vector onto the upward trunk axis, divide by upper arm plus forearm length, add one and multiply by 1000.
+In a speaking take, zero the **whole column** if its peak is below 200.
+Only the side with a raised wrist receives a gesture.
+The player reads both arms of a speaker regardless of `side`.
+
+#### Pointing from group measurements
+
+Write the following shape to `point.json`.
+These example numbers are synthetic and exercise the reader.
+Replace them with the group statistics.
+Keep no trial or participant identifiers or individual curves.
+
+```json
+{
+  "source": "Example group",
+  "license": "LICENSE-Example.txt",
+  "pieces": [],
+  "point": {
+    "headLead": [0.1, 0.2, 0.3],
+    "rise": [0.4, 0.5, 0.7],
+    "fall": [0.4, 0.6, 0.8],
+    "curve": [[0, 0, 0], [0.1, 0.15, 0.2], [0.4, 0.5, 0.6], [0.8, 0.9, 0.95], [1, 1, 1]],
+    "elbow": [10, 17, 25],
+    "clavicle": [4, 6, 9],
+    "chest": [2, 4, 8],
+    "headShare": [0.2, 0.3, 0.5],
+    "clearance": [0.05, 0.09, 0.12]
+  }
+}
+```
+
+Each triple is `[low, median, high]` in ascending order.
+Summarise valid trials within each person before taking the range and median across people.
+Document exclusions and the definition of the range with the source.
+A fixed value repeats three times.
+For each quantity, the seed selects a position in either half of its range with equal probability.
+All curve samples use the same percentile so progress stays monotone.
+
+| Field | Definition |
+| --- | --- |
+| `headLead` | Seconds from the start of the head turn to the start of the arm lift, zero or positive. The gaze controller adds its own eye and head motion. |
+| `rise` | Positive seconds from the start of the lift to the hold. The elbow and wrist follow the shoulder by 50 and 100 ms. |
+| `fall` | Positive seconds from release to rest. The order controls the length of the hold. |
+| `curve` | Cumulative hand travel divided by total travel during the rise, sampled at equal fractions of rise time. Integrate speed before normalising. Use at least two triples, start at all zeros, finish at all ones and never decrease in any column. The player interpolates linearly between triples. |
+| `elbow` | Degrees of flexion at the hold, 0 straight to 145 bent. |
+| `clavicle` | Degrees of horizontal clavicle swing relative to the chest, positive forward on either side, from -90 to 90. Remove chest rotation first. |
+| `chest` | Degrees of yaw relative to the pelvis from rest to hold, positive towards the reaching side, from -45 to 45. Mirror right reaches before combining the trials. |
+| `headShare` | Fraction from 0 to 1 of the target azimuth covered by the head relative to the pelvis before the gaze overlay. Skip near-zero azimuths when estimating this ratio. |
+| `clearance` | Minimum space in metres left between fingertip and target, zero or positive. Convert millimetres to metres. For close targets the solver reserves the person's hand length beyond the wrist and increases elbow bend up to the joint limit. Distant targets keep the measured bend. |
+
+**Do not include `presentation` in a file of group measurements.**
+The existing file uses the same ranges with fixed values and a `presentation` block to preserve the shape of one guide take around its final pose.
+Its `duration` is the guide playback time in seconds.
+The elbow, arm rotation, clavicle and chest gains are dimensionless.
+The elbow limits, clavicle limit and soft chest and head limits are degrees.
+In this mode only, `headLead` starts at the gaze cue, `headShare` scales the recorded head angles, and `curve: "gentle"` uses the existing quintic easing.
+The recording does not establish a population range or an observed head onset.
+Removing `presentation` and emptying `pieces` also removes the 2.7 clavicle gain.
+
 ### What the takes tell us
 
 Microsoft Rocketbox is the source of the two greetings, the presentation reach and the conversation excerpts.
@@ -569,7 +689,6 @@ The gaze controller sees the new head frame.
 The five excerpts from the listening take run on the other person's clock and leave both arms at rest.
 
 Wrist rise is zero for an arm hanging straight down and one for a wrist level with the shoulder.
-We project the shoulder-to-wrist vector onto the upward trunk axis, divide by the sum of upper arm and forearm lengths and add one.
 In a conversation excerpt, a wrist that never rises by 20% of arm length leaves that arm in the person's own resting pose.
 The highest peak on an unused side was 12.7% and the lowest on a speaking side was 33.1%.
 On a speaking side the player blends from rest at 10% to the full gesture at 30%.
