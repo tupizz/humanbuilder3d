@@ -1,6 +1,6 @@
 import { createCharacter, personOf, weigh, type Character } from '../index.ts'
 import { catalog, editBody, palette, rangeOf, type Part } from './edit.ts'
-import { button, element, icon } from './elements.ts'
+import { button, choices, element, icon, select } from './elements.ts'
 
 interface Editor {
   current(): Character
@@ -61,26 +61,6 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
     slider(key, read, (v) => editBody(current(), key, v), () => rangeOf(current(), key), step, format[key] ?? (group === 'proportions' ? (n) => n.toFixed(1) : percent))
   }
 
-  function select(key: string, choices: string[], value: string, select: (name: string) => void) {
-    const row = element('label', 'select'), input = element('select')
-    input.setAttribute('aria-label', say(key))
-    for (const name of choices) input.add(new Option(say(name || (key === 'Hair loss' ? 'Default' : 'none')), name))
-    input.value = value
-    input.onchange = () => select(input.value)
-    row.append(element('span', '', say(key)), input)
-    panel.append(row)
-  }
-
-  function choices(values: string[], value: string, pick: (choice: string) => void) {
-    const group = element('div', 'choices')
-    for (const name of values) {
-      const option = button(say(name), () => pick(name))
-      option.setAttribute('aria-pressed', String(name === value))
-      group.append(option)
-    }
-    panel.append(group)
-  }
-
   function fill() {
     const { person, mood, move, clothes } = current()
     switch (part) {
@@ -101,7 +81,7 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
         for (const [key, title] of [['style', 'Cut'], ['type', 'Hair type'], ['color', 'Color'], ['beard', 'Beard'], ['loss', 'Hair loss']] as const) {
           if (key === 'beard' && person.sex < 0.5) continue
           const values = catalog.hair[key]
-          select(title, key === 'loss' ? ['', ...values] : values, hair[key] ?? '', (value) => {
+          select(panel, say, title, key === 'loss' ? ['', ...values] : values, hair[key] ?? '', (value) => {
             set({ ...current(), person: { ...person, hair: { ...hair, [key]: value || undefined } } })
           })
         }
@@ -110,7 +90,7 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
       case 'clothes':
         for (const { name, pieces, optional } of catalog.places) {
           const garment = clothes[name]
-          if (pieces.length > 1 || optional) select(name, optional ? ['', ...pieces] : pieces, garment?.piece ?? '', (piece) => {
+          if (pieces.length > 1 || optional) select(panel, say, name, optional ? ['', ...pieces] : pieces, garment?.piece ?? '', (piece) => {
             set({ ...current(), clothes: { ...clothes, [name]: piece ? { piece, color: garment?.color ?? palette[0] } : undefined } })
           })
           else panel.append(element('h3', '', say(name)))
@@ -140,14 +120,14 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
         }
         break
       case 'mood':
-        choices(['Rest', ...catalog.moods], mood?.name ?? 'Rest', (key) => {
+        choices(panel, say, ['Rest', ...catalog.moods], mood?.name ?? 'Rest', (key) => {
           const name = catalog.moods.find((name) => name === key)
           set({ ...current(), mood: name ? { name, strength: current().mood?.strength ?? 1 } : undefined })
         })
         if (mood) slider('Strength', () => current().mood!.strength, (strength) => ({ ...current(), mood: { ...mood, strength } }), () => [0, 1], 0.01, percent)
         break
       case 'move': {
-        choices(['Stand', ...catalog.moves.map((m) => m.name)], move?.name ?? 'Stand', (key) => {
+        choices(panel, say, ['Stand', ...catalog.moves.map((m) => m.name)], move?.name ?? 'Stand', (key) => {
           const action = catalog.moves.find((m) => m.name === key)
           set({ ...current(), move: action ? { name: action.name } : undefined })
         })

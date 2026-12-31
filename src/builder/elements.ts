@@ -45,3 +45,23 @@ export function button(label: string, click: () => void, glyph?: Icon, text = tr
   control.onclick = click
   return control
 }
+
+export function select(panel: HTMLElement, say: (key: string) => string, key: string, choices: string[], value: string, select: (name: string) => void) {
+  const row = element('label', 'select'), input = element('select')
+  input.setAttribute('aria-label', say(key))
+  for (const name of choices) input.add(new Option(say(name || (key === 'Hair loss' ? 'Default' : 'none')), name))
+  input.value = value
+  input.onchange = () => select(input.value)
+  row.append(element('span', '', say(key)), input)
+  panel.append(row)
+}
+
+export function choices(panel: HTMLElement, say: (key: string) => string, values: string[], value: string, pick: (choice: string) => void) {
+  const group = element('div', 'choices')
+  for (const name of values) {
+    const option = button(say(name), () => pick(name))
+    option.setAttribute('aria-pressed', String(name === value))
+    group.append(option)
+  }
+  panel.append(group)
+}
