@@ -39,13 +39,14 @@ studio.onFrame((ms) => people.update(ms))
 const ana: Human = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 })
 void [changePerson, CharacterError, characterSchema, clothesOf, createCharacter, createPerson, describe, fromLink, fromQuery, lamps, personOf, readCharacter, room, toLink, toQuery, weigh, weightLimits, writeCharacter, THREE, ana, [0, 0, 0] satisfies Vec3]
 `
+const CAST = `import { cast } from 'humanbuilder3d/cast'\nvoid cast\n`
 /** What a piece about a crowd counts on besides. */
 const CROWD = `import { Crowd, CrowdLists, GLSL, openStreet } from 'humanbuilder3d/crowd'
 const crowd = await Crowd.create({ renderer, camera, data: '/street.bin' }), one = crowd.add({ at: [0, 0, -20] })
 scene.add(crowd.object)
 void [CrowdLists, GLSL, openStreet, one]
 `
-export const program = ({ code, whole }: Snippet) => `${whole ? `${code}\nexport {}` : `${BEFORE}${/\bcrowd\b|Crowd/.test(code) ? CROWD : ''}{\n${code}\n}\nawait new Promise((ok) => setTimeout(ok, 500))`}\n;(globalThis as { DONE?: boolean }).DONE = true\n`
+export const program = ({ code, whole }: Snippet) => `${whole ? `${code}\nexport {}` : `${BEFORE}${/\bcrowd\b|Crowd/.test(code) ? CROWD : ''}${/\bcast\b/.test(code) ? CAST : ''}{\n${code}\n}\nawait new Promise((ok) => setTimeout(ok, 500))`}\n;(globalThis as { DONE?: boolean }).DONE = true\n`
 
 /** Links to files, with the page they stand on. */
 export const links = () => ['CONTRIBUTING.md', ...PAGES, 'THIRD_PARTY.md'].flatMap((page) => {

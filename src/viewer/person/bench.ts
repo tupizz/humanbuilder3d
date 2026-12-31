@@ -1,9 +1,11 @@
 /** People the page has ready: whoever left a tab, and whoever is likely to be asked for next. Nothing is made or compiled for them again. */
 import type { Order } from '../../clothes/style.ts'
+import type { Moves } from '../../clothes/moves.ts'
 import type { Stage } from '../../render/stage.ts'
 import { compiled, drawn } from '../../three/compiled.ts'
 import type { Progress } from '../../three/people.ts'
-import type { Built } from '../../three/workshop.ts'
+import type { Built, Order as Request } from '../../three/workshop.ts'
+import type { Lids } from '../../worker/people.ts'
 import { make } from './builder.ts'
 import { figure, type Figure } from './figure.ts'
 
@@ -22,26 +24,40 @@ let covered = true
 
 type Tell = (part: Progress['part'], share: number) => void
 
-/** `wants` is told how to say that somebody waits for them after all. */
-async function stood(person: Order, painted: boolean, { expected, wants, tell = () => {} }: { expected: boolean; wants(wanted: () => void): void; tell?: Tell }): Promise<Stood> {
+/** What can still be said of somebody who is on the way: whether anybody waits for them, and that nobody ever will, which is too late once they are made. */
+interface Coming { wanted: Request['wanted']; forget(): boolean }
+/** `comes` is told how to say so. */
+async function stood(person: Order, painted: boolean, { expected, comes, tell = () => {} }: { expected: boolean; comes(coming: Coming): void; tell?: Tell }): Promise<Stood> {
   let shown: Figure | undefined, taught!: () => void
+  // The worker can finish before the browser has the maps for this cut.
+  let earlyLids: Lids | undefined, earlyMoves: Moves | undefined
   const all = new Promise<void>((yes) => (taught = yes))
   const order = make(person, {
     lids(lids) {
-      shown!.learn(lids)
+      if (shown) shown.learn(lids)
+      else earlyLids = lids
       if (painted) taught()
     },
     moves(moves) {
-      shown!.wear(moves)
+      if (shown) shown.wear(moves)
+      else earlyMoves = moves
       taught()
     },
     // the clothes are fitted in every picture then, and look the same
     untaught: () => taught(),
   }, { painted, expected })
-  wants(order.wanted)
+  comes({
+    wanted: order.wanted,
+    forget() {
+      if (!shown) order.forget()
+      return !shown
+    },
+  })
   const built = await order.built
   shown = figure(built)
   if (covered && !painted) shown.prepare()
+  if (earlyLids) shown.learn(earlyLids)
+  if (earlyMoves) shown.wear(earlyMoves)
   covered = false
   tell('person', 0.4)
   await all
@@ -64,16 +80,15 @@ function seat(key: string, one: Promise<Stood>): void {
   }
 }
 
-/** how to say that somebody waits for whoever was only expected */
-const wants = new WeakMap<Promise<Stood>, () => void>()
+const coming = new WeakMap<Promise<Stood>, Coming>()
 function find(person: Order, painted: boolean, expected: boolean, tell?: Tell): Promise<Stood> {
   const key = keyOf(person, painted)
   let one = bench.get(key)
   if (!one) {
-    let wanted = () => {}
-    one = stood(person, painted, { expected, wants: (own) => void (wanted = own), tell })
-    wants.set(one, wanted)
-  } else if (!expected) wants.get(one)?.()
+    let own: Coming | undefined
+    one = stood(person, painted, { expected, comes: (how) => void (own = how), tell })
+    if (own) coming.set(one, own)
+  } else if (!expected) coming.get(one)?.wanted(true)
   seat(key, one)
   return one
 }
@@ -85,11 +100,21 @@ export const expects = (person: Order): Promise<Stood> => find(person, false, tr
 
 /** Takes somebody from the bench, to stand on the stage from now on. */
 export async function take(person: Order, painted = false): Promise<Stood> {
-  const one = call(person, painted)
-  bench.delete(keyOf(person, painted))
-  const { built, figure } = await one
-  figure.object.position.set(0, 0, 0)
-  return { built, figure }
+  return (await takeUnless(person, new Promise<void>(() => {}), painted))!
+}
+/** The same, unless nobody waits for them any more before they are ready. Whoever had a seat keeps it, and all that anybody waits for goes first; anybody else is forgotten. */
+export async function takeUnless(person: Order, gone: Promise<void>, painted = false): Promise<Stood | undefined> {
+  const key = keyOf(person, painted), sat = bench.has(key), one = call(person, painted)
+  bench.delete(key)
+  const came = await Promise.race([one, gone])
+  if (!came) {
+    const how = coming.get(one)
+    if (!sat && how?.forget()) return
+    how?.wanted(false)
+    return void seat(key, one)
+  }
+  came.figure.object.position.set(0, 0, 0)
+  return came
 }
 
 /** how somebody looks whom nobody sees */

@@ -2,9 +2,10 @@
 
 <!-- Written by tools/library/reference.ts from the code. Change the comments in src and run it again. -->
 
-`humanbuilder3d/three` has everything on this page but `early` and the crowd.
+`humanbuilder3d/three` has everything on this page but `early`, the crowd and the cast.
 `humanbuilder3d/early` has only that, and does not load three.js.
 `humanbuilder3d/crowd` has the crowd and its lists, and `humanbuilder3d/crowd/lists` the lists alone, without three.js.
+`humanbuilder3d/cast` has the cast, without three.js.
 `humanbuilder3d` has only characters and the record of a person. It draws nothing and also runs in a worker or in Node.
 
 The options of a person, with their ranges, are in [parameters.md](parameters.md), and what a character holds is in [character.md](character.md).
@@ -85,7 +86,7 @@ await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) 
 #### people.hold
 
 Gets one human ready to follow a finger: from then on `change` shows about how they will look within a few hundredths of a second, and the exact body once the finger rests.
-Hair, skin and clothes only go along until then. It takes a worker of its own, and one human at a time.
+Hair, skin and clothes only go along until then. It takes a worker of its own, which needs about half a second to open its files unless `People.create` was told `hold`, and one human at a time.
 
 ```ts signature
 hold(human: Human): void;
@@ -203,7 +204,7 @@ localStorage.setItem('ana', writeCharacter(ana.character))
 
 #### human.ready
 
-Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`.
+Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`, unless they were asked for before they were ready.
 
 ```ts signature
 get ready(): Promise<void>;
@@ -345,6 +346,8 @@ interface PeopleOptions extends WorkshopOptions {
   camera?: THREE.Camera;
   // Told how far the files are.
   progress?: (progress: Progress) => void;
+  // Somebody will be held as soon as they are there: the worker for `people.hold` gets ready while the first person is made, so that the first touch is answered.
+  hold?: boolean;
 }
 ```
 
@@ -676,6 +679,36 @@ type CharacterMove =
   | { name: 'walk'; speed?: number }
   | { name: 'run'; speed?: number }
   | { name: 'crouch'; depth?: number };
+```
+
+## The cast
+
+### cast
+
+The eight, in an order that puts unlike people side by side.
+
+```ts
+for (const [i, { character }] of cast.entries()) await people.add(character, { at: [i - 3.5, 0, 0] })
+```
+
+```ts signature
+const cast: readonly CastMember[];
+```
+
+### CastMember
+
+One of the eight, and a color for the page around them.
+
+```ts signature
+interface CastMember {
+  // Their name in small letters, as in the name of their file.
+  id: string;
+  character: Character;
+  // A flat color for a card or a button of theirs, as `#rrggbb`.
+  color: string;
+  // The color of text on it, dark or light.
+  text: string;
+}
 ```
 
 ## What people do

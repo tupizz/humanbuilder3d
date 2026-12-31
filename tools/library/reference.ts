@@ -156,27 +156,29 @@ const CHARACTER = ['createCharacter', 'readCharacter', 'writeCharacter', 'toLink
 const LATER = ['Actions', 'Action', 'Job', 'Doing', 'Spot', 'Target', 'Vec3', 'Flight', 'Load', 'Held']
 export function api(types: string): string {
   const draws = entry(types, 'three/index.d.ts'), record = entry(types, 'index.d.ts'), start = entry(types, 'early.d.ts').filter((p) => p.name === 'early'), one = (name: string) => [...draws, ...record, ...start].find((p) => p.name === name)!
-  const crowd = [...whole(types, 'crowd/crowd.d.ts'), ...whole(types, 'crowd/lists.d.ts')], ofCrowd = (name: string) => crowd.find((p) => p.name === name)!
+  const cast = whole(types, 'character/cast/index.d.ts'), crowd = [...whole(types, 'crowd/crowd.d.ts'), ...whole(types, 'crowd/lists.d.ts')], ofCrowd = (name: string) => crowd.find((p) => p.name === name)!
   const isThing = (p: Part) => p.kind === 'class' || p.kind === 'function' || p.kind === 'const', used = new Set<string>()
   const section = (name: string, list: Part[]) => { for (const p of list) used.add(p.name); return `## ${name}\n\n${list.map(written).join('\n\n')}` }
   const body = [
     section('People in a scene', ['People', 'Human', 'early', 'PeopleOptions', 'AddOptions', 'PrepareOptions', 'Progress', 'WorkshopOptions', 'Clothes', 'Look', 'Mood'].map(one)),
     section('A character', CHARACTER.map(one)),
+    section('The cast', [...cast].sort((a, b) => +isThing(b) - +isThing(a))),
     section('What people do', LATER.map(one)),
     section('A studio', ['createStudio', 'StudioOptions', 'Studio', 'lamps', 'Lamps', 'room'].map(one)),
     section('A crowd', CROWD.map(ofCrowd)),
     section('The lists of a crowd', LISTS_OF_IT.map(ofCrowd)),
     section('The record of a person', record.filter((p) => ![...LATER, ...CHARACTER].includes(p.name)).sort((a, b) => +isThing(b) - +isThing(a))),
   ]
-  const missing = [...draws, ...record, ...crowd].filter((p) => !used.has(p.name))
+  const missing = [...draws, ...record, ...crowd, ...cast].filter((p) => !used.has(p.name))
   if (missing.length) throw new Error(`no place in docs/api.md for ${missing.map((p) => p.name).join(', ')}`)
   return `# API
 
 ${NOTE}
 
-\`humanbuilder3d/three\` has everything on this page but \`early\` and the crowd.
+\`humanbuilder3d/three\` has everything on this page but \`early\`, the crowd and the cast.
 \`humanbuilder3d/early\` has only that, and does not load three.js.
 \`humanbuilder3d/crowd\` has the crowd and its lists, and \`humanbuilder3d/crowd/lists\` the lists alone, without three.js.
+\`humanbuilder3d/cast\` has the cast, without three.js.
 \`humanbuilder3d\` has only characters and the record of a person. It draws nothing and also runs in a worker or in Node.
 
 The options of a person, with their ranges, are in [parameters.md](parameters.md), and what a character holds is in [character.md](character.md).
