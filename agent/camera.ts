@@ -83,12 +83,13 @@ export async function capture(character: Character, args: Args, play: boolean, r
     if (args.move !== undefined || args.seconds !== undefined) throw new RequestError('Use view "pose" for a move or a time in seconds.')
     character = { ...character, move: undefined }
   }
-  const frames = args.frames === undefined ? 4 : args.frames, seconds = args.seconds === undefined ? 1.2 : args.seconds
+  const frames = args.frames === undefined ? 4 : args.frames
+  // A run starts with about three seconds of walking.
+  const start = character.move?.name === 'run' ? 3.4 : play ? 0.3 : 1.2
+  const seconds = args.seconds === undefined ? start : args.seconds
   if (typeof frames !== 'number' || !Number.isInteger(frames) || frames < 2 || frames > 6) throw new RequestError('frames takes an integer from 2 to 6.')
   if (typeof seconds !== 'number' || !(seconds >= 0 && seconds <= 4)) throw new RequestError('seconds takes a number from 0 to 4.')
   const file = args.file === undefined ? undefined : await filename(args.file, 'png')
-  // A run starts with walking steps. Even six early frames can miss the run.
-  const start = character.move?.name === 'run' ? 3.4 : 0.3
   const times = play ? Array.from({ length: frames }, (_, i) => start + 0.3 * i) : [view === 'pose' ? seconds : 0]
   // The name is never needed by the renderer.
   const shots = times.map((time) => ({ character: { ...character, name: undefined }, view: view as View, seconds: time }))

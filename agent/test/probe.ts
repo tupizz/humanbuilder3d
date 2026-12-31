@@ -1,6 +1,7 @@
 /** Only the test client loads this file. Observe real browser lifetimes and interrupt a capture. */
 import { appendFileSync, existsSync, unlinkSync } from 'node:fs'
 import { chromium } from 'playwright'
+import type { OnStage } from '../../src/viewer/person/figure.ts'
 
 const record = (event: string) => appendFileSync('browser.log', event + '\n')
 const launch = chromium.launch.bind(chromium)
@@ -17,6 +18,23 @@ chromium.launch = async (options) => {
     context.on('request', (request) => {
       if (new URL(request.url()).hostname !== 'studio.invalid') record('unexpected request')
     })
+    if (existsSync('timing')) {
+      context.on('console', (msg) => {
+        if (msg.text().startsWith('time ')) record(msg.text())
+      })
+      await context.addInitScript(() => {
+        let take: typeof window.take
+        Object.defineProperty(window, 'take', {
+          get: () => take,
+          set(render: typeof window.take) {
+            take = (shot) => {
+              console.log('time ' + shot.seconds)
+              return render(shot)
+            }
+          },
+        })
+      })
+    }
     if (existsSync('redraw')) {
       context.on('console', (msg) => {
         if (['redraw', 'mouth'].includes(msg.text())) record(msg.text())
@@ -44,6 +62,14 @@ chromium.launch = async (options) => {
       const page = await newPage()
       const shot = page.screenshot.bind(page)
       page.screenshot = async (args) => {
+        if (existsSync('eyes')) {
+          const eyes = await page.evaluate(() => {
+            const stage = (window as unknown as { ONSTAGE: OnStage }).ONSTAGE
+            const { body, built } = Object.values(stage).find(({ body }) => body.object.parent)!
+            return built.whole.head.eyes.map((eye, i) => eye[2] - body.object.getObjectByName('eye' + i)!.position.z)
+          })
+          record('eyes ' + eyes.join(' '))
+        }
         if (existsSync('disconnect')) {
           unlinkSync('disconnect')
           await browser.close()

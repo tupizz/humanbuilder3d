@@ -24,7 +24,7 @@ const tools = [
     { ...fields, name: { type: ['string', 'null'] }, mood: { ...fields.mood, type: ['object', 'null'] }, move: { ...fields.move, type: ['object', 'null'] } }),
   tool('photo', 'Return a PNG of the current character. A pose previews a move at the given time without changing the sheet.', {
     view: { type: 'string', enum: views, default: 'body' }, move: fields.move,
-    seconds: { type: 'number', minimum: 0, maximum: 4, description: 'For pose only. Defaults to 1.2.' },
+    seconds: { type: 'number', minimum: 0, maximum: 4, description: 'For pose only. Defaults to 1.2, or 3.4 for a run, which starts with about 3 s of walking.' },
     file: { type: 'string', description: 'Also save the image under a simple .png file name, replacing any existing copy.' },
   }),
   tool('play', 'Preview a move or use the one on the sheet. Return PNGs 0.3 seconds apart, starting at 3.4 s for a run and 0.3 s otherwise.', {

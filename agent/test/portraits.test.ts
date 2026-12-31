@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import test from 'node:test'
+import { cast } from '../../src/character/cast/index.ts'
+import { writeCharacter } from '../../src/index.ts'
+import { session, teacher } from './client.ts'
+
+test('smiling portraits wait for both eyes to open', async (t) => {
+  const { root, ok, capture } = await session(t, true)
+  await writeFile(join(root, 'eyes'), '')
+  for (const seed of [32, 77]) {
+    await ok('create', { person: { seed }, mood: { name: 'smile' } })
+    await capture('photo', { view: 'face' }, 'smile-' + seed)
+  }
+  const events = await readFile(join(root, 'browser.log'), 'utf8')
+  assert.deepEqual(events.trim().split('\n').slice(2), ['eyes 0 0', 'eyes 0 0'])
+})
+
+test('the default running pose matches the first frame of the run', async (t) => {
+  const { root, ok, capture } = await session(t, true)
+  await writeFile(join(root, 'timing'), '')
+  await ok('create', { ...teacher, move: { name: 'run' } })
+  const pose = await capture('photo', { view: 'pose' }, 'default-run')
+  await capture('play', { frames: 2 }, 'play-run', 2)
+  const early = await capture('photo', { view: 'pose', seconds: 1.2 }, 'early-run')
+  assert(early !== pose)
+  const move = { name: 'walk' }
+  await capture('photo', { view: 'pose', move }, 'default-walk')
+  await capture('play', { move, frames: 2 }, 'play-walk', 2)
+  const events = await readFile(join(root, 'browser.log'), 'utf8')
+  const times = events.trim().split('\n').slice(2).map((line) => Number(line.slice(5)).toFixed(1))
+  assert.deepEqual(times, ['3.4', '3.4', '3.7', '1.2', '1.2', '0.3', '0.6'])
+})
+
+test('the full cast keeps its eyes open in portraits and full-length photos', async (t) => {
+  const { root, ok, capture } = await session(t, true)
+  await writeFile(join(root, 'eyes'), '')
+  for (const { id, character } of cast) {
+    const file = id + '.json'
+    await writeFile(join(root, file), writeCharacter(character))
+    await ok('open', { file })
+    for (const view of ['face', 'body']) await capture('photo', { view }, id + '-' + view)
+  }
+  const events = await readFile(join(root, 'browser.log'), 'utf8')
+  assert.deepEqual(events.trim().split('\n').slice(2), cast.flatMap(() => ['eyes 0 0', 'eyes 0 0']))
+})

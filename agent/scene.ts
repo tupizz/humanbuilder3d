@@ -85,7 +85,12 @@ window.take = async ({ character, view, seconds }) => {
       await mouth
       fitted = undefined
       for (let i = 0; i < 6; i++) people.step(0)
+      const eye = human.object.getObjectByName('eye0')!
+      const open = eye.position.z
       people.step(1.25)
+      // Both eyes recede together during a blink. Even the slowest blink
+      // lasts less than a second. Keep this wait off the movement clock.
+      for (let i = 0; i < 30 && eye.position.z < open; i++) people.step(1 / 30)
     }
   } else if (!same(last.clothes, character.clothes)) {
     await people.change(human, human.person, clothesOf(character))
