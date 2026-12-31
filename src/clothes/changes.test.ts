@@ -21,7 +21,7 @@ const position = (m: SkinnedMesh) => m.geometry.getAttribute('position').array a
 // can move the fabric at the armpit independently of this pass.
 const lay = (human: Human) => parts(human).slice(0, 2).map((m, i) => {
   const rest = m.geometry.getAttribute('rest')
-  return position(m).filter((_, j) => i === 1 || rest.getY(Math.floor(j / 3)) > 1.39 && Math.abs(rest.getX(Math.floor(j / 3))) < 0.11)
+  return position(m).filter((_, j) => i === 1 || Math.abs(rest.getX(Math.floor(j / 3))) > 0.5 || rest.getY(Math.floor(j / 3)) > 1.39 && Math.abs(rest.getX(Math.floor(j / 3))) < 0.11)
 })
 const apart = (a: Float32Array[], b: Float32Array[]) => a.map((p, i) => p.reduce((d, v, j) => Math.max(d, Math.abs(v - b[i][j]) * 1000), 0))
 
