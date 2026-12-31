@@ -22,15 +22,11 @@ All the files below may be used in a paid product.
 | `src/motion/real/load.ts`, `src/motion/real/handed.ts` | part of `dist/three.js` | [Walking with a load, ten people](https://doi.org/10.5281/zenodo.3941377): Maja Goršič, Boyi Dai and Domen Novak | We averaged over the people how a box in front and a weight in one hand change their steps, arms and trunk, and rounded that | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `data.txt`, `cc-by-4.0.txt` |
 | `src/motion/studies.ts`, stairs and walking by age | part of `dist/three.js` | Reznick and others 2021; Lencioni and others 2019 | Means over the people, rounded | CC0, credit only | `data.txt` |
 | `src/motion/real/data/run.json`, `src/motion/real/data/steps.json`, `src/motion/real/data/acts.json`, `tools/base-movimento/data/band-run.json` | `dist/data/run.json`, `dist/data/steps.json`, `dist/data/acts.json` | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu) | Recordings reduced to curves and short pieces for our own skeleton | CMU: free, not to be sold as data | `LICENSE-CMU.txt` |
-| `src/motion/real/data/rocketbox.json` | `dist/data/rocketbox.json` | [Microsoft Rocketbox animations](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Animations), Copyright (c) 2020 Microsoft | Selected takes reduced to arm angles. Capture unconfirmed. | MIT | `LICENSE-Rocketbox.txt` |
+| `src/motion/real/data/rocketbox.json` | `dist/data/rocketbox.json` | [Microsoft Rocketbox animations](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Animations), Copyright (c) 2020 Microsoft | Selected takes reduced to upper body angles and wrist heights. Capture unconfirmed. | MIT | `LICENSE-Rocketbox.txt` |
 | `src/motion/real/data/gait.json`, `src/motion/real/data/stairs.json`, `tools/base-movimento/data/band-walk.json` | `dist/data/gait.json`, `dist/data/stairs.json` | Van Criekinge and others 2023; Lencioni and others 2019 | Recordings reduced to curves | CC0, credit only | `data.txt` |
 | `src/life/waits.json` | later | [StayStill](https://zenodo.org/records/18741736): Eneko Atxa Landa, Elena Lazkano, Igor Rodriguez Rodriguez and Taras Kucherenko | Cut into 113 short pieces of people waiting, with fewer joints and samples | MIT | `LICENSE-staystill.txt` |
 | `tools/skin/cie.ts` | not in it | CIE 1931 observer and illuminant D65 | Every tenth nanometer from 400 to 700, rounded | CC BY-SA 4.0, this file alone | in the file |
 | three.js | not in it, but in the public page | [three.js](https://github.com/mrdoob/three.js) | Nothing | MIT | `three.txt` |
-
-The running trial in `src/motion/real/fukuchi.ts` uses the same [2017 data from Reginaldo Fukuchi, Claudiane Fukuchi and Marcos Duarte](https://doi.org/10.6084/m9.figshare.4543435) as `src/motion/studies.ts`, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-We resampled the hip, knee and ankle curves around toe-off and extrapolated the faster knee bend.
-Upper body motion comes from the CC0 walk.
 
 These data files are our own work and are under MIT: `src/motion/golden.json`, `tools/test-times.json`, `src/head/sculpt.ts`, `src/viewer/shell/first.webp`, `src/viewer/shell/share.jpg`, `src/character/samples/character-1.json`, `src/character/samples/drawn-1.json`.
 

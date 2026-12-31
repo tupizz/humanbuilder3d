@@ -153,7 +153,9 @@ That is the basis for using the files under MIT.
 The README mentions the avatars explicitly and [issue 24](https://github.com/microsoft/Microsoft-Rocketbox/issues/24) had no confirmation from Microsoft about the FBX files when checked.
 The project page does not say whether the movements were recorded from people.
 We treat their origin as unconfirmed.
-We keep selected arm angles and the Microsoft notice in `LICENSE-Rocketbox.txt`.
+We keep selected arm, chest and head angles, relative wrist heights and the Microsoft notice in `LICENSE-Rocketbox.txt`.
+The male left presentation advances the shoulder in the direction of the reach.
+Five excerpts from one listening take supply the responses between turns.
 No model or original clip is included.
 
 SHA-256 of the inputs to `tools/free-moves/reduce.ts` under `Assets/Animations/all_animations_max_motextr_static/`
@@ -162,7 +164,8 @@ SHA-256 of the inputs to `tools/free-moves/reduce.ts` under `Assets/Animations/a
 | --- | --- |
 | `m_wave_01.max.fbx` | `42ec91d2f077fe02321b2e929d878b10ec86936c3c43d11310001050a4d79c73` |
 | `f_wave_01.max.fbx` | `1a7461a5b44f258ac75b89e4885e692837d052dfb0070dfd7e79af86a8054b94` |
-| `f_gestic_presentation_left_01.max.fbx` | `e495702020e9b00f04881e6d6dd8ca4d2266fb777859ace8c8a40ac37eaf7602` |
+| `m_gestic_presentation_left_01.max.fbx` | `968bf455d5fb80172a4cff903456b9dcff2f0dca91d7b812f36b33ee651d917c` |
+| `m_gestic_listen_neutral_03.max.fbx` | `197cf1f245b8167254a9ae6334e823161c1e2fe91bc0381b50090f3098f34dc5` |
 | `m_gestic_talk_neutral_01.max.fbx` | `4c2b9ff481a9538dafbbe7f6aa6ffd6b948b5d34bb16a1e2052e943bbbbd3cd8` |
 | `m_gestic_talk_neutral_02.max.fbx` | `873aa94a71685fe97df66df916dc5f90af1fece3a8cc5f398cccc4402a4afd90` |
 | `f_gestic_talk_neutral_01.max.fbx` | `fee2c764dcfac6f2edd85e73e11b1a13aac305372cbd657207d4c947b21a2476` |
