@@ -75,6 +75,7 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
     }) - 1
   }
   // Most of a face stays still. Each target names only the points it moves.
+  const still = new Map<number, number>()
   function morph(deltas: Float32Array) {
     const points: number[] = [], values: number[] = []
     for (let i = 0; i < deltas.length; i += 3) {
@@ -83,9 +84,19 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
       else { points.push(i / 3); values.push(x, y, z) }
     }
     if (values.length >= deltas.length * 0.85) return data(deltas, 3, VERTEX, true)
-    const ids = deltas.length / 3 < 65536 ? Uint16Array.from(points) : Uint32Array.from(points)
-    const sparse = ids.length ? { count: ids.length, indices: { bufferView: view(ids), componentType: component(ids) }, values: { bufferView: view(Float32Array.from(values)) } } : undefined
-    return accessors.push({ componentType: 5126, count: deltas.length / 3, type: 'VEC3', ...bounds(deltas, 3), sparse }) - 1
+    const count = deltas.length / 3, empty = !points.length
+    // Unreal's importer rejects a primitive if any of its targets has no storage.
+    if (empty) {
+      const known = still.get(count)
+      if (known !== undefined) return known
+      points.push(0)
+      values.push(0, 0, 0)
+    }
+    const ids = count < 65536 ? Uint16Array.from(points) : Uint32Array.from(points)
+    const sparse = { count: ids.length, indices: { bufferView: view(ids), componentType: component(ids) }, values: { bufferView: view(Float32Array.from(values)) } }
+    const index = accessors.push({ componentType: 5126, count, type: 'VEC3', ...bounds(deltas, 3), sparse }) - 1
+    if (empty) still.set(count, index)
+    return index
   }
   const pelvis = bone('pelvis'), local = rest.map((p, i) => PARENTS[i] < 0 ? p : sub(p, rest[PARENTS[i]]))
   const translation = (p: Pose) => add(local[pelvis], p.translation)

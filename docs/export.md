@@ -110,6 +110,10 @@ The exported material uses ordinary metallic-roughness shading.
 The eye has a painted reflection, hair cards keep a fixed orientation, and the cloth keeps the folds of the initial pose.
 Close up, you can see less depth in the eyes, less light through the skin, changes in curls and fewer small folds when an arm moves.
 
+For parts that stay still during an expression, the exporter stores one zero displacement.
+The Unreal Engine 5.9 importer source shows that a target with no backing data can make the importer skip the entire face.
+We have not run that import in Unreal.
+
 The face stores its target names in `meshes[].extras.targetNames`.
 If an importer separates the face by material, drive the same target on each part.
 Use `eyeBlinkLeft` and `eyeBlinkRight` for the lids and `jawOpen` to move the chin, lower teeth and tongue together.

@@ -27,7 +27,7 @@ interface Mesh { name: string; primitives: {indices: number; attributes: Record<
 interface Data {
   asset: { copyright: string }; buffers: { byteLength: number; uri?: string }[]
   nodes: Node[]; skins: { joints: number[] }[]; meshes: Mesh[]
-  accessors: { count: number; min: number[]; max: number[] }[]
+  accessors: { bufferView?: number; sparse?: { count: number }; count: number; min: number[]; max: number[] }[]
   animations: { name: string; extras: { sources: string[] } }[]
   images: { bufferView: number; mimeType: string }[]
 }
@@ -64,6 +64,16 @@ test('a self-contained file keeps the measured pose, credits, textures and real 
     const spans = face.primitives.map(p => data.accessors[p.targets![k].POSITION]).flatMap(a => [...a.min, ...a.max].map(Math.abs))
     expect(Math.max(...spans), name).toBeGreaterThan(0.002)
   }
+  const zeros = new Map<number, number>()
+  for (const part of face.primitives) for (const target of part.targets!) {
+    const a = data.accessors[target.POSITION]
+    expect(a.bufferView !== undefined || a.sparse?.count).toBeTruthy()
+    if ([...a.min, ...a.max].some(x => x !== 0)) continue
+    if (!zeros.has(a.count)) zeros.set(a.count, target.POSITION)
+    expect(target.POSITION).toBe(zeros.get(a.count))
+    expect(a.sparse?.count).toBe(1)
+  }
+  expect(zeros.size).toBeGreaterThan(0)
   const sizes = [glb.length], triangles = (d: Data) => d.meshes.flatMap(m => m.primitives).reduce((n, p) => n + d.accessors[p.indices].count / 3, 0)
   let last = Infinity
   for (const size of ['close', 'medium', 'far'] as const) {
