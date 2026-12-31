@@ -63,7 +63,7 @@ if (movie) {
     for (let i = 0; i < count; i++) {
       const pose = clips.map((c) => c[Math.min(i, c.length - 1)].pose)
       const number = String(frame++).padStart(4, '0')
-      shots[number] = { who: [...first, ...first], pose: [...pose, ...pose], reverse: 2, aim: [0, name === 'raise' ? 1.15 : 0.9, 0], angle: 0, wide: name === 'raise' ? 2.49 : 1.98, level: 0, space: name === 'raise' ? 1.78 : 0.92 }
+      shots[number] = { who: [...first, ...first], pose: [...pose, ...pose], reverse: 2, aim: [0, name === 'raise' ? 1.15 : 0.9, 0], angle: 0, wide: name === 'raise' ? 2.91 : 1.98, level: 0, space: name === 'raise' ? 1.72 : 0.96 }
     }
     console.log(name, count, 'frames')
   }
@@ -82,6 +82,7 @@ try {
     await page.waitForFunction('!!window.show', undefined, { timeout: 120_000 })
     for (const [name, spec] of Object.entries(shots)) {
       if (movie ? !/^\d{4}$/.test(name) : !selected(name)) continue
+      if (movie && (+name < Number(process.env.START ?? 0) || +name >= Number(process.env.END ?? Infinity))) continue
       const { levels, image, distance } = await page.evaluate((s) => window.show(s), spec)
       console.log(name, levels, distance)
       writeFileSync((movie ? 'out/film/' : 'out/pr/') + name + (gl ? '-gl' : '') + '.png', Buffer.from(image.split(',')[1], 'base64'))
