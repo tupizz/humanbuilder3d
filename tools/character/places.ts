@@ -90,7 +90,11 @@ if (what === 'look') {
     // the example has no icon of its own
     page.on('response', (r) => r.status() >= 400 && !r.url().endsWith('/favicon.ico') && problems.push(`${r.status()} ${r.url()}`))
     await page.goto(address)
-    await page.waitForFunction('window.PERSON', undefined, { timeout: 120_000 })
+    await page.waitForFunction('window.PERSON', undefined, { timeout: 120_000 }).catch(async (e: Error) => {
+      await page.screenshot({ path: join(to, 'stopped.png'), timeout: 20_000 }).catch(() => {})
+      const said = await Promise.race([page.evaluate('document.body.innerText'), new Promise((ok) => setTimeout(ok, 5000, 'the page does not answer'))])
+      throw new Error(`nobody came to ${address}\nthe page says: ${String(said)}\nproblems: ${problems.join('\n') || 'none'}`, { cause: e })
+    })
     await page.waitForTimeout(2500)
     return page
   }
