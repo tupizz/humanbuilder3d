@@ -53,7 +53,8 @@ describe('the terms of what other people made', () => {
     const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src', 'tools'], { cwd: root, encoding: 'utf8' }).split('\n').filter((f) => f && !f.startsWith('tools/library/') && existsSync(join(root, f)))
     /** A module that is more numbers than words holds data, and so does a very long one. */
     const isData = (f: string) => {
-      if (!f.endsWith('.ts')) return !/\.(md|py|sh|html|css|txt)$/.test(f)
+      if (f.endsWith('/tsconfig.json') || f.endsWith('/.gitignore')) return false
+      if (!f.endsWith('.ts')) return !/\.(md|py|sh|html|css|txt|gd|godot)$/.test(f)
       const text = read(root, f), numbers = text.match(/(?<![\w.])-?\d+\.?\d*/g)?.length ?? 0, words = text.match(/[A-Za-z_]\w*/g)?.length ?? 0
       return (numbers > 60 && numbers > words) || text.length > 150_000
     }

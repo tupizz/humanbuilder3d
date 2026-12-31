@@ -1,0 +1,4 @@
+{
+  "extends": "../library/tsconfig.json",
+  "include": ["../../src/export/index.ts"]
+}
