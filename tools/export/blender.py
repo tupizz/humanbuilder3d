@@ -80,7 +80,10 @@ def render(path, picture, rig, scene):
 for path in sorted(folder.glob("*.glb")):
     scene, rig = load(path)
     results[path.name] = {"bones": len(rig.pose.bones), "meshes": sum(o.type == "MESH" for o in scene.objects)}
-    for picture in sorted(folder.glob(path.stem + "-*.joints.json")):
+    for picture in sorted(folder.glob("*.joints.json")):
+        # Only the final hyphen separates the model from its view.
+        if picture.name.rsplit("-", 1)[0] != path.stem:
+            continue
         scene, rig = load(path)
         render(path, picture, rig, scene)
     (folder / "blender.json").write_text(json.dumps(results, indent=2))
