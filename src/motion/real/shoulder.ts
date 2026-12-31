@@ -150,8 +150,12 @@ export function hoistedHands(hands: Record<Side, Hold>, t: number, box: Thing, h
     const palm = on(mix(mix(mix(-w / 2, 0.07 - w / 2, smooth((goes - 0.5) / 0.5)), HOIST.near.middle, q), HOIST.near.back - w / 2, smooth(e / 0.7)), mix(mix(grip, -h / 2, smooth(goes / 0.55)), HOIST.near.low - h / 2, smooth((e - 0.6) / 0.4)), mix(-(d / 2 - 0.06) * HOIST.near.outer * q, last, e))
     const elbow = near.elbow.map((v, k) => mix(mix(v, HOIST.elbow.under[k], goes), HOIST.elbow.end[k], e)) as Vec3
     // a thumb that goes round the edge needs a little more room
-    blend(near, { palm: palm.map((v, k) => v + out[k] * (away + 0.02 * goes * (1 - goes))) as Vec3, out, along: square(fingers(front, mix(mix(-34, HOIST.steep.near[0], goes), HOIST.steep.near[1], closes)), out), elbow }, gentle((t - HOIST.under[0] + 0.1) / 0.5))
-    near.fist = mix(HOIST.fist.near[0], HOIST.fist.near[1], e)
+    blend(near, { palm: palm.map((v, k) => v + out[k] * (away + 0.04 * goes * (1 - goes))) as Vec3, out, along: square(fingers(front, mix(mix(-34, HOIST.steep.near[0], goes), HOIST.steep.near[1], closes)), out), elbow }, gentle((t - HOIST.under[0] + 0.1) / 0.5))
+    near.fist = smooth(t / 0.35) * mix(HOIST.fist.near[0], HOIST.fist.near[1], e)
+    // Flatten the fingers before the wrist goes under the edge. Wrap
+    // again once the box has turned and the hand can bear it from below.
+    const wrap = 1 - smooth((t - HOIST.under[0] + 0.2) / 0.35) + smooth((t - HOIST.goes[0] - 0.25) / 0.45)
+    near.shape = { open: 1, close: 1, wide: 0, wrap, press: 0 }
   }
   {
     // the other palm goes down to the lower edge, for a hand higher up would come too near its shoulder at the chest, and stays on the side of the box that looks away from that shoulder: round its edge, then along what was its front to the end ahead
@@ -161,7 +165,11 @@ export function hoistedHands(hands: Record<Side, Hold>, t: number, box: Thing, h
     // where it lets go it stays in the air while the arm sinks back to the side
     blend(far, { palm: palm.map((v, k) => v + my[k] * 0.06 * go) as Vec3, out, along: square(fingers(front, mix(mix(-34, HOIST.steep.far[0], during(t, HOIST.up)), HOIST.steep.far[1], e)), out), elbow: far.elbow.map((v, k) => mix(mix(v, HOIST.elbow.rises[k], during(t, [0.1, 0.7])), HOIST.elbow.far[k], smooth(q / 0.45))) as Vec3 }, gentle((t - (below ? 0.5 : 0)) / 0.6))
     far.weight = 1 - gentle((t - HOIST.leave[0] - 0.08) / HOIST.leave[1])
-    far.fist = mix(mix(HOIST.fist.far[0], HOIST.fist.far[1], e), 0.05, go)
+    far.fist = smooth(t / 0.35) * mix(mix(HOIST.fist.far[0], HOIST.fist.far[1], e), 0.05, go)
+    // Slide the open hand around the far corner. Hold briefly while
+    // the box settles on the shoulder, then open before the arm drops.
+    const wrap = 1 - smooth((t - HOIST.up[0] + 0.1) / 0.4) + smooth((t - HOIST.land[0] + 0.1) / 0.57) * (1 - smooth((t - HOIST.leave[0]) / 0.38))
+    far.shape = { open: far.weight, close: 0, wide: 1, wrap, press: 0 }
   }
 }
 
