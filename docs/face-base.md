@@ -120,6 +120,59 @@ What is left: a heavy man of 80 still looks serious.
 That is his form, not the drawing of the skin: the bone over the eye, the skin that hangs over the lid, and the cheek that lies on the fold beside the mouth.
 Taking more of it away would take his years away too.
 
+## A mouth that opens
+
+At rest gums and teeth are fitted under a face that does nothing.
+A chin that comes down or a lip that is drawn wide lies elsewhere, and they came through it: in most open smiles something of the inside was seen on the cheek or below the lip.
+Teeth belong to the bone, so they are not bent for each expression.
+`fitMouth` in `src/head/base/mouth.ts` draws the rows in once for each person, to where none of the eight expressions and no two of them together reach.
+
+- **The row goes as a whole.** With its gum it becomes up to a tenth narrower and stands up to 3 mm further back. What is left after that gives way over 18 mm around, and a tooth keeps its shape.
+- **The gum** meets each tooth point for point in the model. A tooth that is drawn finer is a little smaller and gives way in one piece, which left a dark line of up to 0.9 mm around it, so the edge of the gum is put back on its tooth.
+- **The lining** of the lips and cheeks goes in point by point. Its neighbours go along, 0.3 mm less for each millimetre that they are away, so that the inner side of the far lip has no steps.
+- **The wall behind each lip** stays out of the opening, or it would lie on the teeth as a bright flap beside the corners.
+- **Upper canines** ended up to 4 mm below the front teeth. Now they end level with them and taper to a worn tip, and the premolars behind them have worn cusps.
+- **An upper front tooth** may stand before the lower lip. One that only just does would lie half in it, and goes behind it.
+- **The tongue** filled the mouth like a dome that is split along its middle, a heart to whoever looks in. It lies lower, with room beside it, and is round, with a shallow furrow that ends before the tip.
+- **The corner of the mouth.** The red of a thin old lip turned inside out there, also at rest, and its dark lining lay before the skin. `tuck` in `src/head/base/face.ts` puts it back behind the skin.
+
+`tools/faces/through.ts` judges it as somebody who looks at the face would: rays go through the mouth from five sides, and one that meets a tooth, a gum, the tongue or the lining before skin that faces the eye has gone through a face with a hole.
+Each half of the mouth is judged from the front and from its own side, for from the other one a tooth is rightly seen before the skin beyond the corner.
+`node tools/faces/mouths.ts 48 <part/of>` counts it.
+
+| in how many mouths, and how far at the worst | 48 women, before | 48 women, now | 48 men, before | 48 men, now |
+| --- | --- | --- | --- | --- |
+| smile, half | 1, 0.2 mm | 0 | 0 | 0 |
+| smile, full | 7, 1.0 mm | 0 | 0 | 0 |
+| grin, half | 6, 1.5 mm | 0 | 0 | 0 |
+| grin, full | 27, 4.0 mm | 0 | 9, 2.9 mm | 0 |
+| laugh, half | 10, 2.5 mm | 0 | 0 | 0 |
+| laugh, full | 24, 4.0 mm | 0 | 10, 4.0 mm | 0 |
+| doubt, full | 5, 0.8 mm | 0 | 0 | 0 |
+| any two at full strength | 48, 4.0 mm | 0 | 48, 4.0 mm | 0 |
+
+In all the others (calm, attention, worry, tired) nothing came through before either.
+
+### On the page
+
+The page moves a face on the processor, in the same buffer as the lids.
+`muscles` in `src/head/base/muscles.ts` cuts the moves that the expressions use out of the model once for everybody, and `src/render/faced.ts` adds them up for one person, together with the lining and the normals.
+Brows, beard, moustache, lashes and what lies on the lids go with the skin at the root of each hair; only the jaw carries the lower teeth and the tongue.
+Whoever shows nothing has none of it: no table, no fitted mouth and no work in a picture.
+
+A mouth is fitted in the worker, away from the page, and whoever waits there for somebody new goes first.
+The page then finds where every hair of brows, beard and lashes stands on the skin, one part in each picture, and the face starts to move once all of them hang on it.
+`node tools/faces/moods-cost.ts` measures all of this.
+
+### Light behind the lips
+
+`src/render/mouth.ts` lights teeth, gums and tongue with one material that knows where the edges of the lips are.
+How much of the room a point sees is the share of its view that the opening leaves free, and a lamp reaches it only through that opening.
+So the back of the mouth is dark, an upper tooth is brighter at its edge than at the gum, and all of it goes dark when the lips close.
+What comes back from the walls is red, and as much as came in: with the lips just parted the molars disappear.
+The fold in which the lips end is finer than the map of shadows, so `src/skin/paint.ts` paints its shade.
+Teeth have a wet shine, a warm neck and an edge that lets some light through.
+
 ## On the body
 
 `src/person/whole.ts` builds one person from the learned body and this head, off the main thread.
