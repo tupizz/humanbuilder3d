@@ -252,6 +252,8 @@ self.onmessage = ({ data }: MessageEvent<Asked>) => {
     paint()
     return
   } else if ('forget' in data) {
+    const mouth = feeling.findIndex((one) => one.id === data.forget)
+    if (mouth >= 0) return void feeling.splice(mouth, 1)
     if (people.some((p) => p.id === data.forget)) people.splice(people.findIndex((p) => p.id === data.forget), 1)
     else if (later.some((l) => l.id === data.forget)) gone.add(data.forget)
     return

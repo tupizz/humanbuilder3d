@@ -6,15 +6,17 @@ import type { Placed, Shape } from '../../person/whole.ts'
 import type { Feeling } from '../../three/workshop.ts'
 import type { Figure } from './figure.ts'
 
-export type Bring = (person: Person, at: Placed) => Promise<Feeling>
+/** Forgetting tells that nobody waits any more. */
+export type Bring = (person: Person, at: Placed) => { feeling: Promise<Feeling>; forget(): void }
 
-/** `bring` fits the mouth of a person, away from the page. `failed` is told why it could not. */
+/** `bring` fits the mouth of a person, away from the page. `failed` is told why it could not: the face stays at rest, and the next wish tries again. */
 export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
-  let acting: Acting | undefined, on: { figure: Figure; person: Person; whole: Pick<Shape, 'head' | 'size'> } | undefined, knows = false, asked: object | undefined, pieces: Generator | undefined, wish: { mood: MoodName | null; amount: number } = { mood: null, amount: 1 }, at: Promise<void> = Promise.resolve()
+  let acting: Acting | undefined, on: { figure: Figure; person: Person; whole: Pick<Shape, 'head' | 'size'> } | undefined, knows = false, came = false, asked: ReturnType<Bring> | undefined, pieces: Generator | undefined, wish: { mood: MoodName | null; amount: number } = { mood: null, amount: 1 }, at: Promise<void> = Promise.resolve()
   const ask = () => {
-    const { figure, person, whole } = on!, mine = (asked = {})
-    at = bring(person, { origin: whole.head.origin, size: whole.size }).then((feeling) => {
+    const { figure, person, whole } = on!, mine = (asked = bring(person, { origin: whole.head.origin, size: whole.size }))
+    at = mine.feeling.then((feeling) => {
       if (asked !== mine) return
+      came = true
       // a piece in each picture, and the face moves once the last is done
       pieces = figure.feeling(feeling)
     }).catch((why) => {
@@ -23,12 +25,19 @@ export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
       failed(why)
     })
   }
+  /** Nobody waits for what was asked for, nor for its last pieces. */
+  const drop = () => {
+    if (asked && !came) asked.forget()
+    asked = pieces = undefined
+    came = false
+    at = Promise.resolve()
+  }
   return {
     /** Another figure stands there: of the same person, who goes on as they were, or of somebody else. */
     wear(figure: Figure, person: Person, whole: Pick<Shape, 'head' | 'size'>): void {
       const same = on?.person.seed === person.seed
       on = { figure, person, whole }
-      asked = pieces = undefined
+      drop()
       if (!same) (acting = undefined), (knows = false)
       if (acting || wish.mood) ask()
     },
@@ -50,7 +59,8 @@ export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
     },
     /** Nobody is there any more. */
     end(): void {
-      on = asked = pieces = undefined
+      drop()
+      on = undefined
     },
     /** For pictures: the expression is there at once. */
     settle(): void {

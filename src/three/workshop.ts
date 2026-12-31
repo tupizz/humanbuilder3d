@@ -164,13 +164,15 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
       const built: Promise<Built> = Promise.all([made, fixed, atlas, levels]).then(([one, all, atlas, levels]) => ({ ...one, ...all, atlas, levels }))
       return { built, forget: () => void (waiting.delete(id) && send({ forget: id })) }
     },
-    /** The inside of the mouth of somebody who begins to move their face, some tenths of a second from now. */
-    feel: (person: Person, { origin, size }: Placed): Promise<Feeling> => new Promise((yes, no) => {
-      if (broken) return no(broken)
-      const id = ++last
-      mouths.set(id, { yes, no })
-      send({ feels: person, at: { origin, size }, id })
-    }),
+    /** The inside of the mouth of somebody who begins to move their face, some tenths of a second from now. What is forgotten is not made, and never comes. */
+    feel(person: Person, { origin, size }: Placed): { feeling: Promise<Feeling>; forget(): void } {
+      const id = ++last, feeling = new Promise<Feeling>((yes, no) => {
+        if (broken) return no(broken)
+        mouths.set(id, { yes, no })
+        send({ feels: person, at: { origin, size }, id })
+      })
+      return { feeling, forget: () => void (mouths.delete(id) && send({ forget: id })) }
+    },
     /** From now on `near` can tell how this person would look a little different. */
     hold({ person, whole, hair, outfit }: Built): void {
       second ??= follower()
