@@ -1,11 +1,16 @@
 /** Offline, skeleton-only. The sample is a set of angles, never a model or a bone transform. */
-import { AnimationMixer, LoopOnce, Vector3, type Object3D } from 'three'
+import { AnimationMixer, LoopOnce, Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import type { Arm } from '../../src/body/joints.ts'
 import { clamp } from '../../src/person/person.ts'
 
 type Measured = Required<Pick<Arm, 'flex' | 'abd' | 'rot' | 'elbow'>> & Pick<Arm, 'pronation' | 'wrist' | 'deviation'>
-export type Sample = { l: Measured; r: Measured }
+export type Sample = {
+  l: Measured; r: Measured
+  chest: Quaternion; head: Quaternion
+  rise: { l: number; r: number }
+  reach: { l: Vector3; r: Vector3 }
+}
 
 /** Resolve both the Max Biped and the plain long names. No side is inferred from a track's order. */
 export function readArms(buffer: ArrayBuffer, fps = 30): Sample[] {
@@ -26,10 +31,12 @@ export function readArms(buffer: ArrayBuffer, fps = 30): Sample[] {
     if (required || match.length > 1) throw new Error(`Expected one ${suffix}, found ${match.length}`)
   }
   const hip = find('pelvis|hips')!, neck = find('neck|neck1')!
+  const spine = find('spine', false), chest = find('spine2|chest', false) ?? neck, head = find('head', false) ?? neck
   const pos = (o: Object3D) => new Vector3().setFromMatrixPosition(o.matrixWorld)
   const chain = (sign: number) => {
     const prefix = sign > 0 ? '(?:left|(?:^|[0-9])l)' : '(?:right|(?:^|[0-9])r)'
     return {
+      thigh: find(prefix + '(?:thigh|upleg)', false), clavicle: find(prefix + '(?:clavicle|shoulder)', false),
       sign, shoulder: find(prefix + '(?:upperarm|arm)')!, elbow: find(prefix + '(?:forearm|lowerarm)')!, wrist: find(prefix + 'hand')!,
       index: find(prefix + '(?:finger1|handindex1)', false), little: find(prefix + '(?:finger4|handpinky1)', false),
     }
@@ -44,6 +51,8 @@ export function readArms(buffer: ArrayBuffer, fps = 30): Sample[] {
   }
   const out: Sample[] = []
   const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1)
+  const orientation = (o: Object3D) => o.getWorldQuaternion(new Quaternion())
+  let axes: Quaternion | undefined
   const last = Math.ceil(clip.duration * fps - 1e-5)
   for (let i = 0; i <= last; i++) {
     mixer.setTime(i === last ? clip.duration : i / fps)
@@ -73,7 +82,25 @@ export function readArms(buffer: ArrayBuffer, fps = 30): Sample[] {
       }
       return a
     }
-    out.push({ l: arm(l, out.at(-1)?.l), r: arm(r, out.at(-1)?.r) })
+    // Calibrate once, including files whose pelvis bone has a non-anatomical local basis.
+    if (!axes) {
+      const left = l.thigh && r.thigh ? unit(pos(l.thigh).sub(pos(r.thigh))) : x
+      const front = unit(left.clone().cross(pos(spine ?? neck).sub(pos(hip))))
+      const basis = new Matrix4().makeBasis(left, front.clone().cross(left), front)
+      axes = orientation(hip).invert().multiply(new Quaternion().setFromRotationMatrix(basis))
+    }
+    const pelvis = orientation(hip).multiply(axes).invert(), torso = orientation(chest)
+    const rise = ({ shoulder, elbow, wrist }: typeof l) => {
+      const length = pos(shoulder).distanceTo(pos(elbow)) + pos(elbow).distanceTo(pos(wrist))
+      return 1 + pos(wrist).sub(pos(shoulder)).dot(unit(pos(neck).sub(pos(hip)))) / length
+    }
+    const reach = ({ shoulder, clavicle }: typeof l) => clavicle
+      ? unit(pos(shoulder).sub(pos(clavicle))).applyQuaternion(torso.clone().invert()) : new Vector3()
+    out.push({
+      l: arm(l, out.at(-1)?.l), r: arm(r, out.at(-1)?.r),
+      chest: pelvis.clone().multiply(torso), head: pelvis.multiply(orientation(head)),
+      rise: { l: rise(l), r: rise(r) }, reach: { l: reach(l), r: reach(r) },
+    })
   }
   return out
 }

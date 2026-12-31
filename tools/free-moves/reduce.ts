@@ -1,4 +1,5 @@
 /** Offline arm angles in tenths of a degree. Keep no positions, hierarchy, skin, camera or actor. */
+import { Euler, type Quaternion } from 'three'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -8,18 +9,39 @@ import { readArms, type Sample } from './fbx.ts'
 
 export function reduce(id: string, kind: Take['kind'], side: Side, frames: Sample[], fps: number): Take {
   if (frames.length < 2 || !Number.isFinite(fps) || fps <= 0) throw new RangeError('Empty or untimed take')
-  const rows = frames.map(f => (['l', 'r'] as const).flatMap(s => channels.map(k => {
+  const rows = kind === 'listen' ? [] : frames.map(f => (['l', 'r'] as const).flatMap(s => channels.map(k => {
     const a = f[s][k] ?? 0
     if (!Number.isFinite(a)) throw new RangeError('Non-finite angle in ' + id)
     return Math.round(a / deg * 10)
   })))
-  return { id, kind, side, fps, rows }
+  // Relative rotations cancel each file's choice of bone axes. Report the head in the
+  // pelvis frame too, so the player can subtract whatever the chest actually contributed.
+  const start = frames[0]
+  const delta = (current: Quaternion, first: Quaternion) => {
+    const e = new Euler().setFromQuaternion(current.clone().multiply(first.clone().invert()), 'YXZ')
+    return [e.x, -e.z, e.y]
+  }
+  const lift = (s: Side) => Math.max(...frames.map(f => f.rise[s])) >= 0.2
+  const left = lift('l'), right = lift('r')
+  const body = frames.map(f => {
+    const reach = f.reach[side].clone().sub(start.reach[side]).applyQuaternion(start.chest)
+    const angles = [...delta(f.chest, start.chest), ...delta(f.head, start.head), Math.asin(Math.min(1, Math.max(-1, reach.z)))]
+    const values = [...angles.map(a => Math.round(a / deg * 10)), left ? Math.round(f.rise.l * 1000) : 0, right ? Math.round(f.rise.r * 1000) : 0]
+    if (!values.every(Number.isFinite)) throw new RangeError('Non-finite body sample in ' + id)
+    return values
+  })
+  return { id, kind, side, fps, rows, body }
 }
 
 /** Time windows in the original takes, in seconds. Presentation stops at the extended arm. */
 const windows: [file: string, kind: Take['kind'], side: Side, start: number, end: number][] = [
   ['m_wave_01', 'wave', 'r', 0, 2.8], ['f_wave_01', 'wave', 'r', 0.3, 3.2],
-  ['f_gestic_presentation_left_01', 'point', 'l', 2, 4],
+  ['m_gestic_presentation_left_01', 'point', 'l', 0.5, 2],
+  ['m_gestic_listen_neutral_03', 'listen', 'l', 2.5, 5.5],
+  ['m_gestic_listen_neutral_03', 'listen', 'l', 5.6, 9.2],
+  ['m_gestic_listen_neutral_03', 'listen', 'l', 11.9, 14.5],
+  ['m_gestic_listen_neutral_03', 'listen', 'l', 15, 18],
+  ['m_gestic_listen_neutral_03', 'listen', 'l', 24.4, 27.9],
   ['m_gestic_talk_neutral_01', 'talk', 'r', 0, 4],
   ['m_gestic_talk_neutral_01', 'talk', 'l', 6, 9.6],
   ['m_gestic_talk_neutral_02', 'talk', 'l', 4.6, 7.1],

@@ -15,7 +15,13 @@ import { deg, gentle, SIDES, smooth, wrap, type Side } from './legs.ts'
 
 /** Tenths of a degree, left then right. */
 export const channels = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviation'] as const
-export interface Take { id: string; kind: 'wave' | 'point' | 'talk'; side: Side; fps: number; rows: number[][] }
+export interface Take {
+  id: string; kind: 'wave' | 'point' | 'talk' | 'listen'; side: Side; fps: number
+  rows: number[][]
+  /** Chest and head in pelvis axes (flex, side, twist), shoulder advance, then left and
+   * right wrist rise in thousandths of arm length. Zero columns mean inactive arms. */
+  body: number[][]
+}
 export type Request =
   | { action: 'wave'; width?: number; side?: Side; speed?: number }
   | { action: 'talk'; turn?: number }
