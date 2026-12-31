@@ -1,0 +1,207 @@
+/** node src/builder/browser.ts [demo|pair|legacy|example] [built folder]. Run from the repository root. */
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+import { serve } from '../../site/serve.ts'
+import { createCharacter, fromLink, readCharacter, toLink, writeCharacter } from '../index.ts'
+
+const [, , which = 'demo', built] = process.argv
+const dev = !built && await createServer({ server: { port: 0, host: '127.0.0.1', watch: null, hmr: false }, logLevel: 'error' })
+if (dev) await dev.listen()
+const site = dev ? { base: dev.resolvedUrls!.local[0].slice(0, -1), close: () => dev.close() } : await serve(built)
+const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
+const viewport = { width: 390, height: 844 }, film = which === 'demo' && process.env.FILM
+const page = await browser.newPage({ viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 1,
+  permissions: ['clipboard-read', 'clipboard-write'], ...(film && { recordVideo: { dir: 'out/raw', size: viewport } }) })
+page.setDefaultTimeout(150_000)
+const errors: string[] = [], observations: unknown[] = []
+page.on('pageerror', (error) => { console.error(error.message); errors.push(error.message) })
+page.on('console', (m) => { if (m.type() === 'error') console.error(m.text()) })
+const ready = async () => { await page.locator('canvas[aria-busy=false]').first().waitFor() }
+const shot = async (name: string) => {
+  await ready()
+  await page.screenshot({ path: `out/pr/${name}.png` })
+  console.log(name)
+  observations.push({ name, width: page.viewportSize()!.width })
+}
+const button = (name: string) => page.getByRole('button', { name, exact: true })
+const tap = (name: string) => button(name).tap()
+const character = () => fromLink(page.url())
+const file = async (name: string) => { await tap('File'); await tap(name) }
+const download = async () => {
+  const got = page.waitForEvent('download')
+  await file('Save file')
+  return readFileSync(await (await got).path(), 'utf8')
+}
+const drag = async (name: string, to: number) => {
+  const slider = page.getByRole('slider', { name, exact: true }), { x, y, width, height } = (await slider.boundingBox())!
+  const touch = await page.context().newCDPSession(page)
+  const at = (share: number) => [{ x: x + width * share, y: y + height / 2 }]
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0.35) })
+  for (const share of [0.47, 0.55, to]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(share) })
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await touch.detach()
+}
+const targets = async () => {
+  const small = await page.locator('button:visible, input:visible, select:visible, a:visible').evaluateAll((nodes) => nodes.filter((node) => {
+    const rect = node.getBoundingClientRect()
+    return rect.width < 44 || rect.height < 44
+  }).map((node) => node.outerHTML.slice(0, 100)))
+  assert.deepEqual(small, [])
+}
+mkdirSync('out/pr', { recursive: true })
+try {
+  if (which === 'pair') {
+    await page.goto(site.base + '/schema/character-1.json')
+    await page.setViewportSize({ width: 840, height: 620 })
+    await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><style>*{font:32px serif;color:red}button,canvas,input{display:none!important}body{display:flex;margin:0}article{width:420px;height:620px}#two{--hb-accent:#6e44bc}</style><article id="one"></article><article id="two"></article>')
+    await page.evaluate(`(async () => {
+      const { createBuilder } = await import('/src/builder/index.ts')
+      const { createCharacter } = await import('/src/index.ts')
+      const one = document.querySelector('#one'), two = document.querySelector('#two')
+      const transient = createBuilder(one)
+      transient.dispose()
+      const a = createBuilder(one, { character: createCharacter({person:{seed:937, age:89, height:1.5}}), parts:['face','mood'] })
+      const changes = []
+      const b = createBuilder(two, { language:'pt', parts:['body','hair'], character:createCharacter({person:{seed:808,sex:1,height:2.08,fat:0.42,muscle:24}}), onChange(c){changes.push(c);c.person.age=0} })
+      Object.assign(window,{a,b,changes})
+    })()`)
+    await page.locator('canvas[aria-busy=false]').nth(1).waitFor()
+    await shot('pair')
+    assert.equal(await button('Hair').count(), 0)
+    assert.equal(await button('Corpo').count(), 1)
+    const before = await page.evaluate('a.character')
+    await tap('Sortear tudo')
+    assert.deepEqual(before, await page.evaluate('a.character'))
+    assert.equal(await page.evaluate('changes.length === 1 && b.character.person.age >= 18'), true)
+    await page.evaluate('a.dispose();a.dispose();document.querySelector("#two").style.cssText="width:260px;height:320px"')
+    assert.equal(await page.locator('#one > *').count(), 0)
+    await tap('Cabelo')
+    await shot('small')
+    await targets()
+    await page.evaluate('b.dispose()')
+    await page.waitForFunction(() => document.querySelectorAll('article > *').length === 0)
+    await page.waitForTimeout(800)
+    assert.equal(page.workers().length, 0)
+  } else if (which === 'legacy') {
+    const old = '?s=82&view=face&hr.style=bob&do=walk&mood=smile&force=0.4&lang=pt'
+    await page.goto(site.base + '/demo' + old)
+    await shot('legacy')
+    assert.equal(await button('Rosto').getAttribute('aria-pressed'), 'true')
+    await tap('Arquivo')
+    const got = page.waitForEvent('download')
+    await tap('Salvar arquivo')
+    assert.deepEqual(readCharacter(readFileSync(await (await got).path(), 'utf8')), fromLink(old))
+    const who = createCharacter({ name: 'Júlia', person: { seed: 392 }, mood: { name: 'tired' } })
+    await page.goto(site.base + '/demo?' + toLink(who) + '&lang=en&gl=1')
+    await ready()
+    assert.equal(await download(), writeCharacter(who))
+    await page.setViewportSize({ width: 1200, height: 780 })
+    await shot('desktop')
+    await tap('Randomize all')
+    await page.keyboard.press('Control+z')
+    assert.deepEqual(character(), who)
+    await page.keyboard.press('Control+Shift+z')
+    assert.notEqual(character().person.seed, who.person.seed)
+  } else if (which === 'example') {
+    await page.goto(site.base + '/')
+    await shot('installed')
+    await tap('Randomize all')
+    await tap('Face')
+    await shot('installed-face')
+    assert.equal((await page.locator('canvas').count()), 1)
+  } else {
+    await page.goto(site.base + '/demo')
+    await shot('start')
+    if (which !== 'first') {
+      await targets()
+      await page.getByRole('textbox', { name: 'Name' }).fill('Luz')
+      await drag('Age', 0.61)
+      assert.ok(character().person.age > 56)
+      await shot('body')
+      await tap('Face')
+      await drag('Skin tone', 0.68)
+      await shot('face')
+      await tap('Hair')
+      await page.getByRole('combobox', { name: 'Cut' }).selectOption('buzz')
+      await targets()
+      await shot('hair')
+      await tap('Clothes')
+      await tap('Top #336b65')
+      await targets()
+      await shot('clothes')
+      await tap('Mood')
+      await tap('Smile')
+      await targets()
+      await shot('mood')
+      await tap('Move')
+      await tap('Walk')
+      await shot('move')
+      const expected = character()
+      assert.equal(expected.person.hair.style, 'buzz')
+      assert.equal(expected.clothes.top.color, '#336b65')
+      assert.equal(expected.mood?.name, 'smile')
+      assert.equal(expected.move?.name, 'walk')
+      await tap('Run')
+      await ready()
+      await tap('Undo')
+      assert.deepEqual(character(), expected)
+      await shot('undo')
+      await tap('File')
+      await shot('actions')
+      await tap('Save on device')
+      const text = await download()
+      assert.equal(text, writeCharacter(expected))
+      await tap('Randomize all')
+      await ready()
+      await page.reload()
+      await shot('reload')
+      assert.notEqual(character().person.seed, expected.person.seed)
+      const input = page.locator('input[type=file]')
+      const upload = async (s: string) => {
+        const chosen = page.waitForEvent('filechooser')
+        await file('Open file')
+        await (await chosen).setFiles({ name: 'luz.json', mimeType: 'application/json', buffer: Buffer.from(s) })
+      }
+      await upload(text)
+      await page.waitForFunction(() => location.search.includes('Luz'))
+      await shot('opened')
+      assert.equal(await download(), text)
+      await upload(text.replace('buzz', '<img src=x onerror=alert()>'))
+      const why = page.getByRole('alert')
+      await why.waitFor()
+      assert.match(await why.innerText(), /person.hair.style.*<img/)
+      assert.equal(await why.locator('img').count(), 0)
+      assert.equal(await input.count(), 1)
+      assert.deepEqual(character(), expected)
+      await shot('rejected')
+      await tap('Close')
+      await tap('Randomize all')
+      await file('Open from device')
+      assert.deepEqual(character(), expected)
+      await file('Copy link')
+      assert.deepEqual(fromLink(await page.evaluate(() => navigator.clipboard.readText())), expected)
+      await file('Copy code')
+      assert.ok((await page.evaluate(() => navigator.clipboard.readText())).includes(toLink(expected)))
+      const other = createCharacter({ person: { seed: 491 } })
+      await page.locator('canvas').evaluate((canvas, text) => {
+        const transfer = new DataTransfer()
+        transfer.items.add(new File([text], 'other.json'))
+        canvas.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))
+      }, writeCharacter(other))
+      await page.waitForFunction(() => location.search.includes('_491_'))
+      assert.deepEqual(character(), other)
+      observations.push({ saved: expected, matches: 'file, reload + open, device, link, code', drop: other.person.seed })
+    }
+  }
+  assert.deepEqual(errors, [])
+} finally {
+  await page.close()
+  if (film) await page.video()!.saveAs('out/raw/builder.webm')
+  await browser.close()
+  await site.close()
+  writeFileSync(`out/pr/${which}.json`, JSON.stringify({ commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+    command: process.argv.slice(1), chromium: browser.version(), observations, errors }, null, 2))
+}
