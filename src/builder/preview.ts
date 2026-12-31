@@ -160,16 +160,15 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     if (!same(previous.mood, next.mood)) human.feel(next.mood?.name ?? null, next.mood?.strength)
     if (!same(previous.move, next.move)) act(next, previous.move)
     busy()
-    const samePerson = same(previous.person, next.person)
-    if (samePerson && same(previous.clothes, next.clothes)) return
+    if (same(previous.person, next.person) && same(previous.clothes, next.clothes)) return
     editing?.abort()
     editing = new AbortController()
     const { signal } = editing
     pending = true
     try {
-      // Compare with the cut on screen. The previous selection may still be in the workshop.
+      // A pending body edit and a new cut must replace the previous request together.
       const person = personOf(next), clothes = clothesOf(next)
-      if (samePerson && !same(styleOf(human.clothes.pieces), styleOf(clothes.pieces))) {
+      if (same(human.person, person) && !same(styleOf(human.clothes.pieces), styleOf(clothes.pieces))) {
         await people.prepare([person], { clothes, scene: studio.scene, sooner: true, signal })
         if (signal.aborted) return
       }

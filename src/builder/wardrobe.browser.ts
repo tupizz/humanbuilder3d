@@ -26,9 +26,9 @@ try {
   await page.evaluate(async () => {
     const load = (path: string) => import(path)
     const { createBuilder }: typeof import('./index.ts') = await load('/src/builder/index.ts')
-    const { createCharacter, People }: typeof import('../three/index.ts') = await load('/src/three/index.ts')
+    const { createCharacter, People, personOf }: typeof import('../three/index.ts') = await load('/src/three/index.ts')
     const compiled = new WeakSet<Object3D>(), requests: AbortSignal[] = []
-    let human: Human, programs = 0, before = 0, piece = ''
+    let human: Human, programs = 0, before = 0, piece = '', pictures = 0, gaps = 0
     const results: { piece: string; programs: number; prepared: boolean }[] = []
     const gl = WebGL2RenderingContext.prototype, create = gl.createProgram
     gl.createProgram = function () { programs++; return create.call(this) }
@@ -44,8 +44,21 @@ try {
     const editor = createBuilder(document.body, {
       forceWebGL: true, initialPart: 'clothes',
       character: createCharacter({ person: { seed: 7 }, clothes: { top: { color: '#5278ab', pattern: 'stripes' } } }),
-      onReady({ renderer }) {
-        const compile = renderer.compileAsync.bind(renderer), draw = renderer.render.bind(renderer)
+      onReady({ renderer, camera }) {
+        const compile = renderer.compileAsync.bind(renderer), render = renderer.render.bind(renderer), part = renderer.renderObject.bind(renderer)
+        let garments = 0
+        renderer.renderObject = (...args) => {
+          if (args[2] === camera && args[3].hasAttribute('cut')) garments++
+          part(...args)
+        }
+        const draw: typeof renderer.render = (...args) => {
+          const count = garments
+          render(...args)
+          if (args[1] === camera) {
+            pictures++
+            if (count === garments || human.object.children.length !== 1) gaps++
+          }
+        }
         renderer.compileAsync = async (...args) => {
           const key = piece
           if (key) performance.mark(key + ':compile')
@@ -75,7 +88,8 @@ try {
       performance.mark(piece + ':start')
     }, true)
     Object.assign(window, { editor, results, snapshot: () => ({
-      sheet: editor.character.clothes, shown: human.character.clothes, aborted: requests.map(s => s.aborted),
+      sheet: editor.character.clothes, shown: human.character.clothes, aborted: requests.map(s => s.aborted), pictures, gaps,
+      exact: JSON.stringify(human.person) === JSON.stringify(personOf(editor.character)),
     }) })
   })
   const ready = async () => {
@@ -140,7 +154,7 @@ try {
     }
   })
   await ready()
-  const state = await page.evaluate<{ sheet: CharacterClothes; shown: CharacterClothes; aborted: boolean[] }>('snapshot()')
+  const state = await page.evaluate<{ sheet: CharacterClothes; shown: CharacterClothes; aborted: boolean[]; pictures: number; gaps: number; exact: boolean }>('snapshot()')
   await page.getByRole('button', { name: 'Top #336b65' }).click()
   await ready()
   const dyed = await page.evaluate<typeof state>('snapshot()')
@@ -152,12 +166,31 @@ try {
   await select('Top').selectOption('tshirt')
   await ready()
   const changed = await page.evaluate<typeof state>('snapshot()')
-  const report = { revision, browser: browser.version(), viewport, swaps, labels, heading, socks, beard, clipped, state, dyed, picked, changed, errors }
+  // A new cut requested while the weight is being fitted must supersede that request.
+  await page.locator('.panel').evaluate(async panel => {
+    const root = panel.getRootNode() as ShadowRoot
+    const tab = (label: string) => root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click()
+    tab('Body')
+    const weight = panel.querySelector<HTMLInputElement>('input[aria-label=Weight]')!
+    weight.valueAsNumber += 10
+    weight.dispatchEvent(new Event('input', { bubbles: true }))
+    weight.dispatchEvent(new Event('change', { bubbles: true }))
+    tab('Clothes')
+    await new Promise(resolve => setTimeout(resolve, 300))
+    const shoes = panel.querySelector<HTMLSelectElement>('select[aria-label=Shoes]')!
+    shoes.value = 'sneakers'
+    shoes.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await ready()
+  const combined = await page.evaluate<typeof state>('snapshot()')
+  const report = { revision, browser: browser.version(), viewport, swaps, labels, heading, socks, beard, clipped, state, dyed, picked, changed, combined, errors }
   writeFileSync(dir + '/checks.json', JSON.stringify(report, null, 2) + '\n')
   assert.deepEqual(errors, [])
   test('the first draw uses prepared materials and reuses WebGL programs', () => {
     assert.deepEqual(swaps.map(s => s.piece), ['knee', 'shorts', 'turtleneck'])
-    assert(swaps.every(s => s.programs <= 3 && s.prepared && s.drawCPU > 0))
+    assert(swaps.every(s => s.programs <= 1 && s.prepared && s.drawCPU > 0))
+    assert(combined.pictures > swaps.length)
+    assert.equal(combined.gaps, 0)
   })
   test('only the last choice wins, even when it repeats the first', () => {
     assert.deepEqual(state.shown, state.sheet)
@@ -183,6 +216,12 @@ try {
   })
   test('the empty options agree with Meias and Barba in Portuguese', () => {
     assert.deepEqual([socks, beard], ['Nenhuma', 'Nenhuma'])
+  })
+  test('a pending weight and a new cut go straight into one change', () => {
+    assert.equal(combined.exact, true)
+    assert.equal(combined.shown.shoes.piece, 'sneakers')
+    assert.deepEqual(combined.shown, combined.sheet)
+    assert.deepEqual(combined.aborted, changed.aborted)
   })
 } finally {
   await browser.close()
