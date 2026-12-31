@@ -67,6 +67,7 @@ def render(path, picture, rig, scene):
         sun.data.color = lamp["color"]
         sun.data.angle = 0.08
     scene.render.engine = "CYCLES"
+    scene.cycles.transparent_max_bounces = 64
     scene.cycles.samples = 8
     scene.cycles.use_denoising = True
     scene.render.resolution_x, scene.render.resolution_y = 560, 780

@@ -98,6 +98,12 @@ Use the destination's rest pose tools to align another rig's axes and limb angle
 
 Keep helpers and twist bones in the skeleton even when a target has no slot for them.
 
+### Render in Blender Cycles
+
+In Blender 5.2.1, set Render Properties > Light Paths > Max Bounces > Transparent to 64.
+The default of 8 can leave black holes where many transparent strands overlap.
+From the Python console, run `bpy.context.scene.cycles.transparent_max_bounces = 64`.
+
 ### Import in Godot 4.5.2
 
 1. Copy [character.gd](../tools/export/godot/character.gd) into your Godot project.
@@ -109,19 +115,26 @@ Keep helpers and twist bones in the skeleton even when a target has no slot for 
 3. Under Animation, set FPS to 60 and turn off Remove Immutable Tracks.
    Otherwise, switching from `walk` to `stand` can leave joints in the walking pose.
    Click Reimport.
-4. To retarget other animations, create a BoneMap with SkeletonProfileHumanoid.
-   The following script fills its slots from the JSON.
+4. To retarget other animations, place `person.godot.json` at the project root.
+   Save the following code as an editor script, open it in the Script editor and choose File > Run.
 
 ```text
-var slots = JSON.parse_string(FileAccess.get_file_as_string("res://person.godot.json"))
-var map = BoneMap.new()
-map.profile = SkeletonProfileHumanoid.new()
-for slot in slots:
-    map.set_skeleton_bone_name(slot, slots[slot])
-ResourceSaver.save(map, "res://person.tres")
+@tool
+extends EditorScript
+
+func _run():
+    var slots = JSON.parse_string(FileAccess.get_file_as_string("res://person.godot.json"))
+    var map = BoneMap.new()
+    map.profile = SkeletonProfileHumanoid.new()
+    for slot in slots:
+        map.set_skeleton_bone_name(slot, slots[slot])
+    var error = ResourceSaver.save(map, "res://person.tres")
+    if error != OK:
+        push_error(error_string(error))
 ```
 
-Assign `person.tres` as the BoneMap in Advanced Import Settings and reimport.
+Assign the resulting `person.tres` as the BoneMap in Advanced Import Settings and reimport.
+We ran this script in the Godot 4.5.2 editor and checked all 56 slots after reloading the saved resource.
 
 The [import check](../tools/export/godot/check.gd) uses the Godot editor build to load the GLB directly.
 It calls `document.generate_scene(state, 60.0, false, false)` to keep the constant tracks and applies `character.gd` to the returned scene.
@@ -129,6 +142,8 @@ In a game, use the reimported scene so the editor script can stay out of the bui
 
 ## What changes in the picture
 
+The sheet's mood sets the facial muscles and lid position.
+Its gaze, head tilt and expression lines stay on the page.
 Skin pigment, creases and facial hair use vertex colors.
 PNG textures carry skin detail, the iris, hair coverage, brows and the weave.
 Keep the imported alpha modes and texture mipmaps.
@@ -155,7 +170,7 @@ We have not run that import in Unreal.
 The face stores a normal change only where the expression turns a surface normal by more than one degree.
 It stores its target names in `meshes[].extras.targetNames`.
 If an importer separates the face by material, drive the same target on each part.
-Use `eyeBlinkLeft` and `eyeBlinkRight` for the lids and `jawOpen` to move the chin, lower teeth and tongue together.
+Use `eyeBlinkLeft` and `eyeBlinkRight` for the lids and `jawOpen` to move the chin, beard, lower teeth and tongue together.
 When driving the jaw bone directly, leave `jawOpen` at zero to avoid applying the movement twice.
 
 ## Reproduce the checks
@@ -171,12 +186,14 @@ node tools/export/verify.ts
 node tools/export/photos.ts
 node tools/export/photos.ts close-editable:blink close-editable:jaw
 node tools/export/photos.ts medium-baked:stand far-baked:stand
-node tools/export/photos.ts sample-01:stand sample-02:stand sample-03:stand sample-04:stand
-node tools/export/photos.ts sample-05:stand sample-06:stand sample-07:stand sample-08:stand
+node tools/export/photos.ts lila:stand oscar:stand iris:stand dario:stand
+node tools/export/photos.ts alma:stand hugo:stand clara:stand nilo:stand
+node tools/export/photos.ts oscar:face medium-oscar:face armsUp:nape
 ```
 
-Pass eight sheet paths to `verify.ts` to substitute a cast for the eight varied samples.
-Use `cast-01:stand` through `cast-08:stand` for those pictures.
+The verifier exports each member of the [cast](character.md) without options, then exports editable versions as `cast-01.glb` through `cast-08.glb`.
+Pass eight sheet paths to replace the editable cases, or use `--samples` to reproduce the original hair checks.
+The `sample-01` fixture checks self-shadowing at the neck.
 The other twelve seeds are drawn independently.
 The tools write validation reports, paired studio pictures and joint references under `out/pr`.
 The left image is the page's figure and the right image is the GLB loaded by three.js.
@@ -193,7 +210,7 @@ Add `--headless` to the Godot command for data checks without pictures.
 The scripts import each GLB and write per-joint distances in millimeters to `blender.json` and `godot.json`.
 They report an error for a difference over 1 mm.
 
-We tested 16 files in Godot 4.5.2 on Linux with the editor importer and GLTFDocument.
+We tested the cast in Godot 4.5.2 on Linux with the editor importer and GLTFDocument.
 The runtime check verified all 97 joints, the animation tracks, the return from `walk` to `stand` and the 52 shapes on editable faces.
 It also checked the initial expression, moved both lids and the jaw, and played a native arm animation through the 56-slot humanoid map.
 We inspected the poses in Forward+ with Vulkan software rendering.
