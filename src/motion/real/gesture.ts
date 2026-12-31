@@ -7,7 +7,7 @@ import { bone, BONES } from '../../body/skeleton.ts'
 import { BODY_TABLE } from '../../person/bodyTable.ts'
 import { clamp, mix } from '../../person/person.ts'
 import { createRng } from '../../person/rng.ts'
-import { distance, lerp, normalize, sub, type Vec3 } from '../../person/vec.ts'
+import { add, distance, dot, lerp, normalize, scale, sub, type Vec3 } from '../../person/vec.ts'
 import type { Frame } from '../mover.ts'
 import { centreOfMass, type Rig } from '../solver.ts'
 import { planPoint, type PointData, type PointPlan } from './point.ts'
@@ -106,14 +106,13 @@ function put(rig: Rig, base: Frame, arms: Partial<Record<Side, Arm>>, index = 0,
   return { ...base, angles, pose, world, com: centreOfMass(rig, world) }
 }
 
-/** For a nearby target, shorten the shoulder-to-wrist chord enough to leave the
- * requested space beyond the finger. A distant target keeps the measured bend. */
-function bend(rig: Rig, side: Side, span: number, elbow: number) {
-  const at = (k: string) => rig.rest[bone(k + '_' + side)]
-  const upper = distance(at('upperarm'), at('lowerarm')), fore = distance(at('lowerarm'), at('hand'))
-  const wrist = Math.max(0, span - distance(at('hand'), at('index_03')))
-  const cosine = (wrist * wrist - upper * upper - fore * fore) / (2 * upper * fore)
-  return bound('elbow', Math.max(elbow, Math.acos(clamp(cosine, -1, 1))))
+// The knuckle moves as the wrist turns. Rotate the point on the finger ray
+// at the same radius as the target, so both coincide after the rotation.
+function alongFinger(wrist: Vec3, knuckle: Vec3, forward: Vec3, target: Vec3) {
+  const offset = sub(knuckle, wrist)
+  const across = sub(offset, scale(forward, dot(offset, forward)))
+  const along = Math.sqrt(Math.max(0, dot(target, target) - dot(across, across)))
+  return between(normalize(add(across, scale(forward, along))), normalize(target))
 }
 
 /** Close the last few degrees at the wrist using the actual index bones. */
@@ -129,13 +128,32 @@ function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm, reach: number, 
     arm.elbow = point.held!.elbow * deg
     arm.rot = 0
   }
-  if (point.clearance) arm.elbow = bend(rig, s, distance(to, shoulder) - point.clearance, arm.elbow)
-  arm.flex = bound('flex', Math.atan2(dir[2], -dir[1]) - arm.elbow! * 0.65)
+  const raise = Math.atan2(dir[2], -dir[1])
   arm.abd = bound('abd', Math.asin(clamp(sign * dir[0], -1, 1)))
   arm.fist = 0.8
-  const { world } = put(rig, base, { [s]: arm }, 1, reach)
+  const solve = () => {
+    arm.flex = bound('flex', raise - arm.elbow! * 0.65)
+    return put(rig, base, { [s]: arm }, 1, reach).world
+  }
+  let world = solve()
   const at = (k: string) => world.position[bone(k + '_' + s)]
-  const correction = between(normalize(sub(at('index_03'), at('index_01'))), normalize(sub(to, at('index_01'))))
+  // The collarbone advances as the arm lifts. Check the resulting wrist
+  // against the target, leaving room for the entire hand beyond the wrist.
+  if (point.held) {
+    const room = rig.measures.length.hand + point.clearance
+    for (let i = 0; i < 3; i++) {
+      const a = distance(at('upperarm'), at('lowerarm')), b = distance(at('lowerarm'), at('hand'))
+      const chord = Math.max(0, distance(at('upperarm'), to) - room)
+      const cosine = (chord * chord - a * a - b * b) / (2 * a * b)
+      const elbow = bound('elbow', Math.acos(clamp(cosine, -1, 1)))
+      if (elbow <= arm.elbow!) break
+      arm.elbow = elbow
+      world = solve()
+    }
+  }
+  const finger = normalize(sub(at('index_03'), at('index_01')))
+  const correction = point.held ? alongFinger(at('hand'), at('index_01'), finger, sub(to, at('hand'))) :
+    between(finger, normalize(sub(to, at('index_01'))))
   const wrist = wristAngles(s, world.rotation[bone('lowerarm_' + s)], mul(correction, world.rotation[bone('hand_' + s)]))
   for (const k of ['wrist', 'deviation', 'pronation'] as const) arm[k] = bound(k, wrist[k])
 }

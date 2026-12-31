@@ -109,3 +109,12 @@ test('head share, shoulder advance and clearance affect distinct parts of the re
   expect(a.angles.head!.twist!).toBeGreaterThan(c.angles.head!.twist!)
   expect(a.world.position[bone('upperarm_l')][2]).toBeGreaterThan(c.world.position[bone('upperarm_l')][2])
 })
+
+test.each([0.77, 0.82])('a close reach leaves room for the whole finger at depth %s m', async z => {
+  const to: Vec3 = [0.32, 1.45, z]
+  const { frame } = (await play(to))[60]
+  const at = (name: string) => frame.world.position[bone(name + '_l')]
+  const finger = normalize(sub(at('index_03'), at('index_01')))
+  expect(distance(at('hand'), to) - rig.measures.length.hand).toBeGreaterThanOrEqual(0.089)
+  expect(dot(finger, normalize(sub(to, at('index_03'))))).toBeGreaterThan(Math.cos(5 * deg))
+})
