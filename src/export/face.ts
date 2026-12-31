@@ -10,7 +10,7 @@ import type { NeckPlan } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
 import type { Person } from '../person/person.ts'
 import { sub } from '../person/vec.ts'
-import { mouthOf, type Whole } from '../person/whole.ts'
+import { lidMoves, mouthOf, type Whole } from '../person/whole.ts'
 import { rootsOf } from '../render/faced.ts'
 import { openLips, thinMouth } from './mouth.ts'
 import { brows } from './brows.ts'
@@ -207,6 +207,8 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
     bind.skinIndex[i / 3 * 4] = bone('eye_' + side)
     uv.set([0.5 + local[0] / (0.03 * size), 0.5 - local[1] / (0.03 * size)], i / 3 * 2)
     expressions.forEach((move, j) => {
+      // The globe slides behind the lid during a blink, even when just one eye shuts.
+      if (editable && move['eyes_closed_' + side]) targets[j][i + 2] = -0.0016 * size
       const yaw = (move['eyes_look_left_' + side] ?? 0) - (move['eyes_look_right_' + side] ?? 0)
       const pitch = (move['eyes_look_down_' + side] ?? 0) - (move['eyes_look_up_' + side] ?? 0)
       if (yaw || pitch) targets[j].set(sub(rotate(yaw ? ry(yaw * Math.PI / 6) : rx(pitch * Math.PI / 7.2), local), local), i)
@@ -216,6 +218,18 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
   for (const part of ['lashes', 'beard'] as const) {
     if ((omit && part === 'lashes') || !hair.parts[part].indices.length) continue
     const targets = deltas.map(attach(worn.positions, hair, part, skin))
+    if (editable && part === 'lashes') {
+      // Tracking the roots alone keeps the tips pointing up. The page grows
+      // the same ribbons on the closed lids, in the same order as at rest.
+      const rest = hair.parts.lashes.positions, shut = lidMoves(base, plan, person, whole).lashes[0].positions
+      for (const left of [true, false]) {
+        const target = targets[names.indexOf(left ? 'eyeBlinkLeft' : 'eyeBlinkRight')]
+        for (let i = 0; i < rest.length; i += 3) {
+          const sameEye = (rest[i] > 0) === left
+          for (let k = i; k < i + 3; k++) target[k] = sameEye ? shut[k] - rest[k] : 0
+        }
+      }
+    }
     for (const layer of materials.hair(part)) add(layer, targets)
   }
   doc.mesh('face', partsOfFace, editable ? names : undefined, weights)
