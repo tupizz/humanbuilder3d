@@ -15,6 +15,7 @@ import type { Person } from '../person/person.ts'
 import type { Ask, Told } from './ask.ts'
 import { Mover, type Command, type Frame } from './mover.ts'
 import { drawOf, type Curves } from './real/gait.ts'
+import { Learned } from './real/learned.ts'
 import { Known, type Run, type Stairs } from './real/known.ts'
 import type { Thing } from './real/acting.ts'
 import { People, type Wish } from './real/people.ts'
@@ -109,6 +110,17 @@ export function curves(files: Record<CurveFile, string>, read: Read = overNet): 
 
 /** `at`: seconds on the clock somebody begins with. How they shift their weight goes by it, so whoever is made again takes over the `time` of the one before. */
 export const move = (rig: Rig, person: Person, from: Shared, at = 0): Moving => new Someone(rig, person, from, at)
+
+/**
+ * A continuous walk for files that may contain only CC0 curves.
+ * Skip the recorded starts and stops. Learned evaluates both gaits before mixing,
+ * so supply the walk in both slots and expose no other commands.
+ */
+export function cc0Walk(rig: Rig, person: Person, gait: Curves, speed?: number) {
+  const walking = new Learned(rig, person, { ...gait, run: gait.walk }, drawOf(person.seed))
+  walking.command({ action: 'walk', speed })
+  return { advance: (dt: number) => walking.advance(dt) }
+}
 
 class Someone implements Moving {
   private readonly rig: Rig

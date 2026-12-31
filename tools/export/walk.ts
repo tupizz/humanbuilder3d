@@ -12,8 +12,7 @@ import { forward } from '../../src/body/pose.ts'
 import { restJoints } from '../../src/body/rig.ts'
 import { bone } from '../../src/body/skeleton.ts'
 import { personOf, readCharacter } from '../../src/character/character.ts'
-import { drawOf } from '../../src/motion/real/gait.ts'
-import { Learned } from '../../src/motion/real/learned.ts'
+import { cc0Walk } from '../../src/motion/moves.ts'
 import { createRig } from '../../src/motion/solver.ts'
 import { measure } from '../../src/person/measure.ts'
 
@@ -21,8 +20,7 @@ const hz = 60, cycles = 3
 const sheet = readCharacter(readFileSync('out/pr/stand.character.json', 'utf8'))
 const person = personOf(sheet), m = measure(person), rest = restJoints(m)
 const gait = JSON.parse(readFileSync('src/motion/real/data/gait.json', 'utf8'))
-const raw = new Learned(createRig(m), person, { ...gait, run: gait.walk }, drawOf(person.seed))
-raw.command(sheet.move?.name === 'walk' ? { action: 'walk', speed: sheet.move.speed } : { action: 'walk' })
+const raw = cc0Walk(createRig(m), person, gait, sheet.move?.name === 'walk' ? sheet.move.speed : undefined)
 const reference: { right: number; left: number; planted: boolean }[] = []
 let down = false
 for (let frame = 0; frame < 14 * hz; frame++) {

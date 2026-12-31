@@ -1,8 +1,7 @@
 import { copied, type Pose } from '../body/pose.ts'
 import type { Selection } from './licences.ts'
-import type { CurveFile } from '../motion/moves.ts'
-import { drawOf, type Curves } from '../motion/real/gait.ts'
-import { Learned } from '../motion/real/learned.ts'
+import { cc0Walk, type CurveFile } from '../motion/moves.ts'
+import type { Curves } from '../motion/real/gait.ts'
 import { createRig } from '../motion/solver.ts'
 import type { Measures } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
@@ -38,11 +37,8 @@ export async function motions(person: Person, m: Measures, moves: Selection[], r
   for (const { move, files } of moves) {
     if (move.name !== 'walk') throw new RangeError(`The exporter does not know the move "${move.name}" yet.`)
     if (files.length !== 1 || files[0] !== 'gait.json') throw new Error('The sources of the walk have changed.')
-    const gait = await read(files[0])
-    // Learned evaluates both slots before mixing them. Fill both with CC0 walking data.
-    const walking = new Learned(createRig(m), person, { ...gait, run: gait.walk }, drawOf(person.seed))
-    const { name, ...options } = move
-    walking.command({ action: name, ...options })
+    const { name, speed } = move
+    const walking = cc0Walk(createRig(m), person, await read(files[0]), speed)
     const poses: Pose[] = []
     let contact = false
     for (let i = 0; i < 14 * RATE; i++) {

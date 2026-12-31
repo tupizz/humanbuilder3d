@@ -47,8 +47,7 @@ test('target slots name bones that actually exist', () => {
 })
 
 test('closing the loop preserves ground speed through the right foot roll', async () => {
-  const { Learned } = await import('../motion/real/learned.ts')
-  const { drawOf } = await import('../motion/real/gait.ts')
+  const { cc0Walk } = await import('../motion/moves.ts')
   const { createRig } = await import('../motion/solver.ts')
   const { curve } = await import('./data.ts')
   const { RATE } = await import('./motion.ts')
@@ -56,8 +55,7 @@ test('closing the loop preserves ground speed through the right foot roll', asyn
   for (const [seed, height, speed] of [[41, 1.65, 1.2], [7, 2.05, 1.4], [9, 1.45, 1.4], [41, 1.65, 2.5]]) {
     const person = personOf(createCharacter({ person: { seed, height, sex: seed === 7 ? 'male' : 'female' } }))
     const m = measure(person), rest = restJoints(m), toe = bone('ball_r')
-    const original = new Learned(createRig(m), person, { ...gait, run: gait.walk }, drawOf(seed))
-    original.command({ action: 'walk', speed })
+    const original = cc0Walk(createRig(m), person, gait, speed)
     const ground: number[] = [], stance: boolean[] = []
     let down = false
     for (let i = 0; i < 14 * RATE; i++) {
