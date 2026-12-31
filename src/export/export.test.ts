@@ -51,11 +51,12 @@ test('a running character still exports at rest without a restricted clip', asyn
 }, 60_000)
 
 interface Node { name: string; children?: number[]; translation: number[]; rotation: [number, number, number, number] }
-interface Mesh { name: string; primitives: {indices: number; attributes: Record<string, number>; targets?: { POSITION: number }[]}[]; extras?: { targetNames: string[] } }
+interface Mesh { name: string; primitives: {material: number; indices: number; attributes: Record<string, number>; targets?: { POSITION: number }[]}[]; extras?: { targetNames: string[] } }
 interface Data {
   asset: { copyright: string }; buffers: { byteLength: number; uri?: string }[]
   nodes: Node[]; skins: { joints: number[] }[]; meshes: Mesh[]
-  accessors: { bufferView?: number; sparse?: { count: number }; count: number; min: number[]; max: number[] }[]
+  materials: { name: string }[]; bufferViews: { byteOffset: number; byteLength: number }[]
+  accessors: { componentType: number; bufferView?: number; sparse?: { count: number }; count: number; min: number[]; max: number[] }[]
   animations: { name: string; extras: { sources: string[] } }[]
   images: { bufferView: number; mimeType: string }[]
 }
@@ -116,3 +117,38 @@ test('a self-contained file keeps the measured pose, credits, textures and real 
     sizes.push(result.glb.length)
   }
 }, 180_000)
+
+function faceIn(glb: Uint8Array) {
+  const data = parse(glb), face = data.meshes.find(m => m.name === 'face')!
+  const base = glb.byteOffset + 28 + new DataView(glb.buffer, glb.byteOffset).getUint32(12, true)
+  function read(index: number) {
+    const a = data.accessors[index], view = data.bufferViews[a.bufferView!]
+    const Type = a.componentType === 5126 ? Float32Array : a.componentType === 5121 ? Uint8Array : a.componentType === 5123 ? Uint16Array : Uint32Array
+    return new Type(glb.buffer, base + view.byteOffset, view.byteLength / Type.BYTES_PER_ELEMENT)
+  }
+  return { read, parts: face.primitives.map(p => ({ ...p, name: data.materials[p.material].name })) }
+}
+
+const oscar = cast.find(c => c.id === 'oscar')!.character
+
+test('baking a mood opens the mouth without relighting the unmoved skin', async () => {
+  for (const options of [undefined, { size: 'medium' as const }]) {
+    const skin = async (sheet: typeof oscar) => {
+      const { parts, read } = faceIn((await exportGLB(sheet, options)).glb)
+      const a = parts.find(p => p.name === 'Skin')!.attributes
+      return { p: read(a.POSITION), n: read(a.NORMAL) }
+    }
+    const rest = await skin({ ...oscar, mood: undefined }), laugh = await skin(oscar)
+    let unchanged = 0, relit = 0, drop = 0
+    for (let i = 0; i < rest.p.length; i += 3) {
+      drop = Math.max(drop, rest.p[i + 1] - laugh.p[i + 1])
+      if ([0, 1, 2].some(k => rest.p[i + k] !== laugh.p[i + k])) continue
+      unchanged++
+      if (Math.hypot(...[0, 1, 2].map(k => laugh.n[i + k] - rest.n[i + k])) > 0.02) relit++
+    }
+    expect(drop).toBeGreaterThan(0.002)
+    expect(unchanged).toBeGreaterThan(100)
+    // Neighbors at the edge of an expression may turn even if their own position is fixed.
+    expect(relit / unchanged).toBeLessThan(0.05)
+  }
+}, 90_000)

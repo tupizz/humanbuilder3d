@@ -3,7 +3,7 @@ import { rotate, rx, ry } from '../body/quat.ts'
 import type { CharacterMood } from '../character/character.ts'
 import { poser, type Base, type Expression } from '../head/base/face.ts'
 import { INNER, jawMoves } from '../head/base/mouth.ts'
-import { expressionOf, MOODS, type Mood } from '../head/moods.ts'
+import { expressionOf, lidFall, MOODS, type Mood } from '../head/moods.ts'
 import { smoothstep } from '../head/math.ts'
 import type { HairData } from '../hair/build.ts'
 import type { NeckPlan } from '../person/join.ts'
@@ -96,15 +96,20 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
   hair: HairData, level: number, materials: { skin: number; eye: number; hair: (part: 'lashes' | 'beard') => Surface[] }, editable: boolean, mood?: CharacterMood) {
   const { worn, size, head, parts } = whole
   const make = poser(base, person), rest = make()
+  const mouth = mouthOf(base, plan, person, { origin: head.origin, size }), jaw = jawMoves(base)
   const asked = mood ? expressionOf(mood.name, mood.strength) : {}
   const lids = mood && (MOODS[mood.name] as Mood).lids
-  if (lids) asked.eyes_closed_l = asked.eyes_closed_r = lids * mood!.strength * 0.5
+  if (lids && mood) {
+    const open = (Math.max(...head.lashes[0].map(p => p[1])) - head.eyes[0][1]) * 1000 / size
+    asked.eyes_closed_l = asked.eyes_closed_r = lidFall(lids * mood.strength, open, mouth.lids)
+  }
+  if (asked.brow_lowerer_l) asked.brow_lowerer_l *= mouth.brows[0]
+  if (asked.brow_lowerer_r) asked.brow_lowerer_r *= mouth.brows[1]
   const weights = Object.values(shapes).map(shape => {
     const keys = Object.keys(shape)
     return keys.reduce((s, k) => s + (asked[k] ?? 0), 0) / keys.length
   })
   const expressions = editable ? Object.values(shapes) : [asked]
-  const mouth = mouthOf(base, plan, person, { origin: head.origin, size }), jaw = jawMoves(base)
   const omit = level === 2 && !editable && (!mood || !openLips(base, rest.head.positions, make(asked).head.positions, size))
   const positions = worn.positions.map((p, i) => p + offset[i])
   mouth.lining.at.forEach((v, i) => { for (let k = 0; k < 3; k++) positions[3 * v + k] += mouth.lining.by[3 * i + k] })
@@ -113,7 +118,11 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
     if (editable) s.targets = targets
     else if (mood) {
       s.positions = s.positions.map((p, i) => p + targets[0][i])
-      if (!s.normals || s.indices === indices) s.normals = vertexNormals(s.positions, s.indices)
+      if (s === skin) {
+        // Keep the rounded lower lip and joined neck even when the exported mesh is reduced.
+        const flat = vertexNormals(positions, plan.indices), turned = vertexNormals(s.positions, plan.indices)
+        s.normals = worn.normals.map((n, i) => n + (turned[i] - flat[i]))
+      } else if (!s.normals) s.normals = vertexNormals(s.positions, s.indices)
     }
     partsOfFace.push(s)
   }
@@ -137,7 +146,7 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
     }
   }
   const skin: Surface = { positions, indices, normals: worn.normals, skinIndex, skinWeight, material: materials.skin, ...skinPaint(whole.paint.head, positions, head.origin) }
-  if (editable) skin.normalTargets = expressionNormals(positions, indices, deltas)
+  if (editable) skin.normalTargets = expressionNormals(positions, plan.indices, deltas)
   const brow = await brows(doc, hair, head.origin, skin, level)
   add(skin, deltas)
   if (brow) {
