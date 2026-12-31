@@ -2,6 +2,7 @@
 import { LAST_SHAPE, SHOE_VERTICES } from '../body/shoe.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Vec3 } from '../person/vec.ts'
+import { fair } from './edges.ts'
 import { at, smooth, type Anchors } from './drape.ts'
 
 export interface Layer {
@@ -31,7 +32,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
     const tip = p(sole, toe, 2), heel = p(sole, 0, 2), size = (tip - heel) / 0.275
     const point = ([x, y, z, shin]: Point, shade: number, cream: number, edge = 1) => {
       positions.push(x, y, z)
-      const toe = smooth(rest[ball][2] - 0.023 * size, rest[ball][2] + 0.023 * size, z) * (1 - shin)
+      const toe = smooth(rest[ball][2] - 0.041 * size, rest[ball][2] + 0.041 * size, z) * (1 - shin)
       bones.push(foot, ball, calf, 0)
       weights.push(1 - shin - toe, toe, shin, 0)
       trims.push(shade, cream, edge)
@@ -51,7 +52,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
     }
     const center = (k: number) => section.length ? section.reduce((s, v) => s + skin[v + k], 0) / section.length : ankle[k]
     const cx = center(0), cz = center(2)
-    const sections = Array.from({ length: around }, (_, i) => {
+    const cut = Array.from({ length: around }, (_, i) => {
       const k = i, z = p(sole, k, 2), t = (z - heel) / (tip - heel)
       const back = smooth(0.5, 0.05, t), front = smooth(0.72, 1, t)
       const soleY = (boot ? 0.025 + 0.012 * back : 0.021 + 0.009 * back) * size
@@ -63,24 +64,33 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
         mix(rest[foot][0], p(row, k, 0), flare), p(row, k, 1) + lift * size,
         p(row, k, 2) * (1 + (flare - 1) * (row === collar ? 1 : 0.16)), 0,
       ]
-      const lip = body(collar, boot ? 1.13 : 1.16, boot ? 0.015 : 0.009 + 0.009 * back + 0.006 * front)
-      lip[2] += size * (0.004 * front - 0.008 * back)
+      const lip = body(collar, boot ? 1.13 : 1.16, boot ? 0.015 : 0.012 + 0.008 * back + 0.007 * front)
+      lip[2] += size * (0.004 * front - 0.005 * back)
       lip[3] = boot ? 0.37 : 0.24
       const rows: Point[] = [
-        outline(0, 0.98), outline(0.005 * size, 1.05), outline(soleY - 0.004 * size, 1.05),
-        outline(soleY, 1.04), outline(soleY, 1), body(7, 1.06, 0.004),
+        outline(0, 0.99), outline(0.004 * size, 1.027), outline(soleY - 0.004 * size, 1.027),
+        outline(soleY, 1.018), outline(soleY + 0.002 * size, 1.004), body(7, 1.06, 0.004),
         body(9, 1.085, 0.007), body(10, 1.11, 0.009), body(11, 1.13, 0.01), body(12, 1.14, 0.012), lip,
       ]
       const shades = boot ? [0.14, 0.16, 0.18, 0.48, 0.92, 0.8, 0.92, 1, 1, 0.97, 0.86] : [0.56, 0.62, 0.96, 1, 0.8, 1, 1, 0.9, 1, 1, 0.92]
-      const cream = boot ? [0, 0, 0, 0.05, 0, 0, 0, 0, 0, 0, 0] : [0.18, 0.22, 0.95, 0.93, 0.06, 0, front * 0.25, front * 0.15, 0, 0, 0]
+      const cream = boot ? [0, 0, 0, 0.05, 0, 0, 0, 0, 0, 0, 0] : [0.18, 0.22, 0.95, 0.93, 0, 0, 0, 0, 0, 0, 0]
       for (let j = 5; j < 10; j++) {
         // A firm counter covers the heel. It wraps a little further at sole level.
-        rows[j][2] -= 0.009 * back * size
+        rows[j][2] -= 0.006 * back * size
         rows[j][3] = lip[3] * smooth(6, 10, j)
         const counter = smooth(0.39 - j * 0.017, 0.28 - j * 0.017, t)
         shades[j] *= 1 - 0.38 * counter
-        if (!boot && j > 6) cream[j] += counter * 0.72
       }
+      // A curved transition from the welt into the toe box. The rear counter also
+      // turns into the padded rim gradually instead of ending at a single corner.
+      const roll = between(rows[4], rows[6], 0.55)
+      roll[2] += (0.008 * front - 0.003 * back) * size
+      roll[1] += 0.004 * size
+      rows[5] = roll
+      rows[6] = between(rows[6], between(roll, rows[7], 0.5), 0.32)
+      rows[9] = between(rows[8], lip, 0.58)
+      rows[9][0] += (lip[0] - ankle[0]) * 0.055
+      rows[9][2] -= 0.004 * size * back
       if (boot) {
         const angle = Math.atan2(lip[0] - ankle[0], lip[2] - ankle[2]), dx = Math.sin(angle), dz = Math.cos(angle)
         const reach = section.reduce((r, v) => Math.max(r, (skin[v] - cx) * dx + (skin[v + 2] - cz) * dz), 0.027)
@@ -92,12 +102,38 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
           cream.push(0)
         }
       }
-      const end = rows.at(-1)!
-      for (const [width, down] of [[0.89, 0.001], [0.57, 0.022]]) {
-        rows.push([mix(rest[foot][0], end[0], width), end[1] - down * size, end[2] * width, end[3]])
-        shades.push(0.28)
+      const end = rows.at(-1)!, last = rows[rows.length - 2]
+      last[1] = mix(last[1], end[1] - 0.006 * size, boot ? 1 : 0.65)
+      const midX = boot ? cx : ankle[0], midZ = boot ? cz : ankle[2]
+      for (const [width, down, dark] of [[0.84, 0.0004, 0.51], [0.58, 0.019, 0.16]]) {
+        rows.push([mix(midX, end[0], width), end[1] - down * size, mix(midZ, end[2], width), end[3]])
+        shades.push(dark)
         cream.push(0)
       }
+      return { rows, shades, cream, soleY }
+    })
+    // The last is sampled densely over the toes and sparsely at the heel. Work
+    // by arc length so both sides of the rounded opening have the same finish.
+    const loop = cut.map((_, i) => i)
+    for (let j = 0; j < cut[0].rows.length; j++) {
+      const p = Float32Array.from(cut.flatMap(({ rows }) => rows[j].slice(0, 3)))
+      // Space the opening uniformly. Along the ground keep more points on
+      // the tight curves at the toe and heel, fewer along the flat sides.
+      const by = j < 5 ? 0.27 : smooth(4, 10, j)
+      const spread = p.slice()
+      for (let pass = 0; pass < 12; pass++) {
+        for (let i = 0; i < around; i++) {
+          const a = 3 * ((i + around - 1) % around), b = 3 * ((i + 1) % around), v = i * 3
+          const dist = (u: number) => Math.hypot(p[u] - p[v], p[u + 1] - p[v + 1], p[u + 2] - p[v + 2])
+          const d = dist(a), e = dist(b), balance = 0.5 * by * (e - d) / (d + e || 1)
+          for (let k = 0; k < 3; k++) spread[v + k] = p[v + k] + balance * (p[b + k] - p[a + k])
+        }
+        p.set(spread)
+      }
+      for (const span of [0.018, 0.014, 0.01, 0.008]) fair(p, loop, span)
+      for (let i = 0; i < cut.length; i++) for (let c = 0; c < 3; c++) cut[i].rows[j][c] = p[i * 3 + c]
+    }
+    const sections = cut.map(({ rows, shades, cream, soleY }) => {
       const ids = rows.map((q, j) => {
         const toe = (q[2] - heel) / (tip - heel)
         const seam = j < 4 ? (q[1] - soleY) : j <= 8 ? (toe - 0.77) * 0.275 : 1
@@ -106,7 +142,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       return { rows, ids }
     })
     for (let l = 0; l < 3; l++) {
-      const by = [1, 4, 6][l], rows = sections[0].rows.length
+      const by = [1, 3, 4][l], rows = sections[0].rows.length
       const draw = l === 0 ? Array.from({ length: rows }, (_, i) => i) :
         [0, 2, ...(l === 1 ? [3] : []), 4, 6, 8, 10, ...(boot ? [12, 14] : []), rows - 1]
       for (let i = 0; i < around; i += by) {
@@ -143,8 +179,8 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
         const w = i / steps, u = mix(from, to, w), v = mix(start, end, w)
         return [-1, 1].map((side) => point(surface(tape ? u : u + side * half, tape ? v + side * half * Math.sign(to - from) : v, tape ? rise * (0.43 + 0.57 * Math.sin(Math.PI * w)) : rise), shade, cream))
       })
-      for (let l = 0; l < 2; l++) {
-        const by = l ? 2 : 1
+      for (let l = 0; l < 3; l++) {
+        const by = [1, 2, 4][l]
         for (let i = by; i <= steps; i += by) {
           const [a, b] = rows[i - by], [d, c] = rows[i]
           if (tape) quad(l, a, b, c, d)
@@ -153,10 +189,27 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       }
     }
     const high = boot ? 12 : 10
-    for (const s of [-1, 1]) strip(s, s, 6.75, high, 0.25, 0.0018, 0.44, boot ? 0.015 : 0.26)
+    // A separate fabric tongue under the tapes, with a free end above the last crossing.
+    const tongue: number[][] = []
+    for (let i = 0; i <= 2 * (high - 6); i++) {
+      const v = Math.min(high - 0.01, 6.65 + i / 2), top = i === 2 * (high - 6)
+      const row = [-1, -0.5, 0, 0.5, 1].map((u) => {
+        const p = surface(u, v, 0.0012)
+        if (top) p[1] += (0.009 - u * u * 0.003) * size
+        return point(p, top ? 0.48 : 0.69, boot ? 0.012 : 0.074)
+      })
+      tongue.push(row)
+      for (let l = 0; l < 2; l++) {
+        const by = l + 1
+        if (!i || i % by) continue
+        const before = tongue[i - by]
+        for (let k = by; k < row.length; k += by) quad(l, row[k - by], row[k], before[k], before[k - by])
+      }
+    }
+    for (const s of [-1, 1]) strip(s, s, 6.75, high, 0.25, 0.0022, 0.4, boot ? 0.012 : 0.068)
     for (let i = 7; i < high; i++) {
-      strip(-1, 1, i, i + 0.87, 0.105, 0.0028, 1, boot ? 0.24 : 0.95)
-      strip(1, -1, i, i + 0.87, 0.105, 0.0036, 1, boot ? 0.24 : 0.95)
+      strip(-1, 1, i, i + 0.87, 0.105, 0.0036, 1, boot ? 0.24 : 0.95)
+      strip(1, -1, i, i + 0.87, 0.105, 0.0044, 1, boot ? 0.24 : 0.95)
     }
     strip(-1, 1, 7, 7, 0.116, 0.0023, 1, boot ? 0.24 : 0.95)
   }

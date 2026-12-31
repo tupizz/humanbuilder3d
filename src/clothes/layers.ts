@@ -2,6 +2,7 @@
 import { LAST_SHAPE, level, SHOE_VERTICES } from '../body/shoe.ts'
 import { cut, rings, whole, type Pattern } from './cut.ts'
 import { at, sew, smooth, under, type Body } from './drape.ts'
+import { fair } from './edges.ts'
 import { footwear, type Layer } from './footwear.ts'
 import type { Style } from './style.ts'
 
@@ -33,7 +34,8 @@ export function layers({ joined, rest }: Body, style: Style): Layers {
 function stockings(pattern: Pattern, body: Body, style: Style): Layer {
   const { skin, normal } = under(pattern, body.joined)
   // Collapse maps reuse vertex numbers. Keep the two hems in the same order even if one knee is higher.
-  const edge = rings(pattern.corners).sort((a, b) => skin[b[0] * 3 + 1] - skin[a[0] * 3 + 1]).slice(0, 2).sort((a, b) => a[0] - b[0])
+  const loops = rings(pattern.corners).sort((a, b) => skin[b[0] * 3 + 1] - skin[a[0] * 3 + 1])
+  const edge = loops.slice(0, 2).sort((a, b) => a[0] - b[0])
   const end = new Set(edge.flat()), n = skin.length / 3, hold = new Float32Array(n).fill(1)
   const top = edge.flat().reduce((s, v) => s + skin[v * 3 + 1], 0) / end.size
   const { ring, collar } = LAST_SHAPE, p = body.joined.positions, boot = style.shoe === 'boot'
@@ -46,12 +48,36 @@ function stockings(pattern: Pattern, body: Body, style: Style): Layer {
   const goal = skin.map((p, i) => {
     const k = i % 3, y = skin[i - k + 1], { center, floor } = feet[+(skin[i - k] < 0)]
     const lip = boot ? center[1] + 0.11 : floor(skin[i - k + 2]) + (style.shoe === 'trainer' ? 0.012 : 0)
-    const tuck = smooth(lip + 0.022, lip - 0.012, y)
-    const ease = 0.0028 + smooth(top - 0.031, top - 0.018, y) * 0.002
+    const tuck = smooth(lip + 0.038, lip - 0.024, y)
+    const ease = 0.0038 + smooth(top - 0.043, top - 0.02, y) * 0.0028
     if (k === 1) return end.has((i / 3) | 0) ? top : Math.min(y + normal[i] * ease, top - 0.0002)
-    return p + normal[i] * ease + tuck * (center[k] - p) * 0.23
+    return p + normal[i] * ease + tuck * (center[k] - p) * 0.14
   })
-  const g = sew(pattern, body, goal, hold, skin, normal, edge.map((ring) => ({ ring, rows: [[0, 0.004]], seamed: true })), new Uint8Array(n), (b) => b, undefined, [], undefined, true)
+  // Knit follows the outline of the calf. It bridges the hollows either side of
+  // the ankle bone. Average the radius along the leg without moving a stitch down.
+  const tube = goal.slice()
+  for (let i = 0; i < goal.length; i += 3) {
+    const { center } = feet[+(goal[i] < 0)], x = goal[i] - center[0], z = goal[i + 2] - center[2]
+    const radius = Math.hypot(x, z), near = smooth(center[1] + 0.14, center[1] + 0.046, goal[i + 1])
+    if (!near || !radius) continue
+    let sum = 0, weight = 0
+    for (let j = 0; j < goal.length; j += 3) {
+      const dy = goal[j + 1] - goal[i + 1]
+      if (Math.abs(dy) >= 0.056 || goal[i] * goal[j] < 0) continue
+      const a = goal[j] - center[0], b = goal[j + 2] - center[2], r = Math.hypot(a, b)
+      const w = smooth(0.67, 1, (a * x + b * z) / (r * radius)) * (1 - (dy / 0.056) ** 2) ** 2
+      sum += r * w
+      weight += w
+    }
+    const change = near * 0.84 * (sum / weight / radius - 1)
+    tube[i] += change * x
+    tube[i + 2] += change * z
+  }
+  for (const loop of loops) for (const span of [0.017, 0.011, 0.008]) fair(tube, loop, span)
+  const g = sew(pattern, body, tube, hold, skin, normal, edge.map((ring) => ({ ring, rows: [[0, 0.004]], seamed: true })), new Uint8Array(n), (b) => b, undefined, [], undefined, true)
+  // Roll the cuff inwards in the plane of the opening. A skin normal at the top
+  // of a steep calf can point down and make a second visible edge.
+  for (let v = g.outer * 3; v < g.positions.length; v += 3) g.positions[v + 1] = top - 0.0004
   const trim = Float32Array.from(g.positions, (_, i) => i % 3 === 0 ? Math.abs(feet[+(g.positions[i] < 0)].center[0]) : i % 3 === 1 ? 0 : Math.max(0, top - g.positions[i - 1]))
   const outer = g.indices.subarray(0, g.outerIndices)
   return { slot: 'socks', positions: g.positions, skinIndex: g.skinIndex, skinWeight: g.skinWeight, lists: [g.indices, outer, outer], trim, from: g.from }

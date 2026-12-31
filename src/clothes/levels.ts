@@ -1,6 +1,7 @@
 /** Additional collapse maps baked from the garment nets, in the same vertex order on every wearer. */
-import { thinned, upright, type Onto } from '../levels/thin.ts'
+import { outside, reduced, thinned, upright, type Onto } from '../levels/thin.ts'
 import { vertexNormals } from '../person/part.ts'
+import type { Garment } from './drape.ts'
 import type { Layer } from './footwear.ts'
 import type { Outfit } from './outfit.ts'
 import { maps } from './maps.ts'
@@ -36,6 +37,13 @@ export function garmentLevels(worn: Outfit, levels: Onto[]) {
 
 export function closeShirt({ shirt, long }: Outfit) {
   return long ? thinned(shirt.indices, collapse('long', 0, shirt.positions.length / 3)) : shirt.indices
+}
+
+/** The high collar is part of the silhouette even in the lightest mesh. */
+export function reducedCloth(g: Garment, list: Uint32Array, maps: Uint16Array[], collar: boolean) {
+  if (!collar || !maps.length) return reduced(g, list, maps)
+  const normals = vertexNormals(g.positions, list), shell = outside(g, list, 1)
+  return maps.map((map) => upright(thinned(shell, map), g.positions, normals))
 }
 
 export function layerLevels({ lists, positions, reduction }: Layer) {

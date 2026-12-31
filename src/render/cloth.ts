@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
-import { closeShirt, garmentLevels, layerLevels } from '../clothes/levels.ts'
+import { closeShirt, garmentLevels, layerLevels, reducedCloth } from '../clothes/levels.ts'
 import { PATTERNS, type PatternName } from '../character/lists.ts'
 import type { Layer } from '../clothes/footwear.ts'
 import { legOpening, neckBones, neckFold } from '../clothes/finish.ts'
@@ -17,7 +17,7 @@ import { BREAK, HIGH, SEAM, STILL, WIDE, type Live, type Relief } from '../cloth
 import type { JoinedPerson } from '../person/join.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
-import { reduced, type Onto } from '../levels/thin.ts'
+import type { Onto } from '../levels/thin.ts'
 import { turned, type SkinMesh } from './bodyMesh.ts'
 import { boned } from './boned.ts'
 import { stacked, type Level } from './levels.ts'
@@ -197,7 +197,7 @@ function sheet(g: Garment, wornBy: Outfit, indices: Uint32Array, material: THREE
   geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
   boned(geometry, g.skinIndex, g.skinWeight)
   if (ontos.some((onto) => onto.length !== g.positions.length / 3)) throw new Error('The levels were made for clothes of another cut: run tools/levels/bake.ts again.')
-  const cutOf = ({ positions, indices, worn }: Drawn) => { const like = { ...g, positions, indices }; return { like, lists: [g === wornBy.shirt ? closeShirt(wornBy) : worn, ...reduced(like, worn, ontos)], face: facing(like), parts: [] as (Part | undefined)[] } }
+  const cutOf = ({ positions, indices, worn }: Drawn) => { const like = { ...g, positions, indices }; return { like, lists: [g === wornBy.shirt ? closeShirt(wornBy) : worn, ...reducedCloth(like, worn, ontos, g === wornBy.shirt && wornBy.long)], face: facing(like), parts: [] as (Part | undefined)[] } }
   const own = cutOf({ ...g, worn: indices }), others = new Map<Uint32Array, typeof own>(), stack = stacked(geometry, own.lists.map((list) => [list]), Math.ceil(own.lists.length * (g.indices.length * (1 + ROOM) - indices.length)))
   let now = own, level: Level = 0, part: Part | undefined
   const show = (next: Level) => {
@@ -231,7 +231,8 @@ function sheet(g: Garment, wornBy: Outfit, indices: Uint32Array, material: THREE
 
 /** Separate layer meshes share the skeleton. Only anchored layers read the live displacement of the skin. */
 function layerMesh(layer: Layer, skeleton: THREE.Skeleton) {
-  const material = new ClothMaterial({ roughness: layer.slot === 'shoes' ? 0.7 : 0.92, side: THREE.DoubleSide })
+  const material = new ClothMaterial({ roughness: layer.slot === 'shoes' ? 0.88 : 0.92, side: THREE.DoubleSide })
+  material.specularIntensity = layer.slot === 'shoes' ? 0.18 : 0.36
   const geometry = new THREE.BufferGeometry(), rest = layer.positions
   const position = new THREE.BufferAttribute(rest.slice(), 3)
   geometry.setAttribute('position', position)
