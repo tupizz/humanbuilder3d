@@ -243,7 +243,8 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   let duration = length()
   const speaking = () => request.action !== 'talk' || request.turn === undefined || turn % 2 === request.turn
   const active = () => speaking() && (request.action === 'point' || elapsed < duration)
-  let walking = false, time = 0, settling = 0, direction = 0
+  const shoulderTime = 0.24
+  let opening = false, walking = false, time = 0, settling = 0, direction = 0
   const releaseTime = point?.fall ?? 0.7
   const cue = measured ? gaze : 0, delay = cue + (point?.headLead ?? 0)
   return {
@@ -264,6 +265,9 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
     get finished() { return released >= releaseTime && (!walking || settling >= 1) },
     stop() { if (released < 0) released = 0 },
     advance(input: Frame, dt: number) {
+      // Let a closed hand unfold with the outgoing grip. Pulling it open
+      // again at the speed of the incoming wave doubles the angular speed.
+      if (!time && request.action === 'wave') opening = (input.angles[request.side ?? 'r']?.arm?.fist ?? 0) > 0.5
       time += dt
       if (request.action === 'wave' && (input.state === 'walk' || request.speed !== undefined)) walking = true
       if (released >= 0) released += dt
@@ -276,7 +280,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         // without extending the command or delaying the next gesture.
         if (released >= releaseTime && (settling || (input.state === 'stand' && input.speed < 0.05) || released > 2.4)) settling += dt
         if (settling >= 1) return input
-        const by = gentle(time / 0.24) * gentle(1 - settling)
+        const by = gentle(time / shoulderTime) * gentle(1 - settling)
         for (const s of SIDES) {
           const a = input.angles[s]!.arm!
           hands[s] = { ...a, abd: mix(a.abd!, Math.max(a.abd!, 16 * deg), by), rot: mix(a.rot!, Math.min(a.rot!, 5 * deg), by) }
@@ -382,7 +386,8 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         if (lift || channels.some(k => Math.abs(arm[k]! - (rest[k] ?? 0)) > 1e-7)) arms[s] = arm
       }
       previous = arms
-      return arms.l || arms.r ? put(rig, base, arms, point ? weight(0.1) : 0, reach, weight(0.1)) : base
+      const grip = weight(0.1) * (opening ? gentle((time - shoulderTime) / releaseTime) : 1)
+      return arms.l || arms.r ? put(rig, base, arms, point ? weight(0.1) : 0, reach, grip) : base
     },
   }
 }

@@ -22,7 +22,7 @@ test.each(['orbit', 'pass', 'reverse'] as const)('reaches again after turning wi
 }, 60000)
 
 test.each(['switch', 'crouch'] as const)('fingers blend from the actual outgoing pose (%s)', name => {
-  expect(Math.max(...series(name).map(r => r.finger))).toBeLessThan(5)
+  expect(Math.max(...series(name).map(r => r.finger))).toBeLessThan(name === 'switch' ? 3 : 5)
 }, 30000)
 
 test.each(seeds)('a reach ordered mid-stride rises even when braking changes the bearing, seed %i', seed => {
