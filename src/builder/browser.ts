@@ -1,4 +1,4 @@
-/** node src/builder/browser.ts [demo|pair|legacy|example] [built folder]. Run from the repository root. */
+/** node src/builder/browser.ts [demo|pair|legacy|example|react] [built folder or React project]. Run from the repository root. */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -8,7 +8,8 @@ import { serve } from '../../site/serve.ts'
 import { createCharacter, fromLink, readCharacter, toLink, writeCharacter } from '../index.ts'
 
 const [, , which = 'demo', built] = process.argv
-const dev = !built && await createServer({ server: { port: 0, host: '127.0.0.1', watch: null, hmr: false }, logLevel: 'error' })
+const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+const dev = (!built || which === 'react') && await createServer({ root: built, server: { port: 0, host: '127.0.0.1', watch: null, hmr: false }, logLevel: 'error' })
 if (dev) await dev.listen()
 const site = dev ? { base: dev.resolvedUrls!.local[0].slice(0, -1), close: () => dev.close() } : await serve(built)
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
@@ -19,6 +20,25 @@ page.setDefaultTimeout(150_000)
 const errors: string[] = [], observations: unknown[] = []
 page.on('pageerror', (error) => { console.error(error.message); errors.push(error.message) })
 page.on('console', (m) => { if (m.type() === 'error') console.error(m.text()) })
+if (film) await page.addInitScript(() => {
+  // Show where each touch lands in the recording.
+  document.addEventListener('pointerdown', (event) => {
+    const at = document.createElement('div')
+    at.style.cssText = 'position:fixed;z-index:20;width:26px;height:26px;border:2px solid #fff;border-radius:50%;background:#315d5188;pointer-events:none;transform:translate(-50%,-50%)'
+    const move = (p: PointerEvent) => { at.style.left = p.clientX + 'px'; at.style.top = p.clientY + 'px' }
+    move(event)
+    document.body.append(at)
+    document.addEventListener('pointermove', move)
+    const end = () => {
+      document.removeEventListener('pointermove', move)
+      document.removeEventListener('pointerup', end)
+      document.removeEventListener('pointercancel', end)
+      setTimeout(() => at.remove(), 350)
+    }
+    document.addEventListener('pointerup', end)
+    document.addEventListener('pointercancel', end)
+  }, true)
+})
 const ready = async () => { await page.locator('canvas[aria-busy=false]').first().waitFor() }
 const shot = async (name: string) => {
   await ready()
@@ -53,7 +73,26 @@ const targets = async () => {
 }
 mkdirSync('out/pr', { recursive: true })
 try {
-  if (which === 'pair') {
+  if (which === 'react') {
+    await page.addInitScript(() => {
+      const hosts = { added: 0, removed: 0 }
+      Object.assign(window, { hosts })
+      new MutationObserver((records) => {
+        for (const record of records) if ((record.target as Element).tagName === 'MAIN') {
+          hosts.added += record.addedNodes.length
+          hosts.removed += record.removedNodes.length
+        }
+      }).observe(document, { childList: true, subtree: true })
+    })
+    await page.goto(site.base + '/builder.html')
+    await shot('react')
+    const counts = await page.evaluate('window.hosts')
+    observations.push({ mounts: counts, canvases: await page.locator('canvas').count() })
+    assert.deepEqual(counts, { added: 2, removed: 1 })
+    assert.equal(await page.locator('canvas').count(), 1)
+    await tap('Hair')
+    assert.equal(await button('Hair').getAttribute('aria-pressed'), 'true')
+  } else if (which === 'pair') {
     await page.goto(site.base + '/schema/character-1.json')
     await page.setViewportSize({ width: 840, height: 620 })
     await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><style>*{font:32px serif;color:red}button,canvas,input{display:none!important}body{display:flex;margin:0}article{width:420px;height:620px}#two{--hb-accent:#6e44bc}</style><article id="one"></article><article id="two"></article>')
@@ -102,8 +141,10 @@ try {
     await shot('desktop')
     await tap('Randomize all')
     await page.keyboard.press('Control+z')
+    await page.waitForFunction(() => location.search.includes('_392_'))
     assert.deepEqual(character(), who)
     await page.keyboard.press('Control+Shift+z')
+    await page.waitForFunction(() => !location.search.includes('_392_'))
     assert.notEqual(character().person.seed, who.person.seed)
   } else if (which === 'example') {
     await page.goto(site.base + '/')
@@ -117,7 +158,10 @@ try {
     await shot('start')
     if (which !== 'first') {
       await targets()
-      await page.getByRole('textbox', { name: 'Name' }).fill('Luz')
+      const name = page.getByRole('textbox', { name: 'Name' })
+      await name.tap()
+      await name.fill('Luz')
+      await name.press('Enter')
       await drag('Age', 0.61)
       assert.ok(character().person.age > 56)
       await shot('body')
@@ -202,6 +246,6 @@ try {
   if (film) await page.video()!.saveAs('out/raw/builder.webm')
   await browser.close()
   await site.close()
-  writeFileSync(`out/pr/${which}.json`, JSON.stringify({ commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    command: process.argv.slice(1), chromium: browser.version(), observations, errors }, null, 2))
+  writeFileSync(`out/pr/${which}.json`, JSON.stringify({ commit, command: `node src/builder/browser.ts ${which}${built ? ' <folder>' : ''}`,
+    chromium: browser.version(), viewport, touch: true, film: !!film, observations, errors }, null, 2))
 }
