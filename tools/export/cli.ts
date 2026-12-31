@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { readFile, writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { exportGLB, type ExportOptions } from '../../src/export/index.ts'
 
@@ -23,7 +23,12 @@ async function main() {
   for (const [key, map] of Object.entries(maps)) files.set(stem + '.' + key + '.json', JSON.stringify(map, null, 2) + '\n')
   files.set(output, glb)
   if ([...files.keys()].some(f => resolve(f) === resolve(input))) throw new Error('Choose another output name. It would overwrite the character file.')
-  for (const [path, bytes] of files) await writeFile(path, bytes)
+  // Stage every byte on the destination volume and replace the GLB last.
+  const temp = await mkdtemp(join(dirname(output), '.humanbuilder3d-'))
+  try {
+    for (const [path, bytes] of files) await writeFile(join(temp, basename(path)), bytes)
+    for (const path of files.keys()) await rename(join(temp, basename(path)), path)
+  } finally { await rm(temp, { recursive: true, force: true }) }
   for (const { name, reason } of skipped) console.error(`Skipped "${name}". ${reason}`)
   console.log(`${output} (${glb.byteLength} bytes), ${stem}.credits.txt and four bone maps`)
 }
