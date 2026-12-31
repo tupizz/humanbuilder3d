@@ -9,7 +9,8 @@
     "check": "tsc --noEmit && vitest run",
     "preview": "node tools/preview/cli.ts",
     "shots": "node tools/shots.ts",
-    "library": "node tools/library/build.ts"
+    "library": "node tools/library/build.ts",
+    "release": "node tools/release/release.ts"
   },
   "dependencies": {
     "three": ">=0.187.0 <0.189.0"
