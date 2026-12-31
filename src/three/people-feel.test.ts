@@ -1,6 +1,7 @@
 /** A face that is asked to show something: what comes with it, what stays when the body changes, and that nobody else pays for it. */
 import type { Mesh } from 'three/webgpu'
 import { expect, test } from 'vitest'
+import { changePerson } from '../human/fields.ts'
 import type { OnStage } from '../viewer/person/figure.ts'
 import type { Human } from './people.ts'
 import { somebody, steps } from './testing-box.ts'
@@ -9,6 +10,11 @@ const part = (who: Human, name: string) => who.object.getObjectByName(name) as M
 /** the farthest any point of a part went, metres */
 const went = (a: Float32Array, b: Float32Array) => { let far = 0; for (let i = 0; i < a.length; i += 3) far = Math.max(far, Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2])); return far }
 const until = async (is: () => boolean) => { while (!is()) await new Promise((next) => setTimeout(next, 5)) }
+/** how far apart the two rows of teeth are, metres: that says the same of every body */
+const gap = (who: Human) => { const [upper, lower] = ['upper', 'lower'].map((name) => { const { array, count } = part(who, name).geometry.getAttribute('position'); let sum = 0; for (let i = 0; i < count; i++) sum += array[i * 3 + 1]; return sum / count }); return upper - lower }
+/** Is told once in every picture, and keeps the farthest the teeth went from one to the next. No jaw moves faster than this lets it. */
+const jaw = (who: Human) => { let was = gap(who); const told = { most: 0, look() { const now = gap(who); told.most = Math.max(told.most, Math.abs(now - was)); was = now } }; return told }
+const CALM = 0.0015
 
 test('somebody laughs, changes their weight meanwhile, and comes to rest', { timeout: 240_000 }, async () => {
   const { all, ana, made } = await somebody(), said = (what: string) => made.flatMap(({ said }) => said).filter((one) => one.what === what).length
@@ -67,5 +73,27 @@ test('somebody laughs, changes their weight meanwhile, and comes to rest', { tim
   // and the jaw stands still then
   steps(all, 0.5)
   expect(went(rests, points(ana, 'lower'))).toBe(0)
+  all.dispose()
+})
+
+test('somebody who laughs goes on laughing in the body that was prepared for them', { timeout: 240_000 }, async () => {
+  const { all, ana, made } = await somebody(), said = (what: string) => made.flatMap(({ said }) => said).filter((one) => one.what === what).length
+  ana.feel('laugh')
+  await until(() => { all.step(1 / 60); return said('mouth') === 1 })
+  await new Promise((next) => setTimeout(next, 20))
+  const shut = gap(ana)
+  steps(all, 2)
+  const open = gap(ana) - shut
+  expect(open).toBeGreaterThan(0.004)
+  await all.prepare([changePerson(ana.person, { weight: 80 })])
+  const turns = jaw(ana), before = ana.object.children[0]
+  let over = false
+  void all.change(ana, { weight: 80 }).then(() => (over = true))
+  await until(() => { all.step(1 / 60); turns.look(); return over && said('mouth') === 2 })
+  await new Promise((next) => setTimeout(next, 20))
+  steps(all, 0.5, turns.look)
+  expect(ana.object.children[0]).not.toBe(before)
+  expect(turns.most).toBeLessThan(CALM)
+  expect(gap(ana) - shut).toBeGreaterThan(0.8 * open)
   all.dispose()
 })

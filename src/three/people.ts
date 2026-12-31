@@ -159,7 +159,7 @@ export class Human {
           return shown.handOver()
         },
         wear({ person, clothes, built, figure: next, taught }) {
-          const old = shown, was = human.mind, same = handed && was.person.seed === person.seed
+          const old = shown, was = human.mind, still = was?.person.seed === person.seed, same = handed && still
           // clothes that were handed over go on as they moved before
           if (!same) knows = false
           human.taught = knows ? Promise.resolve() : taught
@@ -171,7 +171,9 @@ export class Human {
           const { head, measures } = built.whole
           rest = measures.rest as Point[]
           bones = undefined
-          if (!same) gaze = createGaze(person.seed, { eyes: [head.eyes[0], head.eyes[1]], pivot: [0, head.origin[1] - 0.01, head.origin[2] - 0.022] }, Math.max(0, person.age - 40) / 40)
+          if (!still) gaze = createGaze(person.seed, { eyes: [head.eyes[0], head.eyes[1]], pivot: [0, head.origin[1] - 0.01, head.origin[2] - 0.022] }, Math.max(0, person.age - 40) / 40)
+          // whoever was prepared was made without knowing what this face does
+          if (still && !same) next.goOn(old.face)
           shown = next
           dressed = built
           settle()

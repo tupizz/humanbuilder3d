@@ -54,6 +54,10 @@ export interface Figure {
   /** From here on the face can move, once the last piece is done: what grows on the skin has to find where it stands, and that would hold up one picture. `express` tells how much of each muscle, how far the lids come down for it, 1 to the middle of the pupil, and how deep the skin folds; it shows with the next `look`. A piece that gives a promise is best gone on from once that is kept. */
   feeling(feeling: Feeling): Generator<Promise<void> | void, void>
   express(moves: Expression, lids?: number, lines?: Lines): void
+  /** what the face does now, for another figure of the same person */
+  readonly face: Face
+  /** The face of a figure of the same person that knew nothing of this one goes on here. */
+  goOn(face: Face): void
   /** makes the first squat or turn as cheap as the later ones, at the price of a moment now */
   prepare(): void
   /** how the clothes hang in the first pose, until they know how they move */
@@ -68,8 +72,9 @@ export interface Figure {
 }
 /** what an expression asks of the face */
 interface Wanted { moves: Expression; lids: number }
+interface Face { felt?: Felt; wanted: Wanted }
 /** What outlives a figure: every material, how the clothes move and how the lids do. */
-export interface Left { look: ReturnType<typeof createLook>; materials: THREE.Material[]; clothes?: Tailored; hair: HairDye; lids?: Lids; felt?: Felt; wanted?: Wanted }
+export interface Left { look: ReturnType<typeof createLook>; materials: THREE.Material[]; clothes?: Tailored; hair: HairDye; lids?: Lids; face: Face }
 
 /** Puts one figure in the place of another in one picture. The old one goes once the new one was drawn, or the shaders they share would be compiled again. */
 export function replace(parent: THREE.Object3D, old: Figure | undefined, next: Figure): void {
@@ -139,7 +144,7 @@ export function figure(built: Built, before?: Left): Figure {
   for (const mesh of inner) mesh.visible = false
   const slack = patience(person.height)
   /** what they did last, for a picture that is taken before they move on, and how tall they were when folds and clothes were worked out */
-  let face: ReturnType<typeof feels> | undefined, wanted: Wanted = before?.wanted ?? { moves: {}, lids: 0 }
+  let face: ReturnType<typeof feels> | undefined, wanted: Wanted = { moves: {}, lids: 0 }
   /** the head as it was built, and as a finger has made it since; and a face that is on its way to move */
   let first: Head = whole, now: Head = whole, brows = hair.parts.brows, coming: ReturnType<typeof feels> | undefined
   let doing: { pose: Pose; weights?: Record<string, number> } | undefined, gazed: Pick<Look, 'eyes' | 'shut'> | undefined, worked = Infinity, renderer: THREE.WebGPURenderer | undefined, seenBy: { scene: THREE.Scene; camera: THREE.Camera } | undefined
@@ -318,7 +323,11 @@ export function figure(built: Built, before?: Left): Figure {
     face = next
   }
   // the same person goes on in the same picture
-  if (before?.felt) for (const _ of feeling(before.felt.at(whole)));
+  const goOn = (from: Face) => {
+    wanted = from.wanted
+    if (from.felt) for (const _ of feeling(from.felt.at(whole)));
+  }
+  if (before) goOn(before.face)
   return {
     object: body.object, level, body, skull, hair: grown.object,
     pose(pose, weights) {
@@ -331,7 +340,8 @@ export function figure(built: Built, before?: Left): Figure {
     },
     look: gaze,
     learn, learning,
-    feeling,
+    feeling, goOn,
+    get face() { return { felt: face?.handOver(), wanted } },
     express(moves, lids = 0, lines) {
       wanted = { moves, lids }
       if (lines) look.skin.folds.value.set(lines.forehead, lines.frown, lines.eyes, lines.cheeks)
@@ -372,7 +382,7 @@ export function figure(built: Built, before?: Left): Figure {
       // the next one goes on from how the clothes of this one lie now
       catchUp()
       kept = true
-      return { look, materials: materials.splice(0), clothes: dressed?.handOver(), hair: grown.handOver(), lids: taught, felt: face?.handOver(), wanted }
+      return { look, materials: materials.splice(0), clothes: dressed?.handOver(), hair: grown.handOver(), lids: taught, face: this.face }
     },
     dispose() {
       if (onStage[person.seed]?.body === body) delete onStage[person.seed]
