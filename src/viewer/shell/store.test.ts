@@ -85,3 +85,10 @@ it('keeps the cut, socks and prints of a demo link through a change of age', () 
   store.set({ age: 40 })
   expect(fromLink(address()).clothes).toEqual(visitor.clothes)
 })
+
+it('a character edited in the studio opens in the same studio on reload', () => {
+  const { store, address } = open('?studio=1&view=face&s=4')
+  store.set({ age: 42 })
+  expect(new URLSearchParams(address()).get('studio')).toBe('1')
+  expect(fromLink(address()).person.age).toBe(42)
+})

@@ -9,6 +9,7 @@ import { cpus, loadavg } from 'node:os'
 import { join } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { fromLink } from '../src/index.ts'
 import { NEXT } from './home/first.ts'
 import { serve } from './serve.ts'
 
@@ -17,16 +18,14 @@ if (!folders.length) folders.push(join(import.meta.dirname, '../dist'))
 const SCREENS = { wide: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } }
 type Screen = keyof typeof SCREENS
 interface Said { at: number; worker: number; way: 'to' | 'from'; what: string; id?: number; seed?: number }
-interface Seen { said: Said[]; pictures: { at: number; seed: number; body: string; exact: boolean }[]; touched: number }
+interface Seen { said: Said[]; pictures: { at: number; seed: number; body: string; exact: boolean }[]; touched: number; taps: number; before?: string }
 
-/** Who comes after so many taps: the start has a list, and the demo goes on from the seed of its first person. */
-const after = (path: string, taps: number): number => (path === '/demo' ? Array.from({ length: taps }).reduce<number>((seed) => (Math.imul(seed, 1664525) + 1013904223) >>> 0, 7) : NEXT[taps - 1].seed)
 /** milliseconds between two taps in a row */
 const TAPS = 150
 
 /** In the page: what the workers are asked and say, and which body every picture shows. */
 function watch({ what, after, taps }: { what: string; after: number; taps: number }): void {
-  const seen: Seen = { said: [], pictures: [], touched: NaN }, workers: Worker[] = [], page = window as any
+  const seen: Seen = { said: [], pictures: [], touched: NaN, taps: 0 }, workers: Worker[] = [], page = window as any
   page.TOUCH = seen
   const note = (worker: Worker, way: Said['way'], data: any) => {
     if (!workers.includes(worker)) {
@@ -63,26 +62,36 @@ function watch({ what, after, taps }: { what: string; after: number; taps: numbe
       }
     }
   }, 2)
+  const editor = () => document.querySelector('main > div')?.shadowRoot
   const touch = () => {
+    const shadow = editor()
     seen.touched = performance.now()
     if (what !== 'weight') {
-      const tap = () => [...document.querySelectorAll('button')].find((b) => b.id === 'another' || /^(Outra pessoa|Another person)$/.test(b.textContent!))!.click()
+      const dice = shadow?.querySelector<HTMLButtonElement>('button[aria-label="Randomize all"], button[aria-label="Sortear tudo"]')
+      const tap = () => {
+        seen.before = location.search
+        if (dice) dice.click()
+        else document.querySelector<HTMLButtonElement>('#another')!.click()
+        seen.taps++
+      }
       tap()
       if (what === 'three') setTimeout(tap, taps), setTimeout(tap, 2 * taps)
       return
     }
-    const input = document.querySelector<HTMLInputElement>('#weight') ?? [...document.querySelectorAll<HTMLElement>('label.row')].find((row) => /^(Peso|Weight)$/.test(row.firstElementChild!.textContent!))!.querySelector('input')!
+    const input = shadow?.querySelector<HTMLInputElement>('input[aria-label="Weight"], input[aria-label="Peso"]') ?? document.querySelector<HTMLInputElement>('#weight')!
     const from = Number(input.value), to = Number(input.min) + 0.9 * (Number(input.max) - Number(input.min))
     let step = 0
     const move = () => {
       input.value = String(Math.round(from + ((to - from) * ++step) / 30))
       input.dispatchEvent(new Event('input', { bubbles: true }))
       if (step < 30) setTimeout(move, 33)
+      else input.dispatchEvent(new Event('change', { bubbles: true }))
     }
     move()
   }
   const ready = setInterval(() => {
-    if (page.SHOWN === undefined) return
+    if (page.SHOWN === undefined || !seen.pictures.length) return
+    if (location.pathname === '/demo' && !editor()?.querySelector('canvas[aria-busy=false]')) return
     clearInterval(ready)
     setTimeout(touch, after)
   }, 2)
@@ -97,15 +106,26 @@ try {
     page.on('pageerror', (e) => problems.push(String(e)))
     page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
     await page.addInitScript(watch, { what, after: AFTER, taps: TAPS })
-    const seed = what === 'weight' ? undefined : after(path, what === 'three' ? 3 : 1)
     await page.goto(servers[k].base + path)
+    let seed: number | undefined
+    if (what !== 'weight') {
+      const taps = what === 'three' ? 3 : 1
+      if (path === '/demo') {
+        // A prepared roll has a random seed. Wait for the address written by the last tap.
+        await page.waitForFunction((n) => {
+          const seen = (window as any).TOUCH as Seen
+          return seen.taps === n && location.search !== seen.before
+        }, taps, { timeout: 180_000 })
+        seed = fromLink(page.url()).person.seed
+      } else seed = NEXT[taps - 1].seed
+    }
     // the finger is up for as long as the page needs to make whom it asked for
     await page.waitForFunction(({ what, seed }) => { const { pictures, touched, said } = (window as any).TOUCH as Seen, last = pictures.at(-1); if (!last || !(last.at > touched)) return false; const was = pictures.findLast(({ at }) => at < touched)!; return what !== 'weight' ? last.seed === seed : last.at > touched + 1500 && last.exact && last.body !== was.body && !said.some(({ way, what, at }) => way === 'to' && what === 'make' && at > last.at) }, { what, seed }, { timeout: 180_000, polling: 50 })
     const seen = await page.evaluate<Seen>('TOUCH'), { touched, pictures, said } = seen, was = pictures.findLast(({ at }) => at < touched)!, last = pictures.at(-1)!
     const answer = pictures.find((one) => one.at > touched && (seed === undefined ? one.body !== was.body : one.seed === seed))!.at - touched, exact = pictures.find(({ body }) => body === last.body)!.at - touched
     const name = `${what} ${path} ${screen} ${folder}`
     answers.set(name, [...(answers.get(name) ?? []), answer])
-    all.push({ what, path, screen, folder, round, load, opens: pictures[0].at, shown: touched - AFTER, answer, exact, ...seen, pictures: pictures.filter((p, i) => !i || p.body !== pictures[i - 1].body || p.seed !== pictures[i - 1].seed) })
+    all.push({ what, path, screen, folder, round, load, seed, opens: pictures[0].at, shown: touched - AFTER, answer, exact, ...seen, pictures: pictures.filter((p, i) => !i || p.body !== pictures[i - 1].body || p.seed !== pictures[i - 1].seed) })
     console.log(`${name.padEnd(46)} round ${round + 1}, load ${load.toFixed(0)} on ${cpus().length} cores | opens ${pictures[0].at.toFixed(0)}, in use ${(touched - AFTER).toFixed(0)} | answer ${answer.toFixed(0)}, exact ${exact.toFixed(0)} ms${problems.length ? ` | errors: ${problems.join(' ')}` : ''}`)
     if (process.env.TRACE) for (const { at, worker, way, what, id, seed } of said) if (!['loaded', 'near'].includes(what)) console.log(`   ${(at - touched).toFixed(0).padStart(7)} ms  ${way === 'to' ? '->' : '<-'} worker ${worker}  ${what}${id === undefined ? '' : ` #${id}`}${seed === undefined ? '' : ` seed ${seed}`}`)
     await context.close()
