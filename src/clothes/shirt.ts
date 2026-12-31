@@ -151,9 +151,9 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
         if (cosine > best) { nearest = a; best = cosine }
       }
       const depth = Math.min(1, Math.hypot(x - nearest[0], y - nearest[1], z - nearest[2]) / 0.045)
-      const r = Math.hypot(nearest[0], nearest[2] - cz) + 0.004 + 0.004 * depth
+      const r = Math.hypot(nearest[0], nearest[2] - cz) + 0.003 + 0.005 * depth
       goal[i * 3] = Math.sin(angle) * r
-      goal[i * 3 + 1] = collarTop + 0.032 * smooth(0.08, -0.05, z - cz) - depth * 0.041
+      goal[i * 3 + 1] = collarTop + 0.036 * smooth(0.08, -0.05, z - cz) - depth * 0.041
       goal[i * 3 + 2] = cz + Math.cos(angle) * r
       hold[i] = 0.11
       continue
@@ -175,7 +175,7 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   const PELVIS = at('pelvis')
   // no thigh ever pulls the shirt
   const all = corners.filter((_, i) => part[(i / 3) | 0] === Part.band)
-  const garment = sew(shirt.pattern, body, goal, hold, skin, normal, [{ ring: hem, rows: HEM, seamed: true }, ...sleeves.map((ring) => ({ ring, rows: full ? [[0.002, 0.001], [0.002, 0.004], [-0.01, 0.005]] as [number, number][] : HEM, seamed: true }))], isBand, (b) => (LEG.has(b) ? PELVIS : b), undefined, [neck, shirt.edge.seam], { triangles: all, seam: shirt.edge.seam, edge: neck, proud: full ? 0.005 : CUTOFF.proud })
+  const garment = sew(shirt.pattern, body, goal, hold, skin, normal, [{ ring: hem, rows: HEM, seamed: true }, ...sleeves.map((ring) => ({ ring, rows: full ? [[0.002, 0.001], [0.002, 0.004], [-0.01, 0.005]] as [number, number][] : HEM, seamed: true }))], isBand, (b) => (LEG.has(b) ? PELVIS : b), undefined, [neck, shirt.edge.seam], { triangles: all, seam: shirt.edge.seam, edge: neck, proud: full ? 0.004 : CUTOFF.proud }, full)
   // the skin of the armpit stretches as the arm goes up, the hem of the sleeve does not
   const { positions, from, skinIndex, skinWeight } = garment, spot = (v: number) => positions.subarray(v * 3, v * 3 + 3)
   const onArm = new Float64Array(positions.length / 3)

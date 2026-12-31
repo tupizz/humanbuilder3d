@@ -1,4 +1,5 @@
 /** Cloth over a body that moves: it may leave the skin it was cut from a little, never enter it. */
+import { fair } from './edges.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
 import type { Vec3 } from '../person/vec.ts'
@@ -144,6 +145,7 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
   }
   /** Turns the hems in again, once every vertex has found its place. */
   const finish = (posed: Float32Array) => {
+    if (g.hems) for (const ring of g.hems) fair(posed, ring)
     const way = vertexNormals(posed.subarray(0, n * 3), outer)
     // where the cloth is pressed together its edges keep to one direction
     for (let round = 0; round < 6; round++) for (const v of pressed) {
@@ -438,5 +440,5 @@ export const onLap = (z: number) => { const t = Math.min(1, Math.max(0, (z + 0.1
 /** Triangles of the garment beneath that lie well inside the hem of the one above, which rises with the arms and, in front, on the lap. */
 export function tucked(below: Garment, hem: number): Uint8Array {
   const P = below.positions
-  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => { const v = below.indices[t * 3 + k] * 3; return P[v + 1] > hem + 0.08 + 0.12 * smooth(-0.13, 0.02, P[v + 2]) }))
+  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => { const v = below.indices[t * 3 + k] * 3; return P[v + 1] > hem + 0.08 + 0.078 * smooth(-0.13, 0.02, P[v + 2]) }))
 }

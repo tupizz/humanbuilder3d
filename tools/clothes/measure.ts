@@ -21,6 +21,7 @@ import type { Vec3 } from '../../src/person/vec.ts'
 import { shapeWhole } from '../../src/person/whole.ts'
 import { base, cut, data, folds, mark, plan } from '../levels/people.ts'
 import { bodies, outfits, sample } from './cases.ts'
+import { deviation, rim } from './edges.ts'
 import { poses } from './poses.ts'
 import { ruler, type Hit, type Surface } from './ruler.ts'
 
@@ -46,11 +47,12 @@ function measure(id: number) {
     const head = points(shape.worn.positions.map((v, i) => v + neck[i]), plan.skinIndex, plan.skinWeight)
     return { pose, name, frame, offset, skinP, head, points }
   })
-  const result: { outfit: number; name: string; frame: number; checks: Checks }[] = []
+  type Edges = Record<string, number>
+  const result: { outfit: number; name: string; frame: number; checks: Checks; edges: Edges }[] = []
   // Colors have no effect on geometry. Shoes and socks do not change the fit of the top and bottom.
-  const footChecks = new Map<string, Checks>()
+  const footChecks = new Map<string, { checks: Checks; edges: Edges }>()
   for (const start of [0, 9, 18, 27]) {
-    const worn = outfit(design(styleOf(sample(id, start).clothes)), body, measures)
+    const pattern = design(styleOf(sample(id, start).clothes)), worn = outfit(pattern, body, measures)
     const { shirt, trousers, hidden } = worn, first = shirt.positions.length
     const foldNeck = neckFold(worn), opening = legOpening(worn)
     const fit = fitter(worn, body, measures), move = moving(atOnce(learning(worn, body, measures, folds, scale, usual(measures, person, here))))
@@ -68,8 +70,8 @@ function measure(id: number) {
         const list = layerLevels(l)[0]
         // Only the upper covers the foot. Ignore the lining, laces and underside of the sole.
         const rows = style.shoe === 'boot' ? 16 : 12, perSide = list.length / 2
-        const shell = l.slot === 'shoes' ? indices(list, (t) => (3 * t) % perSide < (LAST_SHAPE.ring / 2) * rows * 6 && t % (perSide / 3) % (2 * rows) < 2 * (rows - 2)) : list
-        return { ...l, indices: shell }
+        const shell = l.slot === 'shoes' ? indices(list, (t) => (3 * t) % perSide < (LAST_SHAPE.ring) * rows * 6 && t % (perSide / 3) % (2 * rows) < 2 * (rows - 2)) : list
+        return { ...l, indices: shell, loops: rim(l, extras.sock, style.shoe === 'boot'), list }
       }) : []
       return { leg, layers, style }
     })
@@ -84,6 +86,14 @@ function measure(id: number) {
       const top = { positions: points(buffer.subarray(0, first), shirt.skinIndex, shirt.skinWeight), indices: high, rest: shirt.positions }
       const legs = { positions: points(buffer.subarray(first), trousers.skinIndex, trousers.skinWeight), indices: low, rest: trousers.positions }
       const skin = { positions: skinP, indices: skinIndex, rest: body.positions }
+      const { edge } = pattern.shirt
+      const edges: Edges = {
+        neck: deviation(top.positions, [edge.neck], top.indices),
+        fold: deviation(top.positions, [edge.seam], top.indices),
+        sleeves: deviation(top.positions, edge.sleeves, top.indices),
+        hem: deviation(top.positions, [edge.hem], top.indices),
+        legs: deviation(legs.positions, pattern.trousers.legs, legs.indices),
+      }
       const over = ruler(top), below = ruler(legs)
       const padded = start === 0 ? ruler({ ...legs, positions: points(opening(buffer.slice(first)), trousers.skinIndex, trousers.skinWeight) }) : below
       const torso: Checks = {
@@ -96,15 +106,16 @@ function measure(id: number) {
         const key = [start % 18, j, name, frame].join('/')
         const cache = footChecks.get(key)
         if (cache) {
-          result.push({ outfit: start + j, name, frame, checks: { ...torso, ...cache } })
+          result.push({ outfit: start + j, name, frame, checks: { ...torso, ...cache.checks }, edges: { ...edges, ...cache.edges } })
           continue
         }
-        const checks: Checks = {}, bareLeg = { ...skin, indices: leg }
+        const checks: Checks = {}, rims: Edges = {}, bareLeg = { ...skin, indices: leg }
         let shoe: Surface = { ...skin, indices: original }, sock: Surface | undefined
         for (const l of layers) {
           const rest = l.positions, q = rest.slice()
           if (l.from) everyShare(l.from, (v, b, w) => { for (let k = 0; k < 3; k++) q[v * 3 + k] += offset[b * 3 + k] * w })
           const part = { rest, positions: points(q, l.skinIndex, l.skinWeight), indices: l.indices }
+          rims[l.slot] = deviation(part.positions, l.loops, l.list)
           if (l.slot === 'shoes') shoe = part
           else sock = part
         }
@@ -119,8 +130,8 @@ function measure(id: number) {
           if (sock) checks.cuff = pants(sock, (v) => sock!.rest[v * 3 + 1] > worn.ankle[0])
           checks.boot = pants(shoe, (v) => shoe.rest[v * 3 + 1] > worn.ankle[0] && shoe.rest[v * 3 + 2] < 0.075)
         }
-        footChecks.set(key, checks)
-        result.push({ outfit: start + j, name, frame, checks: { ...torso, ...checks } })
+        footChecks.set(key, { checks, edges: rims })
+        result.push({ outfit: start + j, name, frame, checks: { ...torso, ...checks }, edges: { ...edges, ...rims } })
       }
     }
   }

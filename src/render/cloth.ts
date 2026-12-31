@@ -136,7 +136,7 @@ function printed(material: THREE.MeshStandardNodeMaterial, style: ReturnType<typ
     return broad.mul(style.equal(1).toFloat()).add(checks.mul(style.equal(2).toFloat())).add(block.mul(style.equal(3).toFloat()))
   }
   const inked = bars(x, y)
-  const amount = sleeve ? mix(inked, bars(sleeve.y, sleeve.x), smoothstep(0.493, 0.507, sleeve.z)).mul(plain.oneMinus()) : inked
+  const amount = sleeve ? mix(inked, bars(sleeve.y, sleeve.x), step(0.5, sleeve.z)).mul(plain.oneMinus()) : inked
   const bright = ink.rgb.dot(vec3(0.2126, 0.7152, 0.0722))
   const second = mix(ink.mul(0.48).add(vec3(0.53, 0.48, 0.4)), ink.mul(0.27), smoothstep(0.16, 0.42, bright))
   return mix(ink, second, amount)
@@ -168,12 +168,13 @@ function woven(color: number, height: Height): ClothMaterial {
   const grain = attribute<'vec4'>('grain', 'vec4')
   const cuff = smoothstep(0.044, 0.046, edge).oneMinus().mul(smoothstep(0.4, 0.6, grain.w.negate()))
   const collar = smoothstep(0.9, 0.99, grain.w), band = cuff.add(collar)
-  const ribs = stripe(atan(at.x, at.z).mul(0.07), 0.0042, 0.44).mul(collar).add(stripe(grain.y, 0.0037, 0.48).mul(cuff))
+  const ribs = stripe(atan(at.x, at.z).mul(0.07), 0.0042, 0.44).mul(collar).add(stripe(atan(grain.w.add(1), grain.y).mul(0.04), TURN * 0.04 / 60, 0.48).mul(cuff))
+  const armhole = smoothstep(0.002, 0.018, grain.z.sub(0.5).abs()).oneMinus().mul(material.turned)
   const ridge = smoothstep(0.037, 0.045, edge).mul(cuff).mul(0.29)
   const turn = smoothstep(0.018, 0.022, edge).oneMinus().mul(material.turned)
   const shade = smoothstep(0, 0.004, edge.sub(0.021).abs()).oneMinus().mul(material.turned)
   material.colorNode = printed(material, material.print, at.x, at.y, grain, band)
-    .mul(float(1).sub(weave.mul(0.06)).sub(ribs.mul(0.21)).sub(ridge).sub(turn.mul(0.18)).sub(shade.mul(0.23)))
+    .mul(float(1).sub(weave.mul(0.06)).sub(ribs.mul(0.21)).sub(ridge).sub(armhole.mul(0.29)).sub(turn.mul(0.18)).sub(shade.mul(0.23)))
   material.receivedShadowPositionNode = offSurface()
   // from inside, the cloth sees little but itself and the body
   material.aoNode = mix(INSIDE, 1, outside)
@@ -245,11 +246,13 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton) {
   const dyed = printed(material, material.print, here.x, sock ? here.y.mul(1.6) : here.z.mul(2.4))
   const cap = smoothstep(0, 0.0015, trim.z).mul(smoothstep(0.15, 0.25, trim.z).oneMinus())
   const color = sock ? dyed : mix(dyed, dyed.mul(0.64), cap)
-  const thread = stripe(here.x.add(here.z), 0.004, 0.36)
-  const seam = sock ? smoothstep(0.03, 0.032, trim.z).oneMinus().mul(thread).mul(0.24) :
+  const thread = stripe(atan(here.x.abs().sub(trim.x), here.z).mul(0.062), TURN * 0.062 / 88, 0.36)
+  const seam = sock ? smoothstep(0.03, 0.032, trim.z).oneMinus().mul(thread.mul(0.28).add(0.055))
+    .add(smoothstep(0.0001, 0.0014, trim.z.sub(0.032).abs()).oneMinus().mul(0.27)) :
     smoothstep(0.0004, 0.0016, trim.z.add(0.005).abs()).oneMinus().mul(0.28)
       .add(smoothstep(0.0002, 0.001, trim.z.sub(0.003).abs()).oneMinus().mul(stripe(here.x, 0.004, 0.7)).mul(0.46))
-  material.colorNode = mix(color, vec3(0.98, 0.91, 0.78), trim.y).mul(trim.x).mul(seam.oneMinus())
+  const rib = sock ? smoothstep(0.03, 0.032, trim.z).oneMinus() : float(0)
+  material.colorNode = (sock ? mix(color, uniform(material.color), rib) : mix(color, vec3(0.98, 0.91, 0.78), trim.y).mul(trim.x)).mul(seam.oneMinus())
   material.receivedShadowPositionNode = offSurface()
   const mesh = new THREE.SkinnedMesh(geometry, material)
   mesh.name = layer.slot

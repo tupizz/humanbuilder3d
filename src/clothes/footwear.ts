@@ -42,7 +42,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       else lists[level].push(a, b, c, a, c, d)
     }
     // Work from the actual shoe on this foot. Keep the sole at the same ground contact as the foot solver.
-    const around = ring / 2
+    const around = ring
     const ankle = rest[foot], height = ankle[1] + (short ? 0.106 : 0.048) * size
     // Fit the top to the actual calf. A shoe opening projected upwards gapes behind the leg.
     const section: number[] = []
@@ -52,7 +52,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
     const center = (k: number) => section.length ? section.reduce((s, v) => s + skin[v + k], 0) / section.length : ankle[k]
     const cx = center(0), cz = center(2)
     const sections = Array.from({ length: around }, (_, i) => {
-      const k = 2 * i, z = p(sole, k, 2), t = (z - heel) / (tip - heel)
+      const k = i, z = p(sole, k, 2), t = (z - heel) / (tip - heel)
       const back = smooth(0.5, 0.05, t), front = smooth(0.72, 1, t)
       const soleY = (boot ? 0.025 + 0.012 * back : 0.021 + 0.009 * back) * size
       const outline = (y: number, out: number): Point => [
@@ -106,7 +106,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       return { rows, ids }
     })
     for (let l = 0; l < 3; l++) {
-      const by = [1, 2, 3][l], rows = sections[0].rows.length
+      const by = [1, 4, 6][l], rows = sections[0].rows.length
       const draw = l === 0 ? Array.from({ length: rows }, (_, i) => i) :
         [0, 2, ...(l === 1 ? [3] : []), 4, 6, 8, 10, ...(boot ? [12, 14] : []), rows - 1]
       for (let i = 0; i < around; i += by) {
@@ -126,7 +126,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       const center = along(around / 2), width = (0.027 - 0.009 * smooth(7, 11, v)) * size, target = center[0] + side * u * width
       const sign = Math.sign(u) || 1
       let a = center, b = center
-      for (let i = 1; i <= 7; i++) {
+      for (let i = 1; i <= 14; i++) {
         b = along(around / 2 - sign * i)
         if ((b[0] - target) * side * sign >= 0) break
         a = b

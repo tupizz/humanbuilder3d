@@ -25,7 +25,7 @@ export function layers({ joined, rest }: Body, style: Style): Layers {
     const hose = cut(region, (a) => a.reduce((s, [v, w]) => s + w * (p[v * 3 + 1] - from(v)), 0))
     pattern = cut(hose, (a) => top - a.reduce((s, [v, w]) => s + w * p[v * 3 + 1], 0))
   }
-  const covered = (v: number) => v >= first ? style.shoe !== 'plain' : p[v * 3 + 1] < (sock ? top : boot ? shaft - 0.013 : 0)
+  const covered = (v: number) => v >= first ? style.shoe !== 'plain' : p[v * 3 + 1] < (sock ? top - 0.014 : boot ? shaft - 0.013 : 0)
   const hidden = Uint8Array.from({ length: indices.length / 3 }, (_, t) => +(covered(indices[3 * t]) && covered(indices[3 * t + 1]) && covered(indices[3 * t + 2])))
   return { style, sock: pattern, hidden }
 }
@@ -46,13 +46,13 @@ function stockings(pattern: Pattern, body: Body, style: Style): Layer {
   const goal = skin.map((p, i) => {
     const k = i % 3, y = skin[i - k + 1], { center, floor } = feet[+(skin[i - k] < 0)]
     const lip = boot ? center[1] + 0.11 : floor(skin[i - k + 2]) + (style.shoe === 'trainer' ? 0.012 : 0)
-    const tuck = smooth(lip + 0.013, lip - 0.004, y)
+    const tuck = smooth(lip + 0.022, lip - 0.012, y)
     const ease = 0.0028 + smooth(top - 0.031, top - 0.018, y) * 0.002
     if (k === 1) return end.has((i / 3) | 0) ? top : Math.min(y + normal[i] * ease, top - 0.0002)
-    return p + normal[i] * ease + tuck * (center[k] - p) * 0.32
+    return p + normal[i] * ease + tuck * (center[k] - p) * 0.23
   })
-  const g = sew(pattern, body, goal, hold, skin, normal, edge.map((ring) => ({ ring, rows: [[0, 0.004]], seamed: true })), new Uint8Array(n), (b) => b)
-  const trim = Float32Array.from(g.positions, (_, i) => i % 3 === 0 ? 1 : i % 3 === 1 ? 0 : g.fromEdge[(i / 3) | 0])
+  const g = sew(pattern, body, goal, hold, skin, normal, edge.map((ring) => ({ ring, rows: [[0, 0.004]], seamed: true })), new Uint8Array(n), (b) => b, undefined, [], undefined, true)
+  const trim = Float32Array.from(g.positions, (_, i) => i % 3 === 0 ? Math.abs(feet[+(g.positions[i] < 0)].center[0]) : i % 3 === 1 ? 0 : Math.max(0, top - g.positions[i - 1]))
   const outer = g.indices.subarray(0, g.outerIndices)
   return { slot: 'socks', positions: g.positions, skinIndex: g.skinIndex, skinWeight: g.skinWeight, lists: [g.indices, outer, outer], trim, from: g.from }
 }

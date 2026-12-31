@@ -1,4 +1,5 @@
 /** What every garment shares: how cloth hangs round an axis, lies over the skin, ends in a hem and follows the bones. */
+import { fair } from './edges.ts'
 import { BONES } from '../body/skeleton.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
@@ -99,6 +100,7 @@ export function everyShare({ start, vertex, share }: Anchors, tell: (anchor: num
 }
 
 export interface Garment {
+  hems?: number[][]
   positions: Float32Array
   indices: Uint32Array
   skinIndex: Uint16Array
@@ -151,7 +153,7 @@ export interface Overlay { triangles: number[]; seam: number[]; edge: number[]; 
 export const HEM: Hem['rows'] = [[0.0014, 0.0008], [0.0016, 0.0026], [0, 0.0042], [-0.025, 0.0065]]
 
 /** `goal` is where each vertex would hang by itself and `hold` how much it insists; at 1 it is taken at its word, skin or no skin. */
-export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold: Float32Array, skin: Float32Array, normal: Float32Array, hems: Hem[], isBand: Uint8Array, boneOf: (bone: number, vertex: number) => number, side?: Float32Array, seams: number[][] = [], overlay?: Overlay): Garment {
+export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold: Float32Array, skin: Float32Array, normal: Float32Array, hems: Hem[], isBand: Uint8Array, boneOf: (bone: number, vertex: number) => number, side?: Float32Array, seams: number[][] = [], overlay?: Overlay, smoothHems = false): Garment {
   const { anchors, corners } = pattern, n = anchors.length, p = joined.positions, arm = mean(pattern, shareOf(joined, ARM))
   const near: Set<number>[] = Array.from({ length: n }, () => new Set())
   corners.forEach((a, i) => { const b = corners[i % 3 === 2 ? i - 2 : i + 1]; near[a].add(b); near[b].add(a) })
@@ -179,6 +181,8 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
     }
     q.set(next)
   }
+  const edges = smoothHems ? [...hems.filter((h) => h.seamed).map((h) => h.ring), ...seams] : undefined
+  if (edges) for (const ring of edges) fair(q, ring)
   const positions = [...q], from = anchors.slice(), on: Anchor[] = [], inwards: number[] = [], indices = corners.slice(), band = [...isBand], bones: Map<number, number>[] = anchors.map((a, i) => {
     const sum = new Map<number, number>()
     for (const [v, w] of a) for (let k = v * 4; k < v * 4 + 4; k++) { const b = boneOf(joined.skinIndex[k], i); sum.set(b, (sum.get(b) ?? 0) + w * joined.skinWeight[k]) }
@@ -282,5 +286,5 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
     covered[v] = +(between || border.every((b) => (p[v * 3] - skin[b * 3]) ** 2 + (p[v * 3 + 1] - skin[b * 3 + 1]) ** 2 + (p[v * 3 + 2] - skin[b * 3 + 2]) ** 2 > 0.03 ** 2))
   }
   const hidden = Uint8Array.from({ length: joined.indices.length / 3 }, (_, t) => covered[joined.indices[t * 3]] && covered[joined.indices[t * 3 + 1]] && covered[joined.indices[t * 3 + 2]])
-  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), skinIndex, skinWeight, band: Uint8Array.from(band), from: flat(from), turnedIn: { on: flat(on), inward: Float32Array.from(inwards) }, hidden, under: Uint8Array.from(covered, (_, v) => +own.has(v)), outer: n, outerIndices: corners.length, fromEdge, arm }
+  return { hems: edges, positions: Float32Array.from(positions), indices: Uint32Array.from(indices), skinIndex, skinWeight, band: Uint8Array.from(band), from: flat(from), turnedIn: { on: flat(on), inward: Float32Array.from(inwards) }, hidden, under: Uint8Array.from(covered, (_, v) => +own.has(v)), outer: n, outerIndices: corners.length, fromEdge, arm }
 }
