@@ -4,7 +4,7 @@ import { grounded, POSES } from '../body/poses.ts'
 import { relax, relaxed } from '../body/relax.ts'
 import { restJoints } from '../body/rig.ts'
 import { MARK } from '../body/skin.ts'
-import { clothesOf, personOf, readCharacter, type Character } from '../character/character.ts'
+import { CharacterError, clothesOf, personOf, readCharacter, type Character } from '../character/character.ts'
 import { PIECES, type MoveName } from '../character/lists.ts'
 import { facing, fitter } from '../clothes/moves.ts'
 import { creased, outfit } from '../clothes/outfit.ts'
@@ -43,9 +43,25 @@ for (const place of Object.keys(fittedPieces) as (keyof typeof fittedPieces)[]) 
   if (entries.length === 1) implemented.set(place, entries[0][0])
 }
 
+// A field can be newer than the sheet reader too. Keep its structured problems
+// and identify the garment even when the reader rejects the sheet first.
+function sheetForExport(source: Character | string) {
+  try { return readCharacter(source) }
+  catch (error) {
+    if (!(error instanceof CharacterError) || !error.problems.some(p => p.path.startsWith('clothes.'))) throw error
+    const { clothes } = typeof source === 'string' ? JSON.parse(source.replace(/^\ufeff/, '')) : source
+    throw new CharacterError(error.problems.map(problem => {
+      const place = /^clothes\.([^.]+)\./.exec(problem.path)?.[1]
+      const piece = place && implemented.get(place)
+      if (!piece || clothes?.[place]?.piece !== piece) return problem
+      return { ...problem, message: `For "${piece}", ${problem.message}` }
+    }))
+  }
+}
+
 /** Make a portable, self-contained character from a versioned sheet. */
 export async function exportGLB(source: Character | string, options: ExportOptions = {}) {
-  const character = readCharacter(source), { selections, skipped } = requested(await allowed(), character.move, options.moves)
+  const character = sheetForExport(source), { selections, skipped } = requested(await allowed(), character.move, options.moves)
   const level = sizes.indexOf(options.size ?? 'close'), poseName = options.pose ?? 'stand'
   if (level < 0) throw new RangeError('Size must be close, medium or far.')
   if (poseName !== 'stand' && poseName !== 'armsUp') throw new RangeError('Pose must be stand or armsUp.')

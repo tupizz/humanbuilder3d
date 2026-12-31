@@ -19,6 +19,11 @@ test('a valid new garment cannot disappear from the GLB or turn into the default
 test('a newly accepted garment field must not disappear during export', async () => {
   const module = await import('../character/character.ts')
   const sheet = createCharacter({ person: { seed: 7 }, clothes: { top: { piece: 'tshirt' } } })
+  const invalid = structuredClone(sheet)
+  Object.assign(invalid.clothes.top, { missingField: 'stripes' })
+  for (const source of [invalid, JSON.stringify(invalid)]) {
+    await expect(exportGLB(source)).rejects.toMatchObject({ name: 'CharacterError', message: expect.stringMatching(/tshirt.*missingField/) })
+  }
   // Simulate the next sheet reader accepting a patterned garment.
   Object.assign(sheet.clothes.top, { pattern: 'stripes' })
   const reader = vi.spyOn(module, 'readCharacter').mockReturnValue(sheet)
