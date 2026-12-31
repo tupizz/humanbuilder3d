@@ -6,6 +6,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type BrowserContextOptions, type Page } from 'playwright'
+import { fromLink, personOf, weigh } from '../../src/index.ts'
 import { serve } from '../serve.ts'
 import { CAST, FIRST } from './cast.ts'
 import { drawing } from './letters.ts'
@@ -211,6 +212,30 @@ const tasks: [string, () => Promise<void>][] = [
     say(where, seen.join(' | '))
     await context.close()
   }])),
+  ['create a character', async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...touch(390) }), page = await context.newPage(), star = CAST.at(-1)!
+    page.on('pageerror', (e) => wrong.push(`create a character: ${e.message}`))
+    await page.goto(`${server.base}/pt`)
+    await until(page)
+    await page.locator('.cast label').nth(CAST.indexOf(star)).tap()
+    await page.waitForFunction('!document.documentElement.classList.contains("changing")', undefined, { timeout: 60_000 })
+    const said = { height: 1.9, weight: 95, age: 60 }
+    await page.evaluate((said) => { for (const [id, value] of Object.entries(said)) { const input = document.querySelector<HTMLInputElement>(`#${id}`)!; input.value = String(value); input.dispatchEvent(new Event('input', { bubbles: true })) } }, said)
+    // both buttons lead to the person as they are by now
+    const links = await page.locator(`.acts .create.of-${star.id}, .panel a`).evaluateAll((all) => all.map((a) => a.getAttribute('href')))
+    if (links.length !== 2 || links[0] !== links[1]) wrong.push(`create a character: the buttons lead to ${links.join(' and ')}`)
+    await page.locator(`.acts .create.of-${star.id}`).tap()
+    await page.waitForURL((url) => url.pathname === '/demo')
+    await page.locator('canvas[aria-busy=false]').waitFor({ timeout: 90_000 })
+    const there = fromLink(page.url()), here = star.character, name = await page.locator('main .name').inputValue()
+    const wanted = { name: here.name, clothes: here.clothes, mood: here.mood, move: here.move, ...said }, got = { name: there.name, clothes: there.clothes, mood: there.mood, move: there.move, height: there.person.height, weight: Math.round(weigh(personOf(there))), age: there.person.age }
+    if (JSON.stringify(wanted) !== JSON.stringify(got)) wrong.push(`create a character: ${JSON.stringify(got)} came, and it was ${JSON.stringify(wanted)}`)
+    if (there.person.seed !== here.person.seed || name !== here.name) wrong.push(`create a character: ${name} with seed ${there.person.seed}`)
+    await page.waitForTimeout(1500)
+    await photo(page, 'create')
+    say('create a character', JSON.stringify(got))
+    await context.close()
+  }],
   ['keys', async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
     await page.goto(server.base)
