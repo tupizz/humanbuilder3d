@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
@@ -37,5 +37,23 @@ export async function session(t: TestContext, probe = false) {
     assert.equal(result.isError, true, args[0])
     assert.match(JSON.stringify(result.content), pattern)
   }
-  return { client, ok, error, root, dir }
+  const proof = process.env.AGENT_PROOF ?? root
+  await mkdir(proof, { recursive: true })
+  const capture = async (name: string, args: Record<string, unknown>, stem: string, count = 1) => {
+    const start = performance.now()
+    const images = (await ok(name, args)).filter((item) => item.type === 'image')
+    console.log(stem, Math.round(performance.now() - start), 'ms')
+    assert.equal(images.length, count)
+    assert.equal(new Set(images.map((im) => im.data)).size, count)
+    for (const [i, im] of images.entries()) {
+      assert.equal(im.mimeType, 'image/png')
+      const png = Buffer.from(im.data, 'base64')
+      assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a')
+      assert(png.length > 30000)
+      if (typeof args.file === 'string') assert.deepEqual(await readFile(join(root, args.file)), png)
+      await writeFile(join(proof, stem + (count > 1 ? '-' + i : '') + '.png'), png)
+    }
+    return images[0].data
+  }
+  return { client, ok, error, root, dir, proof, capture }
 }
