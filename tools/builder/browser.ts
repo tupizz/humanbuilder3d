@@ -189,7 +189,8 @@ try {
         const slider = page.getByRole('slider', { name: label })
         assert.match(await slider.getAttribute('aria-valuetext') ?? '', /%/)
         assert.doesNotMatch(await slider.evaluate((node) => node.parentElement!.innerText), /%/)
-        assert.match(await slider.evaluate((node) => getComputedStyle(node).backgroundImage), /linear-gradient.*rgb/)
+        assert.match(await slider.evaluate((node) => getComputedStyle(node).getPropertyValue('--tones')), /linear-gradient.*rgb/)
+        assert.equal(await slider.evaluate((node) => getComputedStyle(node).backgroundImage), 'none', 'only the rounded track paints the gradient')
       }
       await drag('Skin tone', 0.68)
       await shot('face')

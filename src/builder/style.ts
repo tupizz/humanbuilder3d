@@ -80,7 +80,7 @@ input[type=range] {
 }
 input[type=range]::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); border: 5px solid var(--accent); box-shadow: 0 1px 3px #0003 }
 input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--paper); border: 5px solid var(--accent) }
-input[type=range].pigment { grid-column: 2/-1; background: var(--tones) center / 100% 20px no-repeat }
+input[type=range].pigment { grid-column: 2/-1; background: none }
 .pigment::-webkit-slider-runnable-track { background: var(--tones); height: 20px; border-radius: 12px }
 .pigment::-moz-range-track { background: var(--tones); height: 20px; border-radius: 12px }
 input[type=range].pigment::-webkit-slider-thumb { margin-top: -3px; width: 26px; height: 26px; background: var(--tone); border: 3px solid var(--paper); box-shadow: 0 0 0 1px #0007, 0 1px 4px #0004 }
