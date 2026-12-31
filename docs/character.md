@@ -20,6 +20,38 @@ const human = await people.add(marta, { at: [1, 0, 0] })
 `createCharacter` works out the rest and writes every value into the character.
 `people.add` dresses them, puts their mood on their face and starts what they do.
 
+## The cast
+
+Eight characters come with the library, in an entry of their own:
+
+```ts
+import { cast } from 'humanbuilder3d/cast'
+import { createStudio, People } from 'humanbuilder3d/three'
+
+const studio = await createStudio(document.querySelector('canvas')!)
+const people = await People.create({ renderer: studio.renderer, camera: studio.camera })
+studio.scene.add(people.object)
+studio.onFrame((ms) => people.update(ms))
+
+const { character, color, text } = cast.find(({ id }) => id === 'iris')!
+const iris = await people.add(character)
+Object.assign(document.body.style, { background: color, color: text })
+```
+
+| Name | Age | Height | Hair | Mood | `color` |
+| --- | --- | --- | --- | --- | --- |
+| Lila (`lila`) | 19 | 1.58 m | `afro` | `grin` | `#f5b52e` |
+| Oscar (`oscar`) | 64 | 1.84 m | `crop` | `laugh` | `#2a62ad` |
+| Iris (`iris`) | 45 | 1.78 m | `ponytail` | `attention` | `#14635a` |
+| Dario (`dario`) | 51 | 1.66 m | `slickback` | `attention` | `#ee7a3c` |
+| Alma (`alma`) | 80 | 1.50 m | `bun` | `calm` | `#a98fe0` |
+| Hugo (`hugo`) | 24 | 1.95 m | `quiff` | `worry` | `#a6c34a` |
+| Clara (`clara`) | 34 | 1.65 m | `lob` | `smile` | `#b3264f` |
+| Nilo (`nilo`) | 37 | 1.73 m | `locs` | `doubt` | `#ead9b6` |
+
+`color` is for the page around them, and `text` is dark or light, whichever reads well on it.
+The files are in the package too, such as `humanbuilder3d/cast/iris.json`, to begin a character of your own from.
+
 ## Save and open
 
 ```ts
