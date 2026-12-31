@@ -7,7 +7,7 @@ import { clamp, smoothstep } from '../head/math.ts'
 import type { Person } from '../person/person.ts'
 import { cross, lerp, normalize, type Vec3 } from '../person/vec.ts'
 import type { Whole } from '../person/whole.ts'
-import { GRAIN, skinGrain } from '../skin/grain.ts'
+import { COARSE_TILE, GRAIN, skinGrain } from '../skin/grain.ts'
 import type { SkinPaint } from '../skin/paint.ts'
 import { irisColor } from '../viewer/face/look.ts'
 import type { Document, Surface } from './glb.ts'
@@ -32,7 +32,7 @@ function tile(n: number, sample: (x: number, y: number) => number[]) {
   return png(n, n, pixels)
 }
 
-let grain: ReturnType<typeof skinGrain> | undefined
+let blotches: Uint8Array | undefined
 export const SPAN = 0.34
 /** Skin pigment is interpolated in linear light. The texture carries detail smaller than a triangle. */
 export function complexion(whole: Whole, level: number) {
@@ -41,10 +41,12 @@ export function complexion(whole: Whole, level: number) {
     x: (head.positions[on * 3] + by[0]) / SPAN + 0.5, y: 0.5 - (head.positions[on * 3 + 1] + by[1] - head.origin[1]) / SPAN,
     r: radius / SPAN, tone,
   }))
-  const { coarse, fine } = grain ??= skinGrain()
+  // The UV spans 34 cm at every resolution. Pore slopes are too fine to bake into this map.
+  const coarse = blotches ??= skinGrain().coarse
+  const at = Uint16Array.from({ length: n }, (_, i) => Math.floor(i * SPAN * GRAIN / (n * COARSE_TILE)) % GRAIN)
   return tile(n, (x, y) => {
-    const i = 4 * ((y % GRAIN) * GRAIN + x % GRAIN)
-    let c = 250 + (coarse[i + 2] - 128) * 0.09 - Math.abs(fine[i] - 128) * 0.32
+    const i = 4 * (at[y] * GRAIN + at[x])
+    let c = 248 + (coarse[i + 2] - 128) * 0.09
     for (const mark of marks) {
       const dx = x / n - mark.x, dy = y / n - mark.y
       c *= 1 - 0.48 * mark.tone * smoothstep(1.05, 0.05, (dx * dx + dy * dy) / (mark.r * mark.r))
