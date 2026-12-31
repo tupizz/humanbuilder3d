@@ -67,6 +67,29 @@ func animate(map: BoneMap, skeleton: Skeleton3D, player: AnimationPlayer, stem: 
     results["native"] = {"slot": "LeftUpperArm", "joint": joint, "handMM": travel * 1000}
     await capture(stem + "-native.godot.png")
 
+# A static clip can lose its tracks on import. Starting in the default pose would hide that.
+func walk_then_stand(skeleton: Skeleton3D, player: AnimationPlayer, positions: Dictionary, stem: String) -> void:
+    if not check(player.has_animation(&"walk") and player.has_animation(&"stand"), "Missing walk or stand"):
+        return
+    var errors := {}
+    for clip in [&"walk", &"stand"]:
+        player.play(clip)
+        player.seek(player.get_animation(clip).length * 0.25, true)
+        player.pause()
+        skeleton.force_update_all_bone_transforms()
+        var worst := 0.0
+        for joint in positions:
+            var id := skeleton.find_bone(joint)
+            if id < 0:
+                continue
+            var at := skeleton.global_transform * skeleton.get_bone_global_pose(id).origin
+            worst = maxf(worst, 1000.0 * at.distance_to(vector(positions[joint])))
+        errors[clip] = worst
+    results["walkThenStandMM"] = errors
+    check(errors[&"walk"] > 20.0, "Walk never left the standing pose")
+    check(errors[&"stand"] < 1.0, "Stand did not restore every joint after walk")
+    await capture(stem + "-after-walk.godot.png")
+
 func render(model: Node, skeleton: Skeleton3D, player: AnimationPlayer, path: String, map: BoneMap) -> void:
     var wanted := read(path)
     var folder := Node3D.new()
@@ -121,6 +144,7 @@ func render(model: Node, skeleton: Skeleton3D, player: AnimationPlayer, path: St
     check(worst < 1.0, "A joint differs by over 1 mm in " + path)
     await capture(path.replace(".joints.json", ".godot.png"))
     if path.ends_with("/stand-stand.joints.json"):
+        await walk_then_stand(skeleton, player, wanted.positions, directory.path_join("stand"))
         await animate(map, skeleton, player, directory.path_join("stand"))
     folder.free()
 
