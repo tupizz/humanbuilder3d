@@ -4,7 +4,7 @@ import { clothesOf, createStudio, People, type Character, type Human } from '../
 import type { Answer } from '../src/worker/people.ts'
 
 export type View = 'face' | 'body' | 'back' | 'pose'
-export interface Shot { character: Character; view: View; seconds: number }
+export interface Shot { character: Character; view: View; seconds: number; waitForEyes: boolean }
 declare global {
   interface Window { take(shot: Shot): Promise<void> }
 }
@@ -71,10 +71,15 @@ function frame(human: Human, view: View) {
 // Both eyes recede together. Allow for two slow blinks in a row.
 let eye: Object3D, openZ: number
 function finishBlink() {
-  for (let i = 0; i < 60 && eye.position.z < openZ; i++) people.step(1 / 30)
+  let steps = 0
+  while (steps < 60 && eye.position.z < openZ) {
+    people.step(1 / 30)
+    steps++
+  }
+  return steps / 30
 }
 
-window.take = async ({ character, view, seconds }) => {
+window.take = async ({ character, view, seconds, waitForEyes }) => {
   const { move, ...standing } = character
   if (!human || !last || !sameFigure(last, character)) {
     if (human) people.remove(human)
@@ -110,9 +115,8 @@ window.take = async ({ character, view, seconds }) => {
   }
   last = character
   people.step(seconds - elapsed)
-  // A previous pose can leave the eyes shut even on a face with no mood.
-  if (!move) finishBlink()
   elapsed = seconds
+  if (waitForEyes) elapsed += finishBlink()
   frame(human, view)
   draw(performance.now())
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
