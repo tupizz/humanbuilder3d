@@ -94,8 +94,21 @@ function measure(id: number) {
         hem: deviation(top.positions, [edge.hem], top.indices),
         legs: deviation(legs.positions, pattern.trousers.legs, legs.indices),
       }
+      if (start === 27 && process.env.FORK) {
+        // Measure the overlap of the two inner panels where the legs are separate.
+        const side = [-1, 1].map((s) => ({ ...legs, indices: indices(low, (t) => [0, 1, 2].every((k) => {
+          const v = low[t * 3 + k]
+          return trousers.leg[v] === s && legs.rest[v * 3 + 1] < trousers.fork - 0.025
+        })) }))
+        // The two inside panels face each other. Reverse the measuring ray on the opposite leg.
+        const panel = side[1], reverse = panel.indices.slice()
+        for (let t = 0; t < reverse.length; t += 3) [reverse[t], reverse[t + 1]] = [reverse[t + 1], reverse[t]]
+        const cross = ruler({ ...panel, indices: reverse })(side[0], (v) => Math.abs(legs.rest[v * 3]) < 0.045)
+        console.log('fork', id, name, frame, cross.mm, cross.where)
+      }
       const over = ruler(top), below = ruler(legs)
-      const padded = start === 0 ? ruler({ ...legs, positions: points(opening(buffer.slice(first)), trousers.skinIndex, trousers.skinWeight) }) : below
+      const padded = start % 18 === 0 ? ruler({ ...legs, paired: true, positions: points(opening(buffer.slice(first)), trousers.skinIndex, trousers.skinWeight) }) : below
+      const pantsLeg = start % 18 === 0 ? ruler({ ...legs, paired: true }) : below
       const torso: Checks = {
         top: over(skin, (v) => !!shirt.under[v]),
         neck: over({ positions: head, rest: shape.worn.positions, indices: neckIndex }, (v) => shape.worn.positions[v * 3 + 1] < rest[at('neck_01')][1] + (worn.long ? 0.074 : 0.03)),
@@ -134,7 +147,7 @@ function measure(id: number) {
           checks.instep = upper(sock, (v) => line(sock!.rest, v), [legs])
         } else checks.instep = upper(bareLeg, (v) => line(body.positions, v), [legs])
         if (!style.short) {
-          const pants = style.shoe === 'plain' ? below : padded
+          const pants = style.shoe === 'plain' ? pantsLeg : padded
           if (sock) checks.cuff = pants(sock, (v) => sock!.rest[v * 3 + 1] > worn.ankle[0], [shoe])
           checks.boot = pants(shoe, (v) => shoe.rest[v * 3 + 1] > worn.ankle[0] && shoe.rest[v * 3 + 2] < 0.075)
         }

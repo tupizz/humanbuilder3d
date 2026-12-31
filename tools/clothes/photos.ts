@@ -52,6 +52,22 @@ for (const [name, i, outfit, action, frame, y, angle] of [
   const take = film(i).find((r) => r.name === action && r.frame === frame)!
   shots[name] = { who: [sample(i, outfit, true)], pose: take.pose, aim: [0, y, 0.09], wide: 0.84, angle, level: 0 }
 }
+const movie = !!process.env.FILM
+if (movie) {
+  mkdirSync('out/film', { recursive: true })
+  const takes = [12, 15].map((i) => poses(bodies[i], shapeWhole(data, base, plan, bodies[i]).measures, 60))
+  let frame = 0
+  for (const name of ['walk', 'crouch', 'raise']) {
+    const clips = takes.map((f) => f.filter((p) => p.name === name))
+    const count = Math.max(...clips.map((c) => c.length))
+    for (let i = 0; i < count; i++) {
+      const pose = clips.map((c) => c[Math.min(i, c.length - 1)].pose)
+      const number = String(frame++).padStart(4, '0')
+      shots[number] = { who: [...first, ...first], pose: [...pose, ...pose], reverse: 2, aim: [0, name === 'raise' ? 1.15 : 0.9, 0], angle: 0, wide: name === 'raise' ? 2.49 : 1.98, level: 0, space: name === 'raise' ? 1.78 : 0.92 }
+    }
+    console.log(name, count, 'frames')
+  }
+}
 const gl = process.argv.includes('gl')
 mkdirSync('out/pr', { recursive: true })
 const server = await createServer({ optimizeDeps: { entries: [], include: ['three', 'three/webgpu', 'three/tsl'], noDiscovery: true }, server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
@@ -59,16 +75,16 @@ await server.listen()
 try {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
   try {
-    const page = await browser.newPage({ viewport: { width: 944, height: 1000 } })
+    const page = await browser.newPage({ viewport: movie ? { width: 1280, height: 520 } : { width: 944, height: 1000 } })
     page.on('pageerror', (e) => console.error(e.message))
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(m.text().slice(0, 1200)) })
     await page.goto(server.resolvedUrls!.local[0] + 'tools/clothes/show.html' + (gl ? '?gl' : ''))
     await page.waitForFunction('!!window.show', undefined, { timeout: 120_000 })
     for (const [name, spec] of Object.entries(shots)) {
-      if (!selected(name)) continue
+      if (movie ? !/^\d{4}$/.test(name) : !selected(name)) continue
       const { levels, image, distance } = await page.evaluate((s) => window.show(s), spec)
       console.log(name, levels, distance)
-      writeFileSync('out/pr/' + name + (gl ? '-gl' : '') + '.png', Buffer.from(image.split(',')[1], 'base64'))
+      writeFileSync((movie ? 'out/film/' : 'out/pr/') + name + (gl ? '-gl' : '') + '.png', Buffer.from(image.split(',')[1], 'base64'))
     }
   } finally { await browser.close() }
 } finally { await server.close() }

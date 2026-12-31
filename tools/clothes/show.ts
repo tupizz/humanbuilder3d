@@ -6,7 +6,7 @@ import { People } from '../../src/three/people.ts'
 import { createStudio } from '../../src/three/studio.ts'
 import type { OnStage } from '../../src/viewer/person/figure.ts'
 
-export interface Shot { who: Character[]; aim: [number, number, number]; wide: number; angle?: number; level?: 0 | 1 | 2; space?: number; distance?: number; pose?: Pose | Pose[] | 'nod' | 'turn' }
+export interface Shot { reverse?: number; who: Character[]; aim: [number, number, number]; wide: number; angle?: number; level?: 0 | 1 | 2; space?: number; distance?: number; pose?: Pose | Pose[] | 'nod' | 'turn' }
 BACKDROP.middle = '#e7eaed'
 BACKDROP.corner = '#b7c3cc'
 const canvas = document.querySelector('canvas')!, studio = await createStudio(canvas, { forceWebGL: location.search === '?gl' })
@@ -17,7 +17,7 @@ const people = await People.create({ renderer })
 scene.add(people.object)
 const stage = (globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE
 let last = '', posed = false
-async function show({ who, aim, wide, angle = 8, level, space = 0.74, pose, distance }: Shot) {
+async function show({ reverse, who, aim, wide, angle = 8, level, space = 0.74, pose, distance }: Shot) {
   const key = JSON.stringify([who, space])
   if (last !== key || (posed && !pose)) {
     for (const human of people.humans.values()) people.remove(human)
@@ -40,6 +40,7 @@ async function show({ who, aim, wide, angle = 8, level, space = 0.74, pose, dist
     }
     people.step(1 / 60)
   }
+  if (reverse) for (const [i, actor] of [...people.humans.values()].entries()) actor.object.rotation.y = i < reverse ? 0 : Math.PI
   posed = !!pose
   studio.look(aim, wide, angle)
   const { camera, controls } = studio
@@ -48,7 +49,7 @@ async function show({ who, aim, wide, angle = 8, level, space = 0.74, pose, dist
     if (distance < 1) { camera.fov = Math.atan(wide / (2 * distance)) * 360 / Math.PI; camera.updateProjectionMatrix() }
   }
   draw(performance.now())
-  draw(performance.now() + 16)
+  if (!reverse) draw(performance.now() + 16)
   return { distance: camera.position.distanceTo(controls.target), levels: who.map((c) => stage[c.person.seed].level.now), image: canvas.toDataURL() }
 }
 declare global { interface Window { show: typeof show } }
