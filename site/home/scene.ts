@@ -191,10 +191,21 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     tell()
     void say()
   })
+  /** Once they know how to move: the inside of a mouth is made by the same worker, and a tap on walking would wait for it. */
+  const settle = () => {
+    const mine = star
+    void human.ready.then(() => {
+      if (mine !== star) return
+      human.feel(star.character.mood.name, star.character.mood.strength)
+      void ahead()
+    })
+  }
   /** Somebody else: the page shows their name, color and picture with the tap, and they come in where the picture stands. */
   const pick = async () => {
     clearTimeout(soon)
     root.classList.add('changing')
+    // whoever comes begins with the face of their picture
+    human.feel(null)
     star = chosen()
     options = star.character.person
     clothes = clothesOf(star)
@@ -206,12 +217,11 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     const mine = person
     await follow().catch((why) => console.error(why))
     if (mine !== person) return
-    human.feel(star.character.mood.name, star.character.mood.strength)
     await drawn(studio)
     await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)))
     if (mine !== person) return
     root.classList.remove('changing')
-    void ahead()
+    settle()
   }
   hero.querySelector('.cast')!.addEventListener('change', () => void pick())
   return () => {
@@ -221,12 +231,11 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     fewerPixels(studio)
     tell()
     human.look(null)
-    human.feel(star.character.mood.name, star.character.mood.strength)
     createGaze(hero, canvas, studio, human, () => tall)
     // somebody else was chosen while this one was made
     if (star !== chosen()) return void pick()
     // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then,
     // but the one here learns to move first
-    void human.ready.then(() => void ahead())
+    settle()
   }
 }
