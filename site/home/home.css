@@ -4,14 +4,14 @@
 /* Posters: one flat color, words as large as the page, and people in front of them. */
 .home { --side: clamp(16px, 2.2vw, 32px); background: var(--field); }
 .home .bar { position: absolute; inset: 0 0 auto; background: none; color: var(--text); padding-inline: var(--side); }
-.home :is(.bar, .acts, .panel, .ways, .copy, summary), .license > div > p { font-family: Bricolage, -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-weight: 650; }
+.home :is(.bar, .acts, .panel, .failed, .ways, .copy, summary), .license > div > p { font-family: Bricolage, -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-weight: 650; }
 .home .bar .name { display: grid; place-items: center; height: 44px; }
 .home .bar nav > * { color: inherit; }
 .home .bar a:hover { text-decoration: underline; }
 .home :focus-visible { border-radius: 999px; }
 
 /* ---- the first screen, and the one below it: the same person, and what changes them comes up from under the cast */
-.hero { --panel: 232px; --c: min(100svh - clamp(88px, 14svh, 148px), 200vw); --band: calc(100svh - var(--c)); --letters: 64px; --tall: 44%; position: relative; background: var(--field); color: var(--text); }
+.hero { --panel: 232px; --c: min(100svh - clamp(88px, 14svh, 148px), 200vw); --band: calc(100svh - var(--c)); --letters: 64px; --tall: 44%; --free: 96px; position: relative; background: var(--field); color: var(--text); }
 .moves .hero { height: calc(100svh + var(--panel) + 40svh); }
 /* no line of the color between this and what follows, where a pixel is cut in two */
 .hero + * { margin-top: -1px; }
@@ -75,14 +75,16 @@
 /* nobody can be changed without the scene */
 html:not(.moves) .panel { display: none; }
 /* the build may put making.css after this file */
-.hero .failed { position: absolute; z-index: 2; left: var(--side); right: var(--side); top: calc(100svh - var(--band) - 190px); margin: 0; max-width: 520px; padding: 14px 18px; border-radius: 18px; background: #17120f; color: #fff; font-size: 16px; }
-.hero .failed button { min-height: 44px; margin-left: 4px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; color: #17120f; }
+.hero .failed:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.hero .failed { position: absolute; z-index: 2; left: var(--side); right: var(--side); bottom: calc(var(--band) + var(--free)); max-width: 420px; margin: 0; padding: 10px 10px 10px 20px; border-radius: 28px; background: #17120f; color: #fff; font-size: 16px; }
+.hero .failed button { min-height: 44px; margin: 0; padding: 0 18px; border: 0; border-radius: 999px; background: #fff; color: #17120f; font: inherit; }
 
 @media (max-width: 699px) {
+  .hero { --free: 76px; }
   .acts { right: var(--side); bottom: calc(100% + 12px); gap: 8px; }
   /* eight of them beside each other, each with all of their hair */
   .cast img { bottom: 0; height: 88%; }
-  .acts a { flex: 1 1 auto; min-height: 52px; padding: 0 8px; font-size: 16px; }
+  .acts a { flex: 1 1 auto; min-height: 52px; padding: 0 6px; font-size: clamp(12px, 3.8vw, 16px); }
 }
 @media (min-width: 700px) {
   .hero { --panel: 116px; --letters: 72px; --tall: 74%; }
@@ -95,6 +97,7 @@ html:not(.moves) .panel { display: none; }
   .acts { bottom: calc(100% + 12px); flex-direction: column; }
   .acts a { min-height: 48px; padding: 0 13px; font-size: 14px; }
   .panel { padding-block: 4px; }
+  .hero .failed { left: auto; bottom: calc(var(--band) + 12px); }
 }
 
 /* ---- the posters */

@@ -43,7 +43,6 @@ requestAnimationFrame(() => setTimeout(async () => {
     making.ended(false)
     // the pictures of the cast still change, and what needs the scene goes
     root.classList.remove('moves', 'shown', 'gone', 'changing')
-    failed.querySelector('.why')!.textContent = why instanceof Error ? why.message : ''
     failed.hidden = false
     failed.querySelector('button')!.onclick = () => location.reload()
     console.error(why)

@@ -115,7 +115,7 @@ export function homePage(lang: Lang): string {
           </div>
         </div>
         <p class="said" role="status" data-making="${w.making}" data-ready="${w.ready}"></p>
-        <p class="failed" role="alert" hidden><span>${w.failed}</span> <span class="why"></span> <button type="button">${w.again}</button></p>
+        <p class="failed" role="alert" hidden><span>${w.failed}</span> <button type="button">${w.again}</button></p>
       </section>
       ${FILMS.filter(({ id }) => there(`${id}-${lang}.mp4`)).map((one) => film(one, lang)).join('')}
       ${RANGES.filter(({ id }) => there(`${id}.webp`)).map((one) => range(one, lang)).join('')}

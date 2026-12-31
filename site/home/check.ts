@@ -25,7 +25,7 @@ const say = (where: string, ...what: unknown[]) => console.log(where.padEnd(24),
 const until = (page: Page) => page.waitForFunction('window.SHOWN', undefined, { timeout: 90_000 })
 const photo = (page: Page, name: string) => (to ? page.screenshot({ path: join(to, `${name}.png`) }).then(() => {}) : Promise.resolve())
 
-/** In the page: what is cut, and what lies over the head. */
+/** In the page: what is cut (a phone's window grows with a page that is too wide, and its screen does not), and what lies over the head. */
 const fits = () => {
   const found: string[] = [], box = (e: Element) => e.getBoundingClientRect(), stage = box(document.querySelector('.stage')!)
   // as home/scene.ts frames everybody: the crown at 14 % and four fifths of the person from top to bottom
@@ -34,11 +34,12 @@ const fits = () => {
   for (const [name, e] of parts) {
     if (!e) { found.push(`${name} is not there`); continue }
     const b = box(e)
-    if (b.left < -0.5 || b.top < -0.5 || b.right > innerWidth + 0.5 || b.bottom > innerHeight + 0.5) found.push(`${name} is cut: ${[b.left, b.top, b.right, b.bottom].map(Math.round)}`)
+    if (e.matches('.acts a') && b.right > screen.width - 15.5) found.push(`${name} ends ${Math.round(screen.width - b.right)} px before the edge`)
+    if (b.left < -0.5 || b.top < -0.5 || b.right > screen.width + 0.5 || b.bottom > innerHeight + 0.5) found.push(`${name} is cut: ${[b.left, b.top, b.right, b.bottom].map(Math.round)}`)
     if (e.matches('a') && b.height < 40) found.push(`${name} is ${b.height} px tall`)
     if (name !== 'the name' && b.left < face.right && b.right > face.left && b.top < face.bottom && b.bottom > face.top) found.push(`${name} lies over the face`)
   }
-  if (document.documentElement.scrollWidth > innerWidth) found.push(`the page is ${document.documentElement.scrollWidth} wide`)
+  if (document.documentElement.scrollWidth > screen.width) found.push(`the page is ${document.documentElement.scrollWidth} wide`)
   return found
 }
 const ENDS = [['clara', 1.4], ['nilo', 2.08]] as const
@@ -62,7 +63,7 @@ const faceOf = async (share: number) => {
   })
   const face = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
   if (!xs.length) over.push('there is no head')
-  if (face[0] < 0 || face[1] < 0 || face[2] > innerWidth || face[3] > innerHeight) over.push(`the face leaves the window: ${face.map(Math.round)}`)
+  if (face[0] < 0 || face[1] < 0 || face[2] > screen.width || face[3] > innerHeight) over.push(`the face leaves the window: ${face.map(Math.round)}`)
   for (const e of document.querySelectorAll('.bar > *, .bar nav > *, .acts a, .panel, .cast, .failed:not([hidden]), .home section, .home .film')) {
     const b = e.getBoundingClientRect()
     if (e.contains(document.querySelector('.stage')) || !b.width || getComputedStyle(e).visibility === 'hidden') continue
@@ -177,7 +178,7 @@ const tasks: [string, () => Promise<void>][] = [
       const panel = document.querySelector<HTMLElement>('.panel')!
       scrollTo({ top: panel.offsetHeight + innerHeight * 0.3, behavior: 'instant' })
       await new Promise((next) => setTimeout(next, 700))
-      const found = [...panel.querySelectorAll('input, a, button')].filter((e) => { const b = e.getBoundingClientRect(); return b.top < 0 || b.bottom > innerHeight + 0.5 || b.left < 0 || b.right > innerWidth || b.height < 40 }).map((e) => `${e.id || 'the link'} of the panel is cut or small`)
+      const found = [...panel.querySelectorAll('input, a, button')].filter((e) => { const b = e.getBoundingClientRect(); return b.top < 0 || b.bottom > innerHeight + 0.5 || b.left < 0 || b.right > screen.width || b.height < 40 }).map((e) => `${e.id || 'the link'} of the panel is cut or small`)
       if (getComputedStyle(document.querySelector('.acts')!).visibility !== 'hidden') found.push('the buttons lie over the legs')
       const { scene, camera } = (window as unknown as { PERSONVIEW: { stage: { scene: { traverse(what: (o: { isBone?: boolean; name: string; matrixWorld: { elements: number[] } }) => void): void }; camera: { projectionMatrix: { elements: number[] }; matrixWorldInverse: { elements: number[] } } } } }).PERSONVIEW.stage
       const by = (m: number[], [x, y, z, w]: number[]) => [0, 1, 2, 3].map((i) => m[i] * x + m[i + 4] * y + m[i + 8] * z + m[i + 12] * w)
@@ -235,18 +236,20 @@ const tasks: [string, () => Promise<void>][] = [
     await photo(page, 'no-javascript-tapped')
     await context.close()
   }],
-  ['no scene', async () => {
-    const context = await flat.newContext({ viewport: { width: 390, height: 844 }, ...touch(390) }), page = await context.newPage()
-    await page.goto(server.base)
+  ...([[390, 844, '/'], [360, 740, '/pt'], [844, 390, '/pt'], [1440, 900, '/']] as const).map(([width, height, path]): [string, () => Promise<void>] => [`no scene, ${width}x${height}`, async () => {
+    const context = await flat.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage(), where = `no scene, ${width}x${height}`
+    await page.goto(server.base + path)
     await page.locator('.failed:not([hidden])').waitFor({ timeout: 60_000 })
     await page.waitForTimeout(500)
-    wrong.push(...(await page.evaluate(fits)).map((f) => `no scene: ${f}`))
-    const said = (await page.locator('.failed').boundingBox())!, buttons = (await page.locator('.acts').boundingBox())!
-    if (said.y < 844 * 0.4 || said.y + said.height > buttons.y || said.x < 0 || said.x + said.width > 390) wrong.push(`no scene: what went wrong is told at ${JSON.stringify(said)}`)
-    if (!await page.locator(`.figure .clip .of-${FIRST.id}`).isVisible()) wrong.push('no scene: no picture')
-    await photo(page, 'no-scene')
+    wrong.push(...(await page.evaluate(fits)).map((f) => `${where}: ${f}`))
+    // what went wrong is told on the screen, under the face and beside the buttons
+    const { x, y, width: w, height: h } = (await page.locator('.failed').boundingBox())!, stage = (await page.locator('.stage').boundingBox())!.height
+    const links = await page.locator('.acts a:visible, .cast label').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))
+    if (x < 0 || x + w > width || y < stage * 0.35 || links.some((b) => b.left < x + w && b.right > x && b.top < y + h && b.bottom > y)) wrong.push(`${where}: what went wrong is told at ${[x, y, w, h].map(Math.round)}`)
+    if (!await page.locator(`.figure .clip .of-${FIRST.id}`).isVisible()) wrong.push(`${where}: no picture`)
+    await photo(page, `no-scene-${width}x${height}`)
     await context.close()
-  }],
+  }]),
   ['what is copied', async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }), page = await context.newPage()
     for (const path of ['/', '/pt']) {
