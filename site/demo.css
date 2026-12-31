@@ -1,38 +1,14 @@
-/* What the site adds to the demo: the way home and the code of the person in sight. */
-#home { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 16px; display: flex; align-items: center; height: 50px; color: #f7f6f3; font-weight: 650; text-decoration: none; }
-#home:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-/* their words come with the script */
-:is(#take, #language):empty { visibility: hidden; }
-#take { position: absolute; top: max(8px, env(safe-area-inset-top)); right: 118px; border-color: transparent; background: rgb(247 246 243 / 0.85); }
-#stage:has(+ #sheet[hidden]) :is(#home, #take) { display: none; }
-#stage :focus-visible, #sheet :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-@media (max-width: 830px) {
-  #home { top: calc(max(8px, env(safe-area-inset-top)) + 57px); }
-  #take { top: calc(max(8px, env(safe-area-inset-top)) + 60px); }
-  #tabs:not(:empty) + #language { top: calc(max(8px, env(safe-area-inset-top)) + 60px); }
+body:has(> main) {
+  margin: 0; height: 100dvh; background: #2b2826; color: #f7f6f3;
+  display: grid; grid-template-rows: auto minmax(0,1fr);
+  padding-top: env(safe-area-inset-top);
+  font: 14px/1.2 system-ui, sans-serif;
 }
-/* the button for English is short */
-:lang(pt) #take { right: 98px; }
-/* the name of the site and both buttons side by side on a narrow phone */
-@media (max-width: 400px) { #take { padding: 0 10px; } }
-@media (max-width: 350px) {
-  #home, #take { font-size: 14px; }
-  #take { padding: 0 6px; }
-}
-#code { box-sizing: border-box; width: min(560px, calc(100vw - 32px)); max-height: 80dvh; padding: 16px; border: 0; border-radius: 18px; background: var(--paper); color: var(--on-paper); overflow: auto; }
-#code pre { margin: 0 0 12px; overflow-x: auto; font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; user-select: all; }
-#code::backdrop { background: rgb(0 0 0 / 0.5); }
-#making { position: fixed; inset: 0; z-index: 9; background: radial-gradient(85% calc(100dvh - var(--sheet)) at 50% calc((100dvh - var(--sheet)) * 0.36), #46423e, #2b2826); transition: opacity 0.35s linear; }
-#making.over { opacity: 0; pointer-events: none; }
-/* after a tap it stands in front of the people alone: whoever was there stays in sight, and the tabs and the controls in reach */
-#stage #making { position: absolute; z-index: auto; background: none; pointer-events: none; }
-/* exactly where #poster and the living person are: between the tabs and the sheet */
-#making .figure { top: var(--tabs); height: calc(100% - var(--tabs) - var(--sheet)); }
-/* whoever asked for less movement sees no line rise, so the one who was there steps back */
-@media (prefers-reduced-motion: reduce) { #stage #making { background: rgb(43 40 38 / 0.5); } }
-#making .none { display: none; }
-#making .failed { position: absolute; left: 0; right: 0; bottom: 24px; max-width: 520px; margin: 0 auto; width: calc(100% - 32px); }
-.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-:root { --paper-line: #dedbd5; --on-paper: #1d1c1a; }
-/* the problems of a character stand one below the other */
-#making .why { white-space: pre-line; overflow-wrap: anywhere; }
+nav { display: flex; align-items: center; justify-content: space-between; padding: 0 clamp(14px,5vw,26px); border-bottom: 1px solid #ffffff1a }
+nav a, nav button { display: flex; align-items: center; color: inherit; min-height: 44px; padding: 0; text-decoration: none; cursor: pointer }
+nav a { font-size: 16px; font-weight: 720; letter-spacing: -.6px }
+nav button { font: inherit; background: transparent; border: none }
+nav :hover { text-decoration: underline; text-underline-offset: 3px }
+body:has(> [role=alert]) { grid-template-rows: auto auto minmax(0,1fr) }
+body > [role=alert] { padding: 10px 18px; max-height: 25dvh; overflow: auto; white-space: pre-line; overflow-wrap: anywhere }
+body > [role=alert] button { display: block; min-height: 44px; margin-top: 8px }
