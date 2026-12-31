@@ -762,8 +762,12 @@ The engine checks the bearing again when the person stops walking, then on every
 Within 50 cm horizontally, the feet use their planned centre to measure direction so shifting weight does not reverse a short reach.
 Inside 25 cm, the arm aims 25 cm straight ahead at the target height and the feet hold their heading.
 This lasts until the horizontal distance reaches 30 cm.
+When the target lies within 50 cm of the pelvis in the horizontal plane, the arm, chest and head share a direction that changes by at most 120° per second after the first sample.
+This limit smooths the transition between the forward reach and the real target.
 The eyes still follow the original target.
 A change of more than 15° during a turn redirects the feet even if the new target lies within reach.
+The hand can rise during these corrections.
+If the new target lies within reach but more than 76° from the direction the feet were turning towards, the hand waits for the feet to turn back.
 A target more than 76° off centre prompts a turn before the reach.
 We allow a further 3° while the hand is up and resume at 68° during a turn to prevent repeated switches near the boundary.
 Crossing more than 10° to the other side prompts a change of hand.
