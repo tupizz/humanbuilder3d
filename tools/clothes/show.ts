@@ -49,7 +49,10 @@ async function show({ reverse, who, aim, wide, angle = 8, level, space = 0.74, p
     if (distance < 1) { camera.fov = Math.atan(wide / (2 * distance)) * 360 / Math.PI; camera.updateProjectionMatrix() }
   }
   draw(performance.now())
-  if (!reverse) draw(performance.now() + 16)
+  if (!reverse) {
+    renderer.updateFrame()
+    draw(performance.now() + 16)
+  }
   return { distance: camera.position.distanceTo(controls.target), levels: who.map((c) => stage[c.person.seed].level.now), image: canvas.toDataURL() }
 }
 declare global { interface Window { show: typeof show } }
