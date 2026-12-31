@@ -671,6 +671,8 @@ What somebody goes on doing, such as `{ name: 'walk', speed: 1.3 }`.
 type CharacterMove =
   | { name: 'walk'; speed?: number }
   | { name: 'run'; speed?: number }
+  | { name: 'wave'; width?: number }
+  | { name: 'talk';  }
   | { name: 'crouch'; depth?: number };
 ```
 
@@ -691,6 +693,20 @@ interface Actions {
       to?: Target;
       heading?: number;
       speed?: number;
+  };
+  // Greets with one hand. Width goes from 0 (small) to 1 (broad). Give a walking speed in m/s or continue an existing walk.
+  wave: {
+      width?: number;
+      side?: 'left' | 'right';
+      speed?: number;
+  };
+  // Points at a place in the world. A moving target is read on each tick.
+  point: {
+      to: Target;
+  };
+  // Gestures while talking. Start two people together with turns 0 and 1 to let them take turns.
+  talk: {
+      turn?: number;
   };
   // Turns on the spot toward a direction or a place.
   turn: {

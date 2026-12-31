@@ -211,6 +211,8 @@ Each place of the body takes one garment, with `piece` and `color`.
 | --- | --- | --- |
 | `walk` | Walks ahead. | `speed`: 0.2 to 2.5 m/s. Left out, this person walks and runs at their own pace. |
 | `run` | Runs ahead. | `speed`: 0.2 to 7 m/s. Left out, this person walks and runs at their own pace. |
+| `wave` | Greets with one hand. | `width`: 0 to 1. From a small wave to a broad one. |
+| `talk` | Gestures while speaking. |  |
 | `crouch` | Goes down and stays there. | `depth`: 0 to 1. How far down. Left out, all the way. |
 
 A move is something that a person can go on doing alone, anywhere.
