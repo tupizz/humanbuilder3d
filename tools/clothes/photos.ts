@@ -16,9 +16,14 @@ const shots: Record<string, Shot> = {
   neck: { who: first, aim: [0.37, 1.5, 0], wide: 0.51, angle: 50 },
   shorts: { who: first, aim: [0.37, 0.71, 0], wide: 0.62, angle: 0 },
   sleeve: { who: first, aim: [0.666, 0.97, 0], wide: 0.42, angle: 17 },
+  vest: { who: [sample(13, 9, true), sample(14, 19, true)], aim: [0, 0.91, 0], wide: 1.96, angle: 13, level: 0 },
+  shortSocks: { who: [sample(16, 12, true), sample(17, 31, true)], aim: [0, 1, 0], wide: 2.14, angle: 12, level: 0 },
+  original: { who: [sample(12, 0), sample(15, 0)], aim: [0, 0.9, 0], wide: 1.91, level: 0 },
   normal: { who: first, aim: [0, 0.9, 0], wide: 1.91, level: 1 },
   lightest: { who: first, aim: [0, 0.9, 0], wide: 1.91, level: 2 },
   distance: { who: first, aim: [0, 0.9, 0], wide: 1.91, distance: 10 },
+  tenNormal: { who: first, aim: [0, 0.9, 0], wide: 1.91, distance: 10, level: 1 },
+  tenFar: { who: first, aim: [0, 0.9, 0], wide: 1.91, distance: 10, level: 2 },
   turn: { who: first, aim: [0.37, 1.51, 0], wide: 0.49, angle: 10, pose: 'turn' },
   ankle40: { who: [sample(3, 31, true), sample(0, 12, true)], aim: [-0.37, 0.14, 0.025], wide: 0.36, distance: 0.4, angle: 16 },
   nod: { who: first, aim: [-0.37, 1.36, 0], wide: 0.46, angle: 54, pose: 'nod' },
@@ -39,6 +44,13 @@ for (const [name, frame, y, wide, angle] of [['walk', 28, 0.91, 1.98, 22], ['cro
   if (!selected(name)) continue
   const pose = [12, 15].map((i) => film(i).filter((r) => r.name === name && (frame < 0 || r.frame === frame)).at(-1)!.pose)
   shots[name] = { who: first, pose, aim: [0, y, 0], wide, angle, level: 0, space: 0.78 }
+}
+for (const [name, i, outfit, action, frame, y, angle] of [
+  ['waist3', 3, 27, 'crouch', 16, 0.68, 5], ['waist1', 1, 9, 'crouch', 17, 0.68, 14],
+  ['arm7', 7, 0, 'raise', 10, 1.53, -18], ['cuff7', 7, 6, 'run', 34, 0.27, 20],
+] as const) if (selected(name)) {
+  const take = film(i).find((r) => r.name === action && r.frame === frame)!
+  shots[name] = { who: [sample(i, outfit, true)], pose: take.pose, aim: [0, y, 0.09], wide: 0.84, angle, level: 0 }
 }
 const gl = process.argv.includes('gl')
 mkdirSync('out/pr', { recursive: true })

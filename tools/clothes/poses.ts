@@ -1,4 +1,4 @@
-import { grounded } from '../../src/body/poses.ts'
+import { grounded, POSES } from '../../src/body/poses.ts'
 import type { Pose } from '../../src/body/pose.ts'
 import { bone } from '../../src/body/skeleton.ts'
 import { record } from '../../src/motion/analyse.ts'
@@ -27,4 +27,13 @@ export function poses(person: Person, measures: Measures): Sample[] {
     result.push({ name: 'raise', frame: i, pose: grounded(measures, { l: { arm }, r: { arm } }) })
   }
   return result
+}
+
+/** A turn and a 34 degree nod, identical to the close views in the studio. */
+export function collarPoses(measures: Measures): Sample[] {
+  return Array.from({ length: fps + 1 }, (_, frame) => {
+    const lean = frame / fps
+    const pose = grounded(measures, { ...POSES.stand, neck: { flex: 0.35 * lean, twist: 0.28 }, head: { flex: 0.25 * lean, twist: 0.31 } })
+    return { name: 'nod', frame, pose }
+  })
 }

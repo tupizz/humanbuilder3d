@@ -22,7 +22,7 @@ import { shapeWhole } from '../../src/person/whole.ts'
 import { base, cut, data, folds, mark, plan } from '../levels/people.ts'
 import { bodies, outfits, sample } from './cases.ts'
 import { deviation, rim } from './edges.ts'
-import { poses } from './poses.ts'
+import { collarPoses, poses } from './poses.ts'
 import { ruler, type Hit, type Surface } from './ruler.ts'
 
 const design = patterns(data, cut)
@@ -35,7 +35,7 @@ function measure(id: number) {
   const fitting = { joined: body, rest, notch: measures.heights.suprasternale }
   const ankle = rest[at('foot_l')][1], knee = rest[at('calf_l')][1]
   const area = relaxed(body.positions, body.indices, rest, scale)
-  const take = poses(person, measures), film = take.filter(({ name, frame }, i) => !process.env.QUICK || name !== take[i + 1]?.name || frame % 6 === 0)
+  const take = process.env.HEAD_TEST ? collarPoses(measures) : poses(person, measures), film = take.filter(({ name, frame }, i) => process.env.FRAMES ? process.env.FRAMES.split(',').includes(name + frame) : !process.env.QUICK || name !== take[i + 1]?.name || frame % 6 === 0)
   const frames = film.map(({ pose, name, frame }) => {
     const world = forward(rest, pose), matrices = skinMatrices(rest, world), offset = new Float32Array(body.positions.length)
     fold(folds, world, scale, offset)
@@ -51,7 +51,7 @@ function measure(id: number) {
   const result: { outfit: number; name: string; frame: number; checks: Checks; edges: Edges }[] = []
   // Colors have no effect on geometry. Shoes and socks do not change the fit of the top and bottom.
   const footChecks = new Map<string, { checks: Checks; edges: Edges }>()
-  for (const start of [0, 9, 18, 27]) {
+  for (const start of process.env.HEAD_TEST ? [27] : [0, 9, 18, 27]) {
     const pattern = design(styleOf(sample(id, start).clothes)), worn = outfit(pattern, body, measures)
     const { shirt, trousers, hidden } = worn, first = shirt.positions.length
     const foldNeck = neckFold(worn), opening = legOpening(worn)
@@ -102,6 +102,14 @@ function measure(id: number) {
         bottom: below(skin, (v) => !!trousers.under[v] || (worn.ankle[0] < 0 && body.positions[v * 3 + 1] > knee && body.positions[v * 3 + 1] < worn.hips)),
         waist: over(legs, (v) => legs.rest[v * 3 + 1] > worn.relief.low),
       }
+      if (process.env.HEAD_TEST) {
+        const nape = (p: Float32Array) => (v: number) => p[v * 3 + 2] < 0.02 && p[v * 3 + 1] > rest[at('neck_01')][1] - 0.05 && p[v * 3 + 1] < rest[at('head')][1] - 0.023
+        const rear = over({ positions: head, rest: shape.worn.positions, indices: neckIndex }, nape(shape.worn.positions))
+        const shoulder = over(skin, nape(body.positions))
+        console.log(id, frame, 'nape', rear.mm.toFixed(2), rear.where, 'body', shoulder.mm.toFixed(2), shoulder.where)
+        result.push({ outfit: start, name, frame, checks: torso, edges })
+        continue
+      }
       for (const [j, { leg, layers, style }] of pairs.entries()) {
         const key = [start % 18, j, name, frame].join('/')
         const cache = footChecks.get(key)
@@ -122,12 +130,12 @@ function measure(id: number) {
         const upper = ruler({ ...shoe, paired: true })
         const line = (p: Float32Array, v: number) => p[v * 3 + 1] < ankle + (style.shoe === 'boot' ? (style.short ? 0.107 : 0.051) : 0.009)
         if (sock) {
-          checks.sock = ruler({ ...sock, paired: true })(bareLeg, (v) => body.positions[v * 3 + 1] < (style.sock === 'high' && style.short ? knee - 0.067 : ankle + 0.06))
-          checks.instep = upper(sock, (v) => line(sock!.rest, v))
-        } else checks.instep = upper(bareLeg, (v) => line(body.positions, v))
+          checks.sock = ruler({ ...sock, paired: true })(bareLeg, (v) => body.positions[v * 3 + 1] < (style.sock === 'high' && style.short ? knee - 0.067 : ankle + 0.06), [shoe, legs])
+          checks.instep = upper(sock, (v) => line(sock!.rest, v), [legs])
+        } else checks.instep = upper(bareLeg, (v) => line(body.positions, v), [legs])
         if (!style.short) {
           const pants = style.shoe === 'plain' ? below : padded
-          if (sock) checks.cuff = pants(sock, (v) => sock!.rest[v * 3 + 1] > worn.ankle[0])
+          if (sock) checks.cuff = pants(sock, (v) => sock!.rest[v * 3 + 1] > worn.ankle[0], [shoe])
           checks.boot = pants(shoe, (v) => shoe.rest[v * 3 + 1] > worn.ankle[0] && shoe.rest[v * 3 + 2] < 0.075)
         }
         footChecks.set(key, { checks, edges: rims })

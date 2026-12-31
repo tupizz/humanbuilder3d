@@ -5,9 +5,29 @@
 import { vertexNormals } from '../../src/person/part.ts'
 
 export interface Surface { positions: Float32Array; indices: Uint32Array; rest: Float32Array; paired?: boolean }
-export interface Hit { mm: number; where: number[]; point: number[] }
+export interface Hit { mm: number; where: number[]; point: number[]; hidden?: number; angle?: number }
 const cell = 0.04, key = (x: number, y: number, z: number) => (x * 512 + y) * 512 + z
 const mm = (p: number[]) => p.map((v) => Math.round(v * 1000))
+
+// Project each possible breakthrough to eight horizontal views, from above and below the horizon.
+// A panel in front of the sample hides it, even if the fitting normal happens to miss that panel.
+const views = Array.from({ length: 16 }, (_, i) => {
+  const turn = i % 8 * Math.PI / 4
+  return { dx: Math.sin(turn), dy: i < 8 ? 0.16 : -0.22, dz: Math.cos(turn), angle: i % 8 * 45 }
+})
+function blocks({ positions: p, indices: ids }: Surface, x: number, y: number, z: number, { dx, dy, dz }: typeof views[number]) {
+  for (let t = 0; t < ids.length; t += 3) {
+    const a = ids[t] * 3, b = ids[t + 1] * 3, c = ids[t + 2] * 3
+    const u = (p[a] - x) * dz - (p[a + 2] - z) * dx, v = (p[b] - x) * dz - (p[b + 2] - z) * dx, w = (p[c] - x) * dz - (p[c + 2] - z) * dx
+    if ((u < 0 && v < 0 && w < 0) || (u > 0 && v > 0 && w > 0)) continue
+    const A = (p[a] - x) * dx + (p[a + 2] - z) * dz, B = (p[b] - x) * dx + (p[b + 2] - z) * dz, C = (p[c] - x) * dx + (p[c + 2] - z) * dz
+    const U = p[a + 1] - y - A * dy, V = p[b + 1] - y - B * dy, W = p[c + 1] - y - C * dy
+    const m = v * W - w * V, n = w * U - u * W, o = u * V - v * U
+    if ((m < 0 || n < 0 || o < 0) && (m > 0 || n > 0 || o > 0)) continue
+    if ((m * A + n * B + o * C) / (m + n + o) > 0.00006) return true
+  }
+  return false
+}
 
 /** A spatial hash on the posed triangles. */
 export function ruler({ positions: p, indices: I, rest, paired }: Surface) {
@@ -23,7 +43,9 @@ export function ruler({ positions: p, indices: I, rest, paired }: Surface) {
       else grid.set(id, [t])
     }
   }
-  return ({ positions: q, indices, rest: before }: Surface, pick: (v: number) => boolean): Hit => {
+  return ({ positions: q, indices, rest: before }: Surface, pick: (v: number) => boolean, occluders: Surface[] = []): Hit => {
+    const all = [...occluders, { positions: p, indices: I, rest }, { positions: q, indices, rest: before }]
+    let hidden = 0
     const N = vertexNormals(q, indices), seen = new Uint8Array(q.length / 3)
     let best: Hit = { mm: -20, where: [], point: [] }
     function test(a: number, b = a, c = a) {
@@ -51,7 +73,11 @@ export function ruler({ positions: p, indices: I, rest, paired }: Surface) {
         // Multiple folds on the same ray: the outermost panel is what one sees.
         if (Math.abs(d) <= 0.02 && d < depth) depth = d
       }
-      if (depth < Infinity && depth * 1000 > best.mm) best = { mm: depth * 1000, point: mm([x, y, z]), where: mm([rx, ry, rz]) }
+      if (depth < Infinity && depth * 1000 > best.mm) {
+        const visible = depth > 0 && views.find((d) => d.dx * nx + d.dy * ny + d.dz * nz > 0 && !all.some((s) => blocks(s, x, y, z, d)))
+        if (depth > 0 && !visible) { hidden = Math.max(hidden, depth * 1000); return }
+        best = { mm: depth * 1000, point: mm([x, y, z]), where: mm([rx, ry, rz]), ...(visible && { angle: visible.angle }) }
+      }
     }
     for (let t = 0; t < indices.length; t += 3) {
       const a = indices[t], b = indices[t + 1], c = indices[t + 2]
@@ -61,6 +87,7 @@ export function ruler({ positions: p, indices: I, rest, paired }: Surface) {
       seen[a] = seen[b] = seen[c] = 1
       if (pick(a) && pick(b) && pick(c)) test(a, b, c)
     }
+    if (hidden) best.hidden = hidden
     return best
   }
 }
