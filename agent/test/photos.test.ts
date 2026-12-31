@@ -39,6 +39,10 @@ test('offline portraits, a move, simultaneous requests and a lost browser over s
   const face = await capture('photo', { view: 'face', file: 'head.png' }, 'face')
   const body = await capture('photo', { view: 'body' }, 'body')
   assert(face !== body)
+  await ok('save', { file: 'original.json' })
+  await ok('change', { clothes: { top: { color: '#167584' } } })
+  assert(body !== await capture('photo', { view: 'body' }, 'shirt'))
+  await ok('open', { file: 'original.json' })
   const [back, pose] = await Promise.all([
     capture('photo', { view: 'back' }, 'back'),
     capture('photo', { view: 'pose', move: { name: 'crouch' }, seconds: 1.6 }, 'pose'),

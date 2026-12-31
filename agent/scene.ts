@@ -1,4 +1,4 @@
-import { createStudio, People, type Character, type Human } from '../src/three/index.ts'
+import { clothesOf, createStudio, People, type Character, type Human } from '../src/three/index.ts'
 import type { Answer } from '../src/worker/people.ts'
 
 export type View = 'face' | 'body' | 'back' | 'pose'
@@ -33,12 +33,14 @@ const people = await People.create({
 scene.add(people.object)
 await people.bring('crouch')
 
-let human: Human | undefined, last = '', elapsed = 0
+let human: Human | undefined, last: Character | undefined, elapsed = 0
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 window.take = async ({ character, view, seconds }) => {
-  const key = JSON.stringify(character)
-  if (!human || key !== last || seconds < elapsed) {
+  const { move, ...standing } = character
+  if (!human || !same(last?.person, character.person) || !same(last?.mood, character.mood)) {
     if (human) people.remove(human)
-    const { move, ...standing } = character
+    last = undefined
+    people.object.position.set(0, 0, 0)
     human = await people.add(standing)
     await human.ready
     if (character.mood) {
@@ -51,13 +53,19 @@ window.take = async ({ character, view, seconds }) => {
       for (let i = 0; i < 6; i++) people.step(0)
       people.step(1.25)
     }
+  } else if (!same(last?.clothes, character.clothes)) {
+    await people.change(human, human.person, clothesOf(character))
+  }
+  // A new camera angle, dye or movement can use the fitted body already here.
+  if (!last || seconds < elapsed || !same(last.move, move)) {
+    if (last?.move) human.place({ at: [0, 0, 0], facing: 0 })
     if (move) {
       const { name, ...how } = move
       human.do(name, how)
     }
-    last = key
     elapsed = 0
   }
+  last = character
   people.step(seconds - elapsed)
   elapsed = seconds
   const height = human.person.height
