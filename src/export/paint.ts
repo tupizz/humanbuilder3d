@@ -5,7 +5,7 @@ import { greyOf, toneOf } from '../hair/color.ts'
 import { drawnAt, farOf, type Part } from '../hair/far.ts'
 import { clamp, smoothstep } from '../head/math.ts'
 import type { Person } from '../person/person.ts'
-import { cross, normalize, type Vec3 } from '../person/vec.ts'
+import { cross, lerp, normalize, type Vec3 } from '../person/vec.ts'
 import type { Whole } from '../person/whole.ts'
 import { GRAIN, skinGrain } from '../skin/grain.ts'
 import type { SkinPaint } from '../skin/paint.ts'
@@ -178,7 +178,11 @@ export function ribbons(hair: HairData, part: Part, level: number) {
     const curled = column === Column.curl || column === Column.coil || column === Column.ringlet || column === Column.mirrored
     const width = Math.abs(h[b]) * (isRope(column) ? 1 : wide)
     const white = part === 'beard' ? hair.colors.grizzle : hair.colors.white
-    const tone = mass[b + 3] < grey ? white : hair.colors[part]
+    // Across a wide beard ribbon dozens of hairs share one vertex color.
+    // Mix their pigments there, leaving individual hairs free to stand out.
+    const patch = part === 'beard' && column !== Column.hair && grey >= 0.01 && grey < 1
+    const tone = patch ? lerp(hair.colors.beard, white, clamp((0.7 + 0.6 * mass[b + 3]) * grey, 0, 1))
+      : mass[b + 3] < grey ? white : hair.colors[part]
     const gain = part === 'brows' ? 0.78 : base + (1.28 - base) * smoothstep(0.08, 0.32, toneOf(tone))
     for (let k = 0; k < 3; k++) {
       positions[a + k] += (across[k] + roll * turn[k]) * width * side
@@ -222,7 +226,7 @@ export function ribbonLayers(doc: Document, hair: HairData, level: number, stran
       // The shade seed is constant along a ribbon. Scramble it so dark and pale hairs mix in both layers.
       const fraction = full ? 0.44 : 0.37
       return split(v => hair.parts.beard.mass[4 * v + 3] * 43.7 % 1 < fraction,
-        () => doc.material('Beard strands', 0.83, undefined, strands, { cutoff: 0.47, specular: 0.25 }),
+        () => doc.material('Beard strands', 0.83, undefined, strands, { cutoff: full ? 0.47 : 0.43, specular: 0.25 }),
         () => doc.material('Beard', 0.83, undefined, strands, { blend: full ? 0.92 : 0.61, specular: 0.25 }))
     }
     return [{ ...r, material: regular() }]
