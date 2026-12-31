@@ -1,9 +1,13 @@
 /** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
-import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionView, smoothstep, step, texture, uniform, vec2 } from 'three/tsl'
+import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { garmentLevels } from '../clothes/levels.ts'
-import type { Garment } from '../clothes/drape.ts'
+import { PATTERNS, type PatternName } from '../character/lists.ts'
+import type { Layer } from '../clothes/footwear.ts'
+import { grainOf } from '../clothes/grain.ts'
+import { vertexNormals } from '../person/part.ts'
+import { everyShare, type Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, partOf, type Moves, type Part } from '../clothes/moves.ts'
 import { creased, tailoring, type Outfit } from '../clothes/outfit.ts'
 import { SHIRTS, TROUSERS } from '../clothes/colors.ts'
@@ -78,6 +82,7 @@ const INSIDE = 0.3, outside = step(0, faceDirection)
 
 /** The rim casts no shadow, so it would light the inside of the cloth, a seam on the side that is turned away, and a crease in front of the trunk. */
 class ClothMaterial extends THREE.MeshPhysicalNodeMaterial {
+  print = uniform(0)
   past?: ReturnType<typeof pastTrunk>
   setupLightingModel() {
     const model = super.setupLightingModel(), direct = model.direct.bind(model)
@@ -95,6 +100,35 @@ export function colorCloth({ color, sheenColor }: THREE.MeshPhysicalNodeMaterial
   sheenColor.copy(color.set(to)).lerp(WHITE, 0.35)
 }
 
+/** Coverage of a stripe integrated over a pixel. Beyond the last visible repeat it becomes the mean. */
+function stripe(coordinate: F, repeat: number, width: number) {
+  const phase = coordinate.div(repeat), half = phase.fwidth().max(0.0001).mul(0.5)
+  const distance = phase.add(0.5).fract().sub(0.5).abs()
+  return mix(smoothstep(float(width / 2).sub(half), half.add(width / 2), distance).oneMinus(), width, smoothstep(0.18, 0.5, half))
+}
+
+function printed(material: ClothMaterial, x: F, y: F, sleeve?: THREE.Node<'vec4'>) {
+  const ink = uniform(material.color), style = material.print
+  const bars = (u: F, v: F) => {
+    const broad = stripe(v, 0.064, 0.2).mul(0.83).add(stripe(v.add(0.014), 0.064, 0.04).mul(0.64))
+    const plaid = (a: F) => stripe(a, 0.061, 0.32).mul(0.31).add(stripe(a.add(0.016), 0.061, 0.046).mul(0.55))
+    const checks = plaid(u).add(plaid(v)).min(1)
+    const block = smoothstep(0.26, 0.264, v.div(0.425).fract()).mul(0.66)
+    return broad.mul(style.equal(1).toFloat()).add(checks.mul(style.equal(2).toFloat())).add(block.mul(style.equal(3).toFloat()))
+  }
+  const inked = bars(x, y)
+  const amount = sleeve ? mix(inked, bars(sleeve.y, sleeve.x), smoothstep(0.42, 0.58, sleeve.z)).mul(smoothstep(0.32, 0.6, sleeve.w).oneMinus()) : inked
+  const bright = ink.rgb.dot(vec3(0.2126, 0.7152, 0.0722))
+  const second = mix(ink.mul(0.48).add(vec3(0.53, 0.48, 0.4)), ink.mul(0.27), smoothstep(0.16, 0.42, bright))
+  return mix(ink, second, amount)
+}
+
+/** Dye and pattern are uniforms. Changing either keeps the mesh and all the learned poses. */
+export function printCloth(material: THREE.MeshPhysicalNodeMaterial, to: THREE.ColorRepresentation, pattern?: PatternName) {
+  colorCloth(material, to)
+  if (material instanceof ClothMaterial) material.print.value = pattern ? PATTERNS.indexOf(pattern) + 1 : 0
+}
+
 function woven(color: number, height: Height): ClothMaterial {
   const material = new ClothMaterial({ roughness: 0.92, side: THREE.DoubleSide, sheen: 0.35, sheenRoughness: 0.55 })
   colorCloth(material, color)
@@ -108,7 +142,9 @@ function woven(color: number, height: Height): ClothMaterial {
   const thread = at.mul(TURN / 0.0016), facing = at.dFdx().cross(at.dFdy()).normalize().abs().pow(8).toVar(), wave = thread.sin().toVar(), fast = thread.fwidth().toVar()
   const seen = (a: F, b: F) => smoothstep(TURN / 4, TURN / 2, a.add(b)).oneMinus()
   const weave = facing.x.mul(wave.y).mul(wave.z).mul(seen(fast.y, fast.z)).add(facing.y.mul(wave.x).mul(wave.z).mul(seen(fast.x, fast.z))).add(facing.z.mul(wave.x).mul(wave.y).mul(seen(fast.x, fast.y))).div(facing.x.add(facing.y).add(facing.z))
-  material.colorNode = uniform(material.color).mul(float(1).sub(weave.mul(0.06)))
+  const grain = attribute<'vec4'>('grain', 'vec4')
+  const ribs = stripe(at.x.add(at.z), 0.0045, 0.44).mul(grain.w)
+  material.colorNode = printed(material, at.x, at.y, grain).mul(float(1).sub(weave.mul(0.06)).sub(ribs.mul(0.16)))
   material.receivedShadowPositionNode = offSurface()
   // from inside, the cloth sees little but itself and the body
   material.aoNode = mix(INSIDE, 1, outside)
@@ -120,12 +156,13 @@ export interface Drawn { positions: Float32Array; indices: Uint32Array; worn: Ui
 /** Corners that the reduced versions may have more of than on the body before, for each a hundredth of all. */
 const ROOM = 0.01
 
-function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skeleton: THREE.Skeleton, ontos: Uint16Array[]) {
+function sheet(g: Garment, wornBy: Outfit, indices: Uint32Array, material: THREE.Material, skeleton: THREE.Skeleton, ontos: Uint16Array[]) {
   const geometry = new THREE.BufferGeometry(), count = g.positions.length / 3
   const position = new THREE.BufferAttribute(new Float32Array(g.positions), 3).setUsage(THREE.DynamicDrawUsage), normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('position', position)
   geometry.setAttribute('normal', normal)
   geometry.setAttribute('rest', new THREE.BufferAttribute(new Float32Array(g.positions), 3))
+  geometry.setAttribute('grain', new THREE.BufferAttribute(grainOf(g, wornBy.rest, g === wornBy.shirt && wornBy.long), 4))
   // distance to the hem, share of the trunk, and whether it is the outer side
   geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
   boned(geometry, g.skinIndex, g.skinWeight)
@@ -159,6 +196,47 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
       now.face(cloth, matrices, normal.array as Float32Array, part)
       position.needsUpdate = normal.needsUpdate = true
     },
+  }
+}
+
+/** Separate layer meshes share the skeleton. Only anchored layers read the live displacement of the skin. */
+function layerMesh(layer: Layer, skeleton: THREE.Skeleton) {
+  const material = new ClothMaterial({ roughness: layer.slot === 'shoes' ? 0.7 : 0.92, side: THREE.DoubleSide })
+  const geometry = new THREE.BufferGeometry(), rest = layer.positions
+  const position = new THREE.BufferAttribute(rest.slice(), 3)
+  geometry.setAttribute('position', position)
+  geometry.setAttribute('rest', new THREE.BufferAttribute(rest, 3))
+  geometry.setAttribute('trim', new THREE.BufferAttribute(layer.trim, 3))
+  boned(geometry, layer.skinIndex, layer.skinWeight)
+  const stack = stacked(geometry, layer.lists.map((list) => [list]))
+  const normal = new THREE.BufferAttribute(vertexNormals(rest, layer.lists[0]), 3)
+  geometry.setAttribute('normal', normal)
+  const here = attribute<'vec3'>('rest', 'vec3'), trim = attribute<'vec3'>('trim', 'vec3')
+  const sock = layer.slot === 'socks'
+  const color = printed(material, here.x, sock ? here.y.mul(1.6) : here.z.mul(2.4))
+  const thread = stripe(here.x.add(here.z), 0.004, 0.36)
+  const seam = sock ? smoothstep(0.03, 0.032, trim.z).oneMinus().mul(thread).mul(0.24) :
+    smoothstep(0.0004, 0.0016, trim.z.sub(0.006).abs()).oneMinus().mul(0.18)
+  material.colorNode = mix(color, vec3(0.98, 0.91, 0.78), trim.y).mul(trim.x).mul(seam.oneMinus())
+  material.receivedShadowPositionNode = offSurface()
+  const mesh = new THREE.SkinnedMesh(geometry, material)
+  mesh.name = layer.slot
+  mesh.castShadow = mesh.receiveShadow = true
+  mesh.frustumCulled = false
+  mesh.bind(skeleton, new THREE.Matrix4())
+  return {
+    mesh, show: stack.show,
+    follow(offset: Float32Array, original: Float32Array, now: Float32Array) {
+      if (!layer.from) return
+      const p = position.array as Float32Array
+      p.set(rest)
+      everyShare(layer.from, (v, b, w) => {
+        for (let j = b * 3; j < b * 3 + 3; j++) p[v * 3 + j % 3] += w * (now[j] - original[j] + offset[j])
+      })
+      vertexNormals(p, layer.lists[0], normal.array as Float32Array<ArrayBuffer>)
+      position.needsUpdate = normal.needsUpdate = true
+    },
+    dispose() { geometry.dispose(); material.dispose() },
   }
 }
 
@@ -223,7 +301,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   const wear = before?.wardrobe ?? wardrobe(colors), { live, materials } = wear
   wear.cut(worn)
   const maps = garmentLevels(worn, levels)
-  const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn.shirt.indices, materials[0], skeleton, maps.shirt), trousers = sheet(worn.trousers, worn.worn, materials[1], skeleton, maps.trousers)
+  const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn, worn.shirt.indices, materials[0], skeleton, maps.shirt), trousers = sheet(worn.trousers, worn, worn.worn, materials[1], skeleton, maps.trousers)
   // the body may be reshaped in place later on, and the clothes were cut for this one
   const cutFor = { joined: { ...joined, positions: joined.positions.slice(), normals: joined.normals.slice() }, measures: { ...measures, rest: measures.rest?.map((p) => [...p]) } as Measures }
   let fit: ReturnType<typeof fitter> | undefined
@@ -234,7 +312,8 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   let share = 0, since: number | undefined, known: Moves | undefined, kept = false, laid: Float32Array | undefined, borrowed = false, hung: { pose: Pose; clothes: Float32Array } | undefined
   /** the pose they lay in when they learnt, while what is on the screen still comes from it */
   let stood: Pose | undefined
-  body.object.add(shirt.mesh, trousers.mesh)
+  const layers = worn.layers.map((layer) => layerMesh(layer, skeleton)), follows = worn.layers.some((layer) => layer.from)
+  body.object.add(shirt.mesh, trousers.mesh, ...layers.map((l) => l.mesh))
   body.hide(worn.hidden)
   let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined, apart = (_: Pose) => Infinity
   let tailor: ReturnType<typeof tailoring> | undefined, later: ReturnType<typeof setTimeout> | undefined
@@ -282,6 +361,10 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     const waits = slack > 0 && !bare && !!last && !settling && !start && (stood || off === Infinity ? turned(last.pose, pose, BENDING) * SWING : off) < slack
     // cloth that is fitted to the skin needs the skin of this very pose, and what it learnt does not, also while it is on its way there
     const folded = skin(off === Infinity && !waits ? 0 : slack)
+    if (folded && follows) {
+      const offset = body.whole()
+      for (const layer of layers) layer.follow(offset, cutFor.joined.positions, joined.positions)
+    }
     if (since !== undefined) {
       const t = Math.min(1, (performance.now() - since) / 1000 / SETTLES)
       share = 1 - t * t * (3 - 2 * t)
@@ -315,7 +398,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   return {
     ...body, moved,
     show(level) {
-      for (const one of [body, shirt, trousers]) one.show(level)
+      for (const one of [body, shirt, trousers, ...layers]) one.show(level)
       // a nearer version draws points that have had no normal for a while
       if (level < now) bare = true
       now = level
@@ -352,6 +435,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       clearTimeout(later)
       body.dispose()
       for (const s of [shirt, trousers]) s.mesh.geometry.dispose()
+      for (const layer of layers) layer.dispose()
       if (!kept) wear.dispose()
     },
   }
