@@ -51,7 +51,7 @@ await make({ index: 'src/index.ts', early: 'src/early.ts', three: 'src/three/ind
 // by itself, so that whoever does not use it gets the same files as before
 await make({ crowd: 'src/crowd/crowd.ts', 'crowd-lists': 'src/crowd/lists.ts' }, false)
 // Keep the editor out of the engine graph and reuse the exact engine files in the package.
-await make({ builder: 'src/builder/index.ts' }, true, {
+await make({ builder: 'src/builder/index.ts' }, false, {
   name: 'builder',
   resolveId(id, importer) {
     if (!importer?.includes('/src/builder/')) return
