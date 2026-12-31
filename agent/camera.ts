@@ -27,9 +27,10 @@ async function bundle() {
 
 let browser: Browser | undefined, page: Page | undefined
 let assets: Awaited<ReturnType<typeof bundle>> | undefined
-async function studio() {
+async function studio(signal: AbortSignal) {
   if (page && !page.isClosed() && browser?.isConnected()) return page
   await close()
+  signal.throwIfAborted()
   try {
     const { chromium } = await import('playwright')
     browser = await chromium.launch({
@@ -38,7 +39,12 @@ async function studio() {
   } catch {
     throw new RequestError('Cannot start the browser. In the humanbuilder3d checkout run npm ci --ignore-scripts and npx playwright install chromium. On Linux check the Chromium system libraries.')
   }
-  assets ??= await bundle()
+  // Stdio can close before launch resolves, when there was no browser to close yet.
+  signal.throwIfAborted()
+  try { assets ??= await bundle() } catch {
+    throw new RequestError('Cannot build the studio from this checkout. Run npm ci --ignore-scripts in its root.')
+  }
+  signal.throwIfAborted()
   const context = await browser.newContext({ offline: true, serviceWorkers: 'block', viewport: { width: 640, height: 864 } })
   await context.route('**/*', (route) => {
     const asset = assets!.get(route.request().url())
@@ -56,9 +62,10 @@ export async function close() {
   await had?.close().catch(() => {})
 }
 
-async function photos(shots: Shot[]) {
-  const camera = await studio(), images: Buffer[] = []
+async function photos(shots: Shot[], signal: AbortSignal) {
+  const camera = await studio(signal), images: Buffer[] = []
   for (const shot of shots) {
+    signal.throwIfAborted()
     await camera.evaluate((input) => window.take(input), shot)
     images.push(await camera.screenshot({ type: 'png' }))
   }
@@ -66,7 +73,7 @@ async function photos(shots: Shot[]) {
 }
 
 export const views: View[] = ['face', 'body', 'back', 'pose']
-export async function capture(character: Character, args: Args, play: boolean) {
+export async function capture(character: Character, args: Args, play: boolean, request: AbortSignal) {
   const view = play ? 'pose' : args.view === undefined ? 'body' : args.view
   if (!views.includes(view as View)) throw new RequestError('view takes ' + views.join(', ') + '.')
   if (view === 'pose') {
@@ -83,17 +90,20 @@ export async function capture(character: Character, args: Args, play: boolean) {
   // The name is never needed by the renderer.
   const times = play ? Array.from({ length: frames }, (_, i) => 0.3 * (i + 1)) : [view === 'pose' ? seconds : 0]
   const shots = times.map((time) => ({ character: { ...character, name: undefined }, view: view as View, seconds: time }))
-  let timer: NodeJS.Timeout | undefined
-  const deadline = new Promise<never>((_, reject) => { timer = setTimeout(reject, 90_000) })
+  const signal = AbortSignal.any([request, AbortSignal.timeout(90_000)])
+  const cancel = () => void close()
+  signal.throwIfAborted()
+  signal.addEventListener('abort', cancel, { once: true })
   let images: Buffer[]
   try {
-    images = await Promise.race([photos(shots), deadline])
+    images = await photos(shots, signal)
+    signal.throwIfAborted()
   } catch (why) {
     await close()
     if (why instanceof RequestError) throw why
     throw new RequestError('The browser could not finish the photo. Check WebGL 2 and retry. The next call starts a fresh browser.')
   } finally {
-    clearTimeout(timer)
+    signal.removeEventListener('abort', cancel)
   }
   if (file) await save(file, images[0])
   return { content: images.map((image) => ({ type: 'image' as const, mimeType: 'image/png', data: image.toString('base64') })) }

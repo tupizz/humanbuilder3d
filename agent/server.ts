@@ -36,7 +36,7 @@ const tools = [
 
 let current: Character | undefined
 const data = (value: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
-async function run(name: string, args: Args): Promise<CallToolResult> {
+async function run(name: string, args: Args, signal: AbortSignal): Promise<CallToolResult> {
   const spec = tools.find((t) => t.name === name)
   if (!spec) throw new RequestError('Unknown tool. List the available tools first.')
   const keys = Object.keys(spec.inputSchema.properties!)
@@ -47,7 +47,7 @@ async function run(name: string, args: Args): Promise<CallToolResult> {
   else if (name === 'open') current = await load(await filename(args.file, 'json'))
   else {
     if (!current) throw new RequestError('Use create or open first.')
-    if (name === 'photo' || name === 'play') return capture(current, args, name === 'play')
+    if (name === 'photo' || name === 'play') return capture(current, args, name === 'play', signal)
     if (name === 'change') current = edit(current, args)
     if (name === 'save') {
       const path = await filename(args.file, 'json')
@@ -68,7 +68,7 @@ let pending = Promise.resolve()
 server.setRequestHandler(CallToolRequestSchema, ({ params }, { signal }) => {
   const result = pending.then(async () => {
     signal.throwIfAborted()
-    try { return await run(params.name, params.arguments ?? {}) } catch (why) {
+    try { return await run(params.name, params.arguments ?? {}, signal) } catch (why) {
       const message = why instanceof CharacterError || why instanceof RequestError || why instanceof TypeError || why instanceof RangeError
         ? why.message : 'The operation failed. Check the file and try again.'
       return { isError: true, ...data({ error: message }) }

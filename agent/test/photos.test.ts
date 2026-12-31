@@ -63,3 +63,18 @@ test('offline portraits, a move, simultaneous requests and a lost browser over s
   await client.close()
   assert.equal(await events(), 'launch\noffline\nclosed\nlaunch\noffline\nclosed\n')
 })
+
+test('closing the client while Chromium starts releases it without taking a photo', async (t) => {
+  const { client, root, ok } = await session(t, true)
+  await ok('create', teacher)
+  await writeFile(join(root, 'slow'), '')
+  const photo = ok('photo', { view: 'body' }).catch(() => {})
+  const log = join(root, 'browser.log')
+  for (let step = 0; step < 200; step++) {
+    if (await readFile(log, 'utf8').catch(() => '')) break
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  await client.close()
+  await photo
+  assert.equal(await readFile(log, 'utf8'), 'launch\nclosed\n')
+})

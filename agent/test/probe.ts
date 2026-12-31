@@ -9,6 +9,7 @@ chromium.launch = async (options) => {
   const browser = await launch(options)
   record('launch')
   browser.on('disconnected', () => record('closed'))
+  if (existsSync('slow')) await new Promise((resolve) => setTimeout(resolve, 400))
   const newContext = browser.newContext.bind(browser)
   browser.newContext = async (settings) => {
     record(settings?.offline ? 'offline' : 'online')
