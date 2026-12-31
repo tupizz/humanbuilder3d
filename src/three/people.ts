@@ -58,6 +58,8 @@ export interface PrepareOptions {
 }
 /** A complete outfit from a character, with optional color overrides. Omitted clothes come from the seed. */
 export interface Clothes { pieces?: CharacterClothes; shirt?: THREE.ColorRepresentation; trousers?: THREE.ColorRepresentation; shoes?: THREE.ColorRepresentation }
+/** A complete replacement brings its own colors. A single swatch edits the current outfit. */
+const wearing = (before: Clothes, next?: Clothes): Clothes => next?.pieces ? { ...next } : { ...before, ...next }
 export interface AddOptions extends Spot {
   /** Name to find this human by in `people.humans`. */
   id?: string
@@ -490,7 +492,7 @@ export class People {
   async add(who: PersonOptions | Person | Character = {}, options: AddOptions = {}): Promise<Human> {
     this.open()
     if ('format' in who || 'person' in who) {
-      const character = readCharacter(who), human = await this.add(personOf(character), { ...options, clothes: { ...clothesOf(character), ...options.clothes } }), { mood, move } = character
+      const character = readCharacter(who), human = await this.add(personOf(character), { ...options, clothes: wearing(clothesOf(character), options.clothes) }), { mood, move } = character
       hidden.get(human)!.call(character.name)
       if (mood) human.feel(mood.name, mood.strength)
       if (move) { const { name, ...how } = move; human.do(name, how) }
@@ -588,7 +590,7 @@ export class People {
   async change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes: Clothes = {}): Promise<void> {
     this.open()
     if (this.all.get(human.id) !== human) throw new Error(`"${human.id}" is not one of these people.`)
-    const had = this.changes.get(human), from = had ?? human, wish: Wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: { ...from.clothes, ...clothes }, stop: new AbortController() }
+    const had = this.changes.get(human), from = had ?? human, wish: Wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: wearing(from.clothes, clothes), stop: new AbortController() }
     const body = hidden.get(human)!
     // Colors and the weave can change in place. A different cut needs its own fit and learned movements.
     const sameCut = JSON.stringify(styleOf(wish.clothes.pieces)) === JSON.stringify(styleOf(human.clothes.pieces))
