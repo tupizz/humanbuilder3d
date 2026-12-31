@@ -28,7 +28,7 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
   // For pictures: ?turn=degrees of the head, ?t= a still moment.
   const query = new URLSearchParams(location.search), turn = Number(query.get('turn') ?? 0), still = query.has('t')
   // ?mood=laugh&force=0.5 is there from the start.
-  const asked = query.get('mood') as MoodName | null, feelings = createFeelings(feel, (why) => console.error('This face stays at rest:', why))
+  const asked = query.get('mood') as MoodName | null, photo = still || query.get('ui') === '0', feelings = createFeelings(feel, (why) => console.error('This face stays at rest:', why))
   if (asked && asked in MOODS) feelings.feel(asked, Number(query.get('force') ?? 1))
   const world = new THREE.Group(), sight = createSight(stage, finger), report: Record<string, unknown> & { person?: Person; firstMs: number } = { stats: stage.stats, buildMs: 0, hairMs: 0, clothesMs: 0, changeMs: 0, nearMs: 0, firstMs: 0 }
   stage.scene.add(world)
@@ -51,7 +51,8 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
       Object.assign(report, { person, built, figure: next, felt: false })
       feelings.wear(next, person, whole)
       void feelings.ready.then(() => {
-        if (first) feelings.settle()
+        // whoever is looked at gets there by themselves
+        if (first && (photo || waits())) feelings.settle()
         report.felt = true
       })
       report.buildMs = built.buildMs
