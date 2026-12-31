@@ -217,7 +217,8 @@ export function ribbonLayers(doc: Document, hair: HairData, level: number, stran
       // Locks that hang over the forehead taper in the atlas. Preserve those partial texels.
       return split(v => {
         const column = hair.parts.head.hair[4 * v + 1]
-        return column === Column.hair || column === Column.clipped
+        // Dense coils support the silhouette. The wisps between them can fade.
+        return column === Column.coil || column === Column.clipped || (column === Column.hair && spec.crown === 0)
       }, regular, () => doc.material('Fringe', 0.83, undefined, strands, { blend: 0.9, specular: specular * 0.8 }))
     }
     const full = spec.beard === 'full'
