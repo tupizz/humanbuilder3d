@@ -16,7 +16,7 @@ import type { Action, Actions, Flight, Held, Job, Load, Spot, Target, Vec3 } fro
 
 export const TICK = 1 / 60
 const HEAD = bone('head'), PELVIS = bone('pelvis'), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
-const TAKES: Record<Action, readonly string[]> = { walk: ['to', 'heading', 'speed'], run: ['to', 'heading', 'speed'], turn: ['to'], crouch: ['depth'], stairs: ['direction', 'riser', 'count'], take: ['thing', 'to', 'side'], put: [], stop: [] }
+const TAKES: Record<Action, readonly string[]> = { wave: ['width', 'side', 'speed'], talk: ['turn'], point: ['to'], walk: ['to', 'heading', 'speed'], run: ['to', 'heading', 'speed'], turn: ['to'], crouch: ['depth'], stairs: ['direction', 'riser', 'count'], take: ['thing', 'to', 'side'], put: [], stop: [] }
 const PLACES: readonly Taken[] = ['belly', 'shoulder', 'hand']
 /** metres from the goal at which nobody has to go any more, and how much of the way left they walk in a second */
 const NEAR = 0.3, EASE = 0.75, SLOWEST = 0.35
@@ -66,6 +66,10 @@ export class Mind {
   private turn = 0
   private worn?: Worn
   private job?: Running
+  private aim?: Target
+  get pointing() {
+    return this.job?.action === 'point' ? this.aim : undefined
+  }
   /** orders whose curves are on the way: whoever stands meanwhile is not stuck */
   private coming = 0
   private breath: number
@@ -207,13 +211,14 @@ export class Mind {
   /** Why this cannot be done with what they have, or without anything. What goes on is not touched by it. */
   private barred(action: Action): Error | undefined {
     const { has } = this.mover, one = this.to === 'hand'
+    if (has && (action === 'wave' || action === 'talk' || action === 'point')) return new Error('Put down the load before gesturing.')
     if (action === 'put') return has ? undefined : new Error('nobody can put down what they do not have')
     if (has && (action === 'crouch' || (!one && (action === 'run' || action === 'stairs')))) return new Error(`nobody can ${action === 'stairs' ? 'take the stairs' : action} with ${one ? 'something in one hand' : 'both hands full'}: put it down first`)
     return undefined
   }
 
   /** Checks an order and gives back what starts it, which gives back what goes on in every tick. */
-  private order(action: Action, how: Actions['walk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: (is?: Wish) => void, fail: (why: string) => void, wish?: Wish) => (() => void) | undefined {
+  private order(action: Action, how: Actions['walk'] & Actions['wave'] & Actions['talk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: (is?: Wish) => void, fail: (why: string) => void, wish?: Wish) => (() => void) | undefined {
     const say = (c: Command) => this.tell(c), { to } = how
     // whatever is taken goes to a part of the body, and everybody else to a place
     if (action !== 'take' && to !== undefined && typeof to !== 'number') checked(placeOf(to), 'to')
@@ -271,6 +276,23 @@ export class Mind {
           }
         }
       }
+      case 'wave': {
+        number(how.width, 'width', 0, 1)
+        number(how.speed, 'speed', 0.2, 2.5)
+        if (how.side !== undefined && how.side !== 'left' && how.side !== 'right') throw new TypeError('Choose the left or right hand.')
+        return () => { say({ action, width: how.width, speed: how.speed, side: how.side === 'left' ? 'l' : 'r' }); return undefined }
+      }
+      case 'talk':
+        if (how.turn !== undefined && how.turn !== 0 && how.turn !== 1) throw new TypeError('Choose turn 0 or 1.')
+        return () => { say({ action, turn: how.turn }); return undefined }
+      case 'point': {
+        if (to === undefined || typeof to === 'number') throw new TypeError('Point needs a target in the world.')
+        return () => {
+          this.aim = to
+          say({ action, to: () => this.inside(placeOf(to)) })
+          return undefined
+        }
+      }
       case 'turn': {
         if (to === undefined || (typeof to === 'number' && !Number.isFinite(to))) throw new TypeError('"turn" needs `to`: a place, or a direction in radians.')
         return (finish) => {
@@ -303,7 +325,7 @@ export class Mind {
       case 'put':
         return (finish, _, wish) => this.waits(wish!, finish)
       case 'stop':
-        return (finish) => { say({ action: 'stop' }); return () => void (this.now.state === 'stand' && this.now.speed < 0.05 && finish()) }
+        return (finish) => { say({ action: 'stop' }); return () => void (this.now.state === 'stand' && this.now.speed < 0.05 && !this.mover.gesturing && finish()) }
     }
   }
 
