@@ -269,14 +269,17 @@ class Someone implements Moving {
     }
     // A new target may already be in reach while the feet still have an
     // order to turn away from it. Replace that order before lifting the arm.
-    const redirect = turn && Math.abs(wrap(heading - turn.heading)) > 15 * deg
+    const correction = turn ? Math.abs(wrap(heading - turn.heading)) : 0
+    const redirect = correction > 15 * deg
     if (beyond || redirect) {
       // A forward reach can start during braking. Wait for the stop only
       // when the feet need a new heading, then measure it again.
       if (!play.started && !turn && (frame.state !== 'stand' || frame.speed > 0.08)) return false
       if (!turn || redirect) {
         this.people!.command({ action: 'turn', heading })
-        this.turning = { heading, wait: !beyond && !play.started }
+        // Wait for a reversal, not for every small correction during pursuit.
+        // A walking target can move on before the feet ever catch up.
+        this.turning = { heading, wait: !beyond && !play.started && correction > play.turnBeyond }
       }
       // Keep animating an existing reach when only the feet change course.
       return this.play === play && play.started && !beyond
