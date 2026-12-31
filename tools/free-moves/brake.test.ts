@@ -22,3 +22,17 @@ test('waving at 9.4 m in a 12 m run brakes exactly as an explicit stop', () => {
   expect(wave.at[2]).toBeCloseTo(stop.at[2], 1)
   expect(wave.doing).toBe('stand')
 })
+
+test('a wave cancels the old pace even before the first tick of a run to a place', () => {
+  for (const seed of [3, 7, 11]) for (const steps of [0, 1, 2]) {
+    const p = createPerson(seed), a = new Mind(p, measure(p), {}, here)
+    a.do('walk', { speed: 1.3 })
+    for (let i = 0; i < 120; i++) a.tick()
+    const run = a.do('run', { to: [0, 0, 12] })
+    for (let i = 0; i < steps; i++) a.tick()
+    const wave = a.do('wave', {})
+    for (let i = 0; i < 402; i++) a.tick()
+    expect.soft([a.doing, run.status, wave.status], JSON.stringify({ seed, steps, z: a.at[2] }))
+      .toEqual(['stand', 'interrupted', 'running'])
+  }
+})

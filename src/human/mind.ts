@@ -298,8 +298,15 @@ export class Mind {
         number(how.width, 'width', 0, 1)
         number(how.speed, 'speed', 0.2, 2.5)
         if (how.side !== undefined && how.side !== 'left' && how.side !== 'right') throw new TypeError('Choose the left or right hand.')
-        const follow = how.speed === undefined && (this.job?.action === 'walk' || this.job?.action === 'wave') ? this.job.follow : undefined
-        return () => { say({ action, width: how.width, speed: how.speed, side: how.side === 'left' ? 'l' : 'r' }); return follow }
+        const previous = this.job
+        const follow = how.speed === undefined && (previous?.action === 'walk' || previous?.action === 'wave') ? previous.follow : undefined
+        return () => {
+          // A run to a place only sends its first command on the next tick.
+          // Until then the feet can still be following the preceding walk.
+          if (how.speed === undefined && previous?.action === 'run') say({ action: 'stop' })
+          say({ action, width: how.width, speed: how.speed, side: how.side === 'left' ? 'l' : 'r' })
+          return follow
+        }
       }
       case 'talk':
         if (how.turn !== undefined && how.turn !== 0 && how.turn !== 1) throw new TypeError('Choose turn 0 or 1.')
