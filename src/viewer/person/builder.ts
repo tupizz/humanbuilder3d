@@ -6,7 +6,7 @@ import type { Placed } from '../../person/whole.ts'
 import { workshop, type Built, type Making, type Workshop } from '../../three/workshop.ts'
 import type { Near } from '../../worker/near.ts'
 import type { Lids } from '../../worker/people.ts'
-import { expects, leave, take } from './bench.ts'
+import { expects, leave, takeUnless } from './bench.ts'
 import type { Figure } from './figure.ts'
 
 export type { Built }
@@ -73,26 +73,29 @@ interface Told {
  * when it rests the exact person takes that place in one picture. What was made for an older wish is thrown away.
  */
 export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(person: Person): void; stop(shown?: Figure): void } {
-  let wished: Person | undefined, since = 0, shown: Person | undefined, making = false, following = false, rest = 0, stopped = false, forget = () => {}, whole: Built | undefined, settled = false, holding = 0
+  let wished: Person | undefined, since = 0, shown: Person | undefined, making: Person | undefined, following = false, rest = 0, stopped = false, forget = () => {}, whole: Built | undefined, settled = false, holding = 0, giveUp = () => {}
   /** What the finger goes on from is sent once the picture is out, or before the first question about it. */
   const hold = () => {
     if (holding) shop?.hold(whole!)
     clearTimeout(holding)
     holding = 0
   }
-  const exact = async () => {
+  const exact = async (): Promise<void> => {
     rest = 0
-    if (making || !wished) return
-    making = true
+    if (!wished) return
+    // whoever is on the way is not waited for any more, and this comes back here
+    if (making) return JSON.stringify(making) === JSON.stringify(wished) ? undefined : giveUp()
+    making = wished
     forget()
-    const person = wished, start = since, current = () => !stopped && person === wished
+    const gone = new Promise<void>((yes) => (giveUp = yes)), person = wished, start = since, current = () => !stopped && person === wished
     try {
       if (shown?.seed === person.seed) {
         const order = make(person, { lids: (l) => void (current() && lids(l)), moves: (m) => void (current() && (moves(m), (settled = true))), untaught: () => void (current() && (settled = true)) })
         forget = order.forget
-        const built = await order.built
+        const built = await Promise.race([order.built, gone])
         if (stopped) return
-        making = false
+        making = undefined
+        if (!built) return void exact()
         if (person === wished) {
           shown = person
           whole = built
@@ -101,9 +104,10 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
           holding ||= window.setTimeout(hold)
         }
       } else {
-        const one = await take(person)
-        if (stopped) return leave(one)
-        making = false
+        const one = await takeUnless(person, gone)
+        making = undefined
+        if (stopped) return one && leave(one)
+        if (!one) return void exact()
         shown = person
         whole = one.built
         settled = true
@@ -113,7 +117,7 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
       }
       if (person !== wished && !rest) void exact()
     } catch (error) {
-      making = false
+      making = undefined
       console.error(error)
       if (!stopped) failed(error instanceof Error ? error.message : String(error))
     }

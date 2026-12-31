@@ -189,7 +189,7 @@ get clothes(): Clothes;
 
 #### human.ready
 
-Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`.
+Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`, unless they were asked for before they were ready.
 
 ```ts signature
 get ready(): Promise<void>;
