@@ -179,9 +179,11 @@ Use `eyeBlinkLeft` and `eyeBlinkRight` for the lids and `jawOpen` to move the ch
 When driving the jaw bone directly, leave `jawOpen` at zero to avoid applying the movement twice.
 
 Each editable blink turns the upper lashes down and draws the eyeball back by 1.6 mm times the head scale at full closure.
+Keep the `Lashes` material two-sided so the upper lashes stay visible as they turn down.
 The page also adjusts the lid and the curl of the lashes halfway through the blink.
 ARKit's 52 controls have no separate halfway shape, so the GLB interpolates between the open and closed poses.
-The lashes can turn down sooner and the lid can cover slightly more or less of the eye.
+Halfway through, the upper lashes can already hang over the iris, and some can intersect the cornea near their roots.
+The lid can cover slightly more or less of the eye.
 In a front view of four eyes on two characters, the visible cornea differed from the page by -1.89 to +2.64 mm² at 50% closure and -4.21 to +1.25 mm² at 75%.
 The areas matched with the eyes open and at full closure.
 
