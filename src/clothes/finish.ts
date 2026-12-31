@@ -46,9 +46,9 @@ export function neckFold({ shirt, long, rest }: Outfit) {
 export function legOpening({ trousers, rest, ankle }: Outfit) {
   const extra = new Float32Array(trousers.positions.length), p = trousers.positions
   for (let v = 0; v < p.length; v += 3) {
-    if (p[v + 1] > ankle[0] + 0.18) continue
+    if (p[v + 1] > ankle[0] + 0.4) continue
     const axis = rest[at(p[v] > 0 ? 'foot_l' : 'foot_r')], x = p[v] - axis[0], z = p[v + 2] - axis[2]
-    const ease = smooth(ankle[0] + 0.18, ankle[0] + 0.025, p[v + 1]) / (Math.hypot(x, z) || 1)
+    const ease = smooth(ankle[0] + 0.4, ankle[0] + 0.025, p[v + 1]) / (Math.hypot(x, z) || 1)
     extra[v] = x * ease * 0.011
     extra[v + 2] = z * ease * (z > 0 ? 0.03 : 0.011)
   }

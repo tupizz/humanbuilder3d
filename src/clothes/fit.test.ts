@@ -6,6 +6,7 @@ import { bodies } from '../../tools/clothes/cases.ts'
 import { base, cut, data, plan } from '../../tools/levels/people.ts'
 import { shapeWhole } from '../person/whole.ts'
 import { at } from './drape.ts'
+import { legOpening } from './finish.ts'
 import { patterns } from './middle.ts'
 import { outfit } from './outfit.ts'
 
@@ -36,4 +37,11 @@ test.each([13, 15, 8])('the sleeve on body %i hangs past the shoulder instead of
   (v) => ((p[3 * v + 1] - s[1]) * dx - (p[3 * v] - s[0]) * dy) / span).outer)
   expect(outer.every(Number.isFinite)).toBe(true)
   expect(outer[10] - Math.min(...outer), outer.map(Math.round).join(' ')).toBeLessThan(10)
+})
+
+test('trousers stay straight from mid-calf to the padded shoe', () => {
+  const worn = fit(14), p = legOpening(worn)(worn.trousers.positions.slice())
+  const widths = [0.007, 0.12, 0.18, 0.24].map((above) => section(worn.worn,
+    (v) => p[3 * v] > 0 ? p[3 * v + 1] - worn.ankle[0] - above : NaN, (v) => p[3 * v]).width)
+  expect(widths[0] - Math.min(...widths), widths.map(Math.round).join(' ')).toBeLessThan(7)
 })
