@@ -12,6 +12,7 @@ import type { Person } from '../person/person.ts'
 import { sub } from '../person/vec.ts'
 import { mouthOf, type Whole } from '../person/whole.ts'
 import { rootsOf } from '../render/faced.ts'
+import { openLips, thinMouth } from './mouth.ts'
 import { brows } from './brows.ts'
 import { ribbons, skinPaint } from './paint.ts'
 import type { Document, Surface } from './glb.ts'
@@ -104,6 +105,7 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
   })
   const expressions = editable ? Object.values(shapes) : [asked]
   const mouth = mouthOf(base, plan, person, { origin: head.origin, size }), jaw = jawMoves(base)
+  const omit = level === 2 && !editable && (!mood || !openLips(base, rest.head.positions, make(asked).head.positions, size))
   const positions = worn.positions.map((p, i) => p + offset[i])
   mouth.lining.at.forEach((v, i) => { for (let k = 0; k < 3; k++) positions[3 * v + k] += mouth.lining.by[3 * i + k] })
   const partsOfFace: Surface[] = []
@@ -150,12 +152,13 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
     row.push(a, b, c)
   }
   skin.indices = Uint32Array.from(outside)
-  if (lining.length) partsOfFace.push({
+  if (!omit && lining.length) partsOfFace.push({
     ...skin, indices: Uint32Array.from(lining), color: undefined, uv: undefined,
     material: doc.material('Lining', 1, [0.065, 0.009, 0.007], undefined, { specular: 0 }),
   })
-  for (const part of INNER) {
-    const { positions, indices } = mouth.parts[part]
+  for (const part of omit ? [] : INNER) {
+    const { positions, indices: full } = mouth.parts[part]
+    const indices = level ? thinMouth(positions, full) : full
     const flesh = part === 'gums' || part === 'tongue'
     const color = part === 'tongue' ? [0.27, 0.068, 0.055] : flesh ? [0.4, 0.135, 0.12] : [0.66, 0.6, 0.49]
     const shade = positions.map((_, i) => {
@@ -189,7 +192,7 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
   }
   add({ ...eye, ...bind, uv, material: materials.eye }, targets)
   for (const part of ['lashes', 'beard'] as const) {
-    if (!hair.parts[part].indices.length) continue
+    if ((omit && part === 'lashes') || !hair.parts[part].indices.length) continue
     const r = ribbons(hair, part, level)
     add({ ...r, material: materials.hair() }, deltas.map(attach(worn.positions, hair, part)))
   }
