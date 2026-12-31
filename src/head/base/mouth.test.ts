@@ -33,6 +33,35 @@ describe.each(WHO)('seed %i', (seed) => {
     // the first incisor lies in the 8 mm beside the middle; the canine reaches from 13 to 20
     expect(end(0, 8) - end(13, 20)).toBeLessThan(1)
   })
+  it('from in front the upper premolars are teeth like the canine, and no slanted corners under the gum', () => {
+    const { upper, gums } = mouth.parts, p = upper.positions, root = [...Array(p.length / 3).keys()], find = (i: number): number => { while (root[i] !== i) i = root[i]; return i }
+    for (let t = 0; t < upper.indices.length; t += 3) for (const k of [1, 2]) root[find(upper.indices[t + k])] = find(upper.indices[t])
+    // what is seen from in front, a fifth of a millimetre wide each: which tooth, or -1 for gum
+    const STEP = 0.0002, WIDE = 300, HIGH = 150, [, y0] = rest.head.landmarks.sto, far = new Float32Array(WIDE * HIGH).fill(-1), seen = new Int32Array(WIDE * HIGH).fill(-2)
+    const draw = (q: Float32Array, indices: ArrayLike<number>, who: (v: number) => number) => {
+      for (let t = 0; t < indices.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => { const v = indices[t + k] * 3; return [q[v] / STEP + WIDE / 2, (q[v + 1] - y0) / STEP + HIGH / 2, q[v + 2]] }), area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if (area) for (let y = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]))); y <= Math.min(HIGH - 1, Math.max(a[1], b[1], c[1])); y++) for (let x = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]))); x <= Math.min(WIDE - 1, Math.max(a[0], b[0], c[0])); x++) {
+          const u = ((b[0] - x) * (c[1] - y) - (c[0] - x) * (b[1] - y)) / area, v = ((c[0] - x) * (a[1] - y) - (a[0] - x) * (c[1] - y)) / area, z = u * a[2] + v * b[2] + (1 - u - v) * c[2], i = y * WIDE + x
+          if (u >= 0 && v >= 0 && u + v <= 1 && z > far[i]) (far[i] = z), (seen[i] = who(indices[t]))
+        }
+      }
+    }
+    draw(p, upper.indices, find)
+    draw(gums.positions, gums.indices, () => -1)
+    const teeth = [...new Set(root.map((_, i) => find(i)))].map((own) => { const all = root.flatMap((_, i) => (find(i) === own ? [i] : [])); return { own, x: all.reduce((sum, i) => sum + p[i * 3], 0) / all.length, z: Math.max(...all.map((i) => p[i * 3 + 2])) } })
+    /** how much of a tooth is seen one above the other, in the middle of what is seen of it, millimetres */
+    const height = (own: number) => { const columns = Array.from({ length: WIDE }, (_, x) => { let n = 0; for (let y = 0; y < HIGH; y++) n += +(seen[y * WIDE + x] === own); return n * STEP * 1000 }).filter((n) => n > 0.6); return columns.length ? columns.slice(columns.length * 0.35, Math.ceil(columns.length * 0.65)).reduce((sum, n, _, { length }) => sum + n / length, 0) : 0 }
+    for (const side of [-1, 1]) {
+      const [canine, first, second] = teeth.filter(({ x }) => x * side > 0).sort((a, b) => b.z - a.z).slice(2, 5).map(({ own }) => height(own))
+      // on people they are 8.5 and 7.5 mm to 10 mm of the canine
+      expect(first / canine).toBeGreaterThan(0.75)
+      expect(first / canine).toBeLessThan(1.1)
+      // of the second a narrow row hides more
+      expect(second / canine).toBeGreaterThan(0.62)
+      expect(second / canine).toBeLessThan(1)
+    }
+  })
   it('the gum closes around each tooth', () => {
     const { positions: g, indices } = mouth.parts.gums, edges = new Map<number, number>(), front = rest.head.landmarks.sto[2] - 0.03
     for (let t = 0; t < indices.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const p = Math.min(indices[t + a], indices[t + b]) * 65536 + Math.max(indices[t + a], indices[t + b]); edges.set(p, (edges.get(p) ?? 0) + 1) }

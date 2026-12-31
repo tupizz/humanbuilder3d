@@ -132,6 +132,7 @@ Teeth belong to the bone, so they are not bent for each expression.
 - **The lining** of the lips and cheeks goes in point by point. Its neighbours go along, 0.3 mm less for each millimetre that they are away, so that the inner side of the far lip has no steps.
 - **The wall behind each lip** stays out of the opening, or it would lie on the teeth as a bright flap beside the corners.
 - **Upper canines** ended up to 4 mm below the front teeth. Now they end level with them and taper to a worn tip, and the premolars behind them have worn cusps.
+- **Upper premolars** stood half under the gum, and from in front only a slanted corner of each was left, 0.55 of the canine high. The gum now rises over them and the first molar in an arch, and they show about 0.85 and 0.78 of its height; on people the crowns are 8.5 and 7.5 mm to 10 mm.
 - **An upper front tooth** may stand before the lower lip. One that only just does would lie half in it, and goes behind it.
 - **The tongue** filled the mouth like a dome that is split along its middle, a heart to whoever looks in. It lies lower, with room beside it, and is round, with a shallow furrow that ends before the tip.
 - **The corner of the mouth.** The red of a thin old lip turned inside out there, also at rest, and its dark lining lay before the skin. `tuck` in `src/head/base/face.ts` puts it back behind the skin.
