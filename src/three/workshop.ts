@@ -17,9 +17,9 @@ export type Built = Made & Fixed & { atlas: Mips; levels: Onto[] }
 export interface Feeling { muscles: Muscles; mouth: WornMouth }
 interface Wait { made(built: Made): void; failed(why: Error): void; hung?(hung: Hung): void; lids(lids: Lids): void; moves(moves: Moves): void; untaught?(): void; lap(lap: Lap): void }
 
-/** `painted` clothes are a colour on the skin and cost nothing. */
-export interface Making { painted?: boolean; expected?: boolean }
-export interface Order { built: Promise<Built>; forget(): void; wanted(): void }
+/** `painted` clothes are a colour on the skin and cost nothing. Whoever is `expected` may come `sooner`, before they have learnt how they move. */
+export interface Making { painted?: boolean; expected?: boolean; sooner?: boolean }
+export interface Order { built: Promise<Built>; forget(): void; /** whether somebody waits for them */ wanted(yes: boolean): void }
 
 /** answers in which the clothes of whoever follows a finger go over to a better guess */
 const OVER = 8
@@ -27,28 +27,28 @@ const OVER = 8
 const FAMILIES = 8
 export const HELP = ' If your bundler or server moves files, copy the folder humanbuilder3d/dist/data to your public folder and say People.create({ base: \'/data/\' }).'
 
-/** `better` is told when `near` starts to know more about whoever is held: it is worth asking about the same person again. */
-export function workshop(options: WorkshopOptions, loading?: (share: number) => void, better?: () => void) {
+/** `better` is told when `near` starts to know more about whoever is held: it is worth asking about the same person again. With `holds` the worker that follows a finger opens its files while the first person is made, and is ready when they are there. */
+export function workshop(options: WorkshopOptions, loading?: (share: number) => void, better?: () => void, holds = false) {
   const { make, files, placed, worker, helper, replay } = started(options)
   const waiting = new Map<number, Wait>(), send = (message: Asked) => worker.postMessage(message)
   /** The light and the heavy clothes, by who wears them; somebody who only got thinner has the same. */
   const fittings = new Map<string, { id: number; ends?: Ends }>()
   const familyOf = (person: Person) => JSON.stringify({ ...person, fat: 0, muscle: 0, hair: 0 })
-  /** `now`: a finger is waiting for them, and not only somebody who may come */
-  const fit = (person: Person, now = false) => {
+  /** `now`: a finger is waiting for them. `expected`: they are for somebody who may come */
+  const fit = (person: Person, { now, expected }: { now?: boolean; expected?: boolean } = {}) => {
     const of = familyOf(person), had = fittings.get(of) ?? { id: ++last }
-    if (!had.ends) send({ fit: person, id: had.id, now })
+    if (!had.ends) send({ fit: person, id: had.id, now, expected })
     fittings.delete(of)
     fittings.set(of, had)
     if (fittings.size > FAMILIES) fittings.delete(fittings.keys().next().value!)
     return had
   }
   /** Who follows the finger, and whose ends the second worker has: those of one person serve at every height and age until their own ends are made, so that no change leaves them without. `sure` is how much of them the last answer counted, 0 to 1. */
-  let held: { seed: number; clothes?: ReturnType<typeof fit> } | undefined, dressed: number | undefined, given: Ends | undefined, sure = 1
+  let held: { person: Person; clothes?: ReturnType<typeof fit>; asked?: boolean } | undefined, dressed: number | undefined, given: Ends | undefined, sure = 1
   const dress = () => {
     if (!held?.clothes?.ends) return
-    const first = dressed !== held.seed
-    dressed = held.seed
+    const { seed } = held.person, first = dressed !== seed
+    dressed = seed
     given = held.clothes.ends
     second!.send({ ends: given })
     if (first) better?.()
@@ -93,7 +93,11 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   worker.onerror = (e) => fail(`The worker of humanbuilder3d did not start${e.message ? `: ${e.message}` : ''}.${HELP}`)
   worker.onmessage = ({ data }: MessageEvent<Answer>) => void (unheard && 'id' in data && data.id !== undefined ? unheard.push(data) : hear(data))
   const hear = (data: Answer): void => {
-    if ('fixed' in data) return know(data.fixed)
+    if ('fixed' in data) {
+      // the files are here by now, and it gets them without another way to the server
+      if (holds) second ??= follower()
+      return know(data.fixed)
+    }
     if ('levels' in data) return void ((thinned = true), thin(data.levels))
     if ('loaded' in data) return loading?.(data.loaded)
     if ('atlas' in data) return void painted(data.atlas)
@@ -132,7 +136,6 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   const lone = () => send({ alone: true })
   helper.onerror = lone
   helper.onmessage = ({ data }: MessageEvent<Answer>) => void ('atlas' in data ? painted(data.atlas) : lone())
-  replay()
 
   /** The worker that follows a finger: made for the first one who may be changed, beside the one that is busy with exact people. */
   let second: { send(message: Asked): void; ready: boolean; answer?(near?: Near): void; end(): void } | undefined
@@ -153,25 +156,27 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     own.send({ files, follows: true })
     return own
   }
+  replay()
+
   return {
     ready: fixed.then(() => {}),
     /** The curves everybody of this workshop moves by. Without a `base` the whole page has one copy. */
     movement: placed ? curves(placed) : shared(),
-    /** `hung`, `lids` and `moves` come later, one after the other, and at last `built.lap`. Forgetting stops them. Whoever is only `expected` comes after all that somebody waits for, until they are `wanted`. */
-    make(person: Person, later: Pick<Wait, 'hung' | 'lids' | 'moves' | 'untaught'>, { painted, expected }: Making = {}): Order {
+    /** `hung`, `lids` and `moves` come later, one after the other, and at last `built.lap`. Forgetting stops them. Whoever is only `expected` comes after all that somebody waits for, until they are `wanted`, and again once they are not. */
+    make(person: Person, later: Pick<Wait, 'hung' | 'lids' | 'moves' | 'untaught'>, { painted, expected, sooner }: Making = {}): Order {
       const id = ++last
       const made = new Promise<Made>((yes, no) => {
         if (broken) return no(broken)
         waiting.set(id, { made: yes, failed: no, lap: (lap) => void built.then((one) => (one.lap = lap)), ...later })
-        send({ make: person, id, painted, expected })
+        send({ make: person, id, painted, expected, sooner })
       })
       const built: Promise<Built> = Promise.all([made, fixed, atlas, levels]).then(([one, all, atlas, levels]) => ({ ...one, ...all, atlas, levels }))
       return {
         built,
         forget: () => void (waiting.delete(id) && send({ forget: id })),
-        wanted() {
-          if (expected && waiting.has(id)) send({ wanted: id })
-          expected = false
+        wanted(yes) {
+          if (!expected !== yes && waiting.has(id)) send({ wanted: id, no: !yes })
+          expected = !yes
         },
       }
     },
@@ -188,19 +193,21 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     hold({ person, whole, hair, outfit }: Built): void {
       second ??= follower()
       second.send({ hold: { person, whole, hair, outfit } })
-      held = { seed: person.seed, clothes: outfit && fit(person, dressed !== person.seed) }
+      held = { person, clothes: outfit && fit(person) }
       dress()
       sure = 1
     },
-    /** Makes the light and the heavy clothes of somebody who may be changed soon, once nobody waits. */
-    fit: (person: Person): void => void fit(person),
+    /** Makes the light and the heavy clothes of somebody who may come and be changed, once nobody waits. */
+    fit: (person: Person): void => void fit(person, { expected: true }),
     /** Whether `near` answers at once. */
     get follows(): boolean { return !!second?.ready && !!held },
     /** The body and face of `person` in the hair and clothes of the one that is held, a few hundredths of a second from now; ask for the next when this one is there. With `more` the next one about the same person is better. */
     near(person: Person): Promise<(Near & { more: boolean }) | undefined> {
       return new Promise((yes) => {
         if (!second || !this.follows) return yes(undefined)
-        const ends = given, mine = !held!.clothes || dressed === held!.seed
+        const { person: { seed }, clothes } = held!, ends = given, mine = !clothes || dressed === seed
+        // nobody has any for them yet: until now nobody was waiting for these
+        if (!mine && !held!.asked) (held!.asked = true), fit(held!.person, { now: true })
         sure = mine ? Math.min(1, sure + 1 / OVER) : 0
         second.answer = (near) => yes(near && { ...near, more: mine && sure < 1, trousers: near.like === undefined ? undefined : ends?.[near.like].trousers })
         second.send({ near: person, id: 0, sure })

@@ -1,4 +1,4 @@
-/** The picture that stands before the stage while nobody is there yet: the first person of the page, then the last moment of the tab that was left. */
+/** The last frame of a tab stays on screen while the next one loads. */
 import type { Stage } from '../../render/stage.ts'
 
 export interface Curtain {
@@ -11,7 +11,7 @@ export interface Curtain {
 /** `seen` is told each time that the stage shows somebody again */
 export function createCurtain(stage: Stage, seen: () => void): Curtain {
   const { renderer, scene, camera } = stage, canvas = renderer.domElement
-  let picture: HTMLElement | null = document.querySelector('#poster'), empty = true, stop: (() => void) | undefined, order = 0
+  let picture: HTMLCanvasElement | null = null, empty = true, stop: (() => void) | undefined, order = 0
   const fade = () => {
     const gone = picture
     picture = null
