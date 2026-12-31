@@ -13,7 +13,7 @@ import { skinMaterial } from '../../render/skin.ts'
 
 const irisColors = [0x321b0f, 0x412617, 0x5b3c22, 0x675631, 0x596243, 0x526776]
 
-function irisColor(person: Person) {
+export function irisColor(person: Person) {
   const draw = createRng(person.seed, 'face.iris').next() * (1 - 0.7 * person.skin.melanin)
   const at = [0.45, 0.68, 0.79, 0.86, 0.92].findIndex((limit) => draw < limit)
   return irisColors[at < 0 ? irisColors.length - 1 : at]
