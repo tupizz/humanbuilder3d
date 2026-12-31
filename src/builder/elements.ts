@@ -50,7 +50,10 @@ export function button(label: string, click: () => void, glyph?: Icon, text = tr
 export function select(panel: HTMLElement, say: (key: string) => string, key: string, choices: string[], value: string, select: (name: string) => void) {
   const row = element('label', 'select'), input = element('select')
   input.setAttribute('aria-label', say(key))
-  for (const name of choices) input.add(new Option(say(name || (key === 'Hair loss' ? 'Default' : 'none')), name))
+  for (const name of choices) {
+    const label = key === 'Hair loss' ? (name === 'none' ? 'No loss' : name || 'By age') : name || 'none'
+    input.add(new Option(say(label), name))
+  }
   input.value = value
   input.onchange = () => select(input.value)
   row.append(element('span', '', say(key)), input)

@@ -64,6 +64,8 @@ Opening a different character is one undo step.
 Tap the name to edit it.
 Drag the person to turn them and pinch to zoom.
 Face, hair and mood bring the camera close.
+Choosing a haircut turns off hair loss so you can see the cut.
+Use **Hair loss** to restore the pattern for the person's age or choose another one.
 A drag on a slider counts as one step for undo.
 Use Ctrl+Z or Command+Z to undo, and add Shift to redo.
 Ctrl+Y works too.

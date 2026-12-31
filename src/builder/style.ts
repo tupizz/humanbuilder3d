@@ -137,6 +137,9 @@ input[type=color] { width: 44px; padding: 5px; background: transparent; border: 
   .heading h2 { font-size: 17px }
   .slider,.select { min-height: 46px }
 }
+@container (max-width: 310px) {
+  .select { grid-template-columns: 1fr; gap: 2px; padding-top: 0 }
+}
 @container (max-height: 300px) {
   .editor,.files { overflow: auto; display: block }
   .panel,.options { overflow: visible }

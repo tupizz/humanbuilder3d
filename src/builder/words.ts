@@ -18,7 +18,7 @@ const portuguese: Record<string, string> = {
   Female: 'Mulher', Male: 'Homem', Proportions: 'Proporções', legs: 'Pernas', arms: 'Braços', shoulders: 'Ombros',
   hips: 'Quadris', neck: 'Pescoço', hands: 'Mãos', feet: 'Pés', head: 'Cabeça', years: 'anos',
   'skin.melanin': 'Tom de pele', 'skin.blood': 'Rubor', 'skin.tan': 'Bronzeado', 'New face': 'Outro rosto',
-  'Hair type': 'Tipo', Cut: 'Corte', Color: 'Cor', Beard: 'Barba', 'Hair loss': 'Queda', Default: 'Padrão',
+  'Hair type': 'Tipo', Cut: 'Corte', Color: 'Cor', Beard: 'Barba', 'Hair loss': 'Queda', 'By age': 'Pela idade', 'No loss': 'Nenhuma', Default: 'Padrão',
   straight: 'Liso', wavy: 'Ondulado', curly: 'Cacheado', coily: 'Crespo', none: 'Nenhum', bald: 'Careca',
   black: 'Preto', darkbrown: 'Castanho escuro', brown: 'Castanho', lightbrown: 'Castanho claro', blond: 'Loiro',
   red: 'Ruivo', gray: 'Grisalho', stubble: 'Por fazer', short: 'Curta', full: 'Cheia', mustache: 'Bigode', goatee: 'Cavanhaque',

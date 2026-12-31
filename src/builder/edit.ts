@@ -70,6 +70,7 @@ export function randomize(before: Character, chosen: readonly Part[]): Character
   if (chosen.includes('face')) Object.assign(next.person, { origins, skin })
   if (chosen.includes('hair')) {
     if (!all) next.person.hair = createCharacter({ person: { seed: seed(), sex: next.person.sex, age: next.person.age, skin: next.person.skin } }).person.hair
+    if (!all && next.person.hair.style !== 'bald') next.person.hair.loss = 'none'
     if (next.person.hair.style === before.person.hair.style) next.person.hair.color = another(catalog.hair.color, before.person.hair.color) as typeof hair.color
   }
   if (chosen.includes('clothes')) for (const { name, pieces, optional } of catalog.places) {

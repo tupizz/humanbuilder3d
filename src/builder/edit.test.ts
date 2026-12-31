@@ -70,6 +70,7 @@ it('a roll changes only the requested parts, even on unpicked bodies', () => {
       if (part !== 'body') expect(before.person).toMatchObject(body)
       if (part !== 'face') expect(before.person).toMatchObject({ skin, origins, ...(face && { face }) })
       if (part !== 'hair') expect(hair).toEqual(before.person.hair)
+      else if (hair.style !== 'bald') expect(hair.loss).toBe('none')
       for (const key of ['clothes', 'mood', 'move'] as const) if (part !== key) expect(next[key]).toEqual(before[key])
     }
   }

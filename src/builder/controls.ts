@@ -78,11 +78,14 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
         break
       case 'hair': {
         const hair = person.hair
-        for (const [key, title] of [['style', 'Cut'], ['type', 'Hair type'], ['color', 'Color'], ['beard', 'Beard'], ['loss', 'Hair loss']] as const) {
+        for (const [key, title] of [['style', 'Cut'], ['loss', 'Hair loss'], ['type', 'Hair type'], ['color', 'Color'], ['beard', 'Beard']] as const) {
           if (key === 'beard' && person.sex < 0.5) continue
           const values = catalog.hair[key]
           select(panel, say, title, key === 'loss' ? ['', ...values] : values, hair[key] ?? '', (value) => {
-            set({ ...current(), person: { ...person, hair: { ...hair, [key]: value || undefined } } })
+            const next = { ...hair, [key]: value || undefined }
+            // The chosen cut must be visible even on a head that has lost its hair with age.
+            if (key === 'style' && value !== 'bald') next.loss = 'none'
+            set({ ...current(), person: { ...person, hair: next } })
           })
         }
         break
