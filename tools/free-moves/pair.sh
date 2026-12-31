@@ -1,5 +1,5 @@
 #!/bin/sh
-# Under vez.sh -calc, from the project root. Both sides use the same sensor.
+# Run from the project root. Both sides use the same sensor.
 set -eu
 ref=out/point-reference
 mkdir -p "$ref/out/pr" out/pr

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run under vez.sh -calc. Make the half speed copy by repeating samples, never by interpolation.
+# Make the half speed copy by repeating samples, never by interpolation.
 set -eu
 for name in "$@"; do
   src="out/pr/$name.mp4"

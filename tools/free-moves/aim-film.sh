@@ -1,5 +1,5 @@
 #!/bin/sh
-# After pair.sh, under vez.sh -calc. Two renderers with one encoder each.
+# Run after pair.sh. Two renderers with one encoder each.
 set -eu
 if [ "${1:-}" != join ]; then
   node tools/free-moves/aim-film.ts sheet
