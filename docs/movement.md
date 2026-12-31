@@ -566,7 +566,7 @@ An order loads its own file once, and `bring('gesture')` preloads all three.
 | --- | --- |
 | `wave.json` | One or more `wave` takes. Each records one side. The player can mirror it. |
 | `talk.json` | One or more `talk` takes and optionally `listen` takes from the same source. Without listening takes, the listener stays at rest. |
-| `point.json` | A `point` object and empty `pieces` for group measurements. The current presentation uses one guide take instead. |
+| `point.json` | A `point` object and empty `pieces` for group measurements. A file can also hold one guide take and a `presentation` block. |
 
 Every file has a nonempty `source` credit, a `license` string naming the notice beside the file and a `pieces` array.
 Keep the source link, licence version, credit and description of the changes in the notice, `docs/SOURCES.md` and `THIRD_PARTY.md`.
@@ -668,17 +668,16 @@ All curve samples use the same percentile so progress stays monotone.
 | `clearance` | Minimum space in metres left between fingertip and target, zero or positive. Convert millimetres to metres. For close targets the solver reserves the person's hand length beyond the wrist and increases elbow bend up to the joint limit. Distant targets keep the measured bend. |
 
 **Do not include `presentation` in a file of group measurements.**
-The existing file uses the same ranges with fixed values and a `presentation` block to preserve the shape of one guide take around its final pose.
+A file made from a single guide take uses the same ranges with fixed values and a `presentation` block to preserve the shape of that take around its final pose.
 Its `duration` is the guide playback time in seconds.
 The elbow, arm rotation, clavicle and chest gains are dimensionless.
 The elbow limits, clavicle limit and soft chest and head limits are degrees.
 In this mode only, `headLead` starts at the gaze cue, `headShare` scales the recorded head angles, and `curve: "gentle"` uses the existing quintic easing.
 The recording does not establish a population range or an observed head onset.
-Removing `presentation` and emptying `pieces` also removes the 2.7 clavicle gain.
 
 ### What the takes tell us
 
-Microsoft Rocketbox is the source of the two greetings, the presentation reach and the conversation excerpts.
+Microsoft Rocketbox is the source of the two greetings and the conversation excerpts.
 **Capture is unconfirmed.**
 The reduction in `tools/free-moves/reduce.ts` keeps the upper arm direction, axial rotation, elbow, forearm and wrist in the frame of the chest.
 It keeps neither bone lengths nor a body.
@@ -695,14 +694,6 @@ On a speaking side the player blends from rest at 10% to the full gesture at 30%
 This also fades the extra space for passing the shirt.
 A lateral bend of 1.22° shifted a relaxed finger inwards by 7 mm on one body.
 We limit lateral bend to 0.30° when a wrist is low and allow up to 1.30° with both hands raised.
-The paired presentation excerpts supply a reaching arm and a forward swing of the collarbone relative to the chest.
-Both windows last two seconds.
-We scale the measured swing by 2.7 and cap it at 10°.
-The upper arm compensates for that rotation so the index finger stays aimed at the target.
-For pointing we redirect the presentation towards the target and solve the wrist against the line from the first to the third joint of the index finger.
-The hand starts 420 ms after the target is given to the gaze controller.
-At 200 ms one subject started turning the head in the same tick as the shoulder.
-The gaze controller has its own reaction time, which rises with age.
 The engine owns the gait, floor contact, joint limits and clearance.
 See [the source record](SOURCES.md#microsoft-rocketbox-arm-angles) for the licence and checksums.
 
@@ -718,6 +709,65 @@ That measures a toe joint, not the sole of a shoe.
 Dense keys, little high frequency noise and an almost identical cycle are consistent with baking and smoothing.
 None of those observations identifies how the original motion was made.
 
+### How people point
+
+`point.json` holds the measurements of 23 people who pointed at a panel 2 m in front of them, from [a data set of the University of Bath](https://doi.org/10.15125/BATH-01594).
+The panel had three rows and five columns, with 35° between columns.
+Cameras followed the body without markers at 100 Hz, and markers followed the hands.
+`tools/free-moves/people.ts` reads six trials per person, 138 in all, and checks every file against its checksum.
+
+The player always points with the arm on the side of the target, so we left out 15 reaches across the body.
+For each quantity we took the median of a person's trials first and then the 10%, 50% and 90% points of the people.
+
+| Quantity | 10% | Median | 90% | Trials, people |
+| --- | --- | --- | --- | --- |
+| Head before hand, s | 0.02 | 0.16 | 0.34 | 72, 21 |
+| Rise, s | 0.63 | 0.73 | 0.83 | 123, 23 |
+| Hold, s (not used) | 0.07 | 0.22 | 0.83 | 123, 23 |
+| Fall, s | 0.67 | 0.78 | 0.95 | 123, 23 |
+| Elbow at the hold, straight reaches | 4.8° | 11.0° | 22.0° | 105, 22 |
+| Chest on the pelvis, towards the pointing side | -3.1° | -1.8° | 1.3° | 123, 23 |
+| Head turn as a share of the target's azimuth | 0.22 | 0.55 | 0.65 | 90, 22 |
+| Clavicle: not measured, because tracking without markers hardly separates the shoulder from the chest | 0° | 0° | 0° | none |
+| Clearance: not measured, because the panel was out of everybody's reach | 0 m | 0 m | 0 m | none |
+
+`node tools/free-moves/group.ts <recordings>` prints these numbers and the ones below.
+
+- We read the start of the head turn only when the head turned 20° or more. Smaller turns disappear in the shake of the tracking.
+- In 18 of the 123 reaches the elbow stayed bent by 45° or more, with the hand near the face. A range that joined both ways of pointing would draw elbows that few people showed, so `elbow` describes the straight reach alone.
+- In 16 reaches the arm was already bent at the start. They do not count for the curve of the rise, which comes from 107.
+- We smoothed the speed of the hand along the curve, with zero speed at both ends. Between two of its 41 points the speed changes by less than 9% of its peak.
+Each person draws their own times and angles from the seed, so two people do not point in the same way.
+
+Two results do not fit in the file yet.
+
+**The chest follows the target.**
+Its turn on the pelvis, positive towards the pointing side, is close to -6.4° + 0.105 times the azimuth of the target in degrees, for targets from 0° to 75° on that side.
+The median person turned it -5.5° for the centre column, -2.1° at 38° and 1.0° at 69°.
+The line comes from 123 reaches by 23 people.
+For people left out of the fit, half of the errors were within 1.5° and the RMS error was 2.5°, against 3.8° with one value for every target.
+
+**People aim with the eye and the fingertip.**
+In the straight reaches the fingertip was 2.1° off the line from the eye to the target, with 1.0° to 4.1° for the middle 80% of the people (84 reaches, 19 people).
+The finger itself pointed 10.0° off the target (5.3° to 19.5°, 105 reaches, 22 people).
+It pointed 7.6° above it (-0.2° to 16.3°) and 4.1° towards the middle of the body (1.4° to 9.8°).
+The player aims the finger instead.
+
+### Recordings we looked at for waving and talking
+
+We reduced two more recordings with the same program and played them beside the Rocketbox takes.
+They stay out of the library because the result looked worse.
+
+`Waving_ID` of [100STYLE](https://doi.org/10.1145/3522618) has six separate waves by one person standing: three with the right hand, two with the left and one with both.
+The highest wrist reached 86% of arm length on the scale above, where 100% is level with the shoulder.
+A wave with `width: 1` peaked at 0.88 on our figure and one with `width: 0` at 0.82, against 1.63 and 1.11 with Rocketbox.
+The option would hardly do anything.
+
+`ConversationGestures` of the [Open Motion Project by ACCAD/The Ohio State University](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) is a list of acted signs, each followed by a pause, and not a conversation.
+Six of them fit a speaking turn and four fit a listener.
+The arm goes up fast, stays still and comes down, where speech has several small strokes.
+Two of them need an extended index finger, which neither the recording nor the format has.
+
 ### Measured gestures
 
 `node tools/free-moves/reach.ts` compares the first 4.1 seconds of each gesture across 24 bodies.
@@ -730,13 +780,13 @@ The time is measured from the order to the highest wrist position, including the
 | Broad wave | 1.57 s | 98.6% to 107.9% | 44.1° |
 | Talk | 1.54 s | 67.4% to 78.1% | 91.5° |
 
-With six targets per person, 4 m ahead and 2.3 m to either side, the largest pointing error at 1.5 s was below 0.38°.
-The elbow retained 13.9° of bend.
+With six targets per person, 4 m ahead and 2.3 m to either side, the largest pointing error at 1.5 s was 0.02°.
+The elbow kept between 5.1° and 20.4° of bend, with a median of 10.2°.
 The targets were at heights of 0.6, 1.5 and 2.4 m.
 A separate test checks the order of the eye, head and shoulder responses against the same people at rest.
 In `tools/free-moves/tracking.ts` we lower a target 4 m ahead and 2.6 m to either side, with all 24 people.
-From 1.2 s until 4 s, the largest error of either eye after applying the gaze controller was 0.854°.
-At 1.5 s the chest had turned 3.98° towards the target and the reaching shoulder had advanced 14 to 23 mm relative to the chest.
+From 1.2 s until 4 s, the largest error of either eye after applying the gaze controller was 0.612°.
+At 1.5 s the chest had turned between 3.0° away from the target and 0.8° towards it.
 The arm player caps retargeted angular speeds at 1.45 times the fastest sample of that channel for the action.
 The test measures the result, including the release, against a limit of 1.5.
 Pronation stops at 82° and wrist flexion and extension at 60°.

@@ -13,7 +13,7 @@ One row per source. Each session adds its own rows.
 | Conversation, preparation, stroke, hold and retraction | [ter Bekke, Drijvers and Holler, Cognitive Science 48 (2024)](https://doi.org/10.1111/cogs.13140), [full text](https://pure.mpg.de/rest/items/item_3565972_2/component/file_3565973/content), read 2026-12-31 | Observations only. We chose how to divide the turns. The arm motion comes from Rocketbox. | [Movement targets](movement.md#targets-set-before-posing) |
 | Rocketbox greetings, checked 2026-12-31 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9), [MIT](https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md) | “Permission is hereby granted, free of charge, to any person obtaining a copy”. The notice applies to the repository including its animation files. Capture unconfirmed. See the scope and checksums below. | `src/motion/real/data/wave.json` |
 | Rocketbox conversation and listening, checked 2026-12-31 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9), [MIT](https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md) | “Permission is hereby granted, free of charge, to any person obtaining a copy”. The notice applies to the repository including its animation files. Capture unconfirmed. See the scope and checksums below. | `src/motion/real/data/talk.json` |
-| Rocketbox presentation and our pointing calibration, checked 2026-12-31 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9), [MIT](https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md) | “Permission is hereby granted, free of charge, to any person obtaining a copy”. The notice applies to the repository including its animation files. Capture unconfirmed. See the scope and checksums below. | `src/motion/real/data/point.json` |
+| Times, angles and course of the hand when 23 people point, checked 2026-12-31 | [Whiffing, Langlotz, Lutteroth, Sharma and Clarke, Dataset for "Understanding Freehand Cursorless Pointing Variability and Its Impact on Selection Performance"](https://doi.org/10.15125/BATH-01594), University of Bath Research Data Archive, 2025 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: group medians and ranges only. See the scope and checksums [below](#recordings-of-people). | `src/motion/real/data/point.json` |
 | Mesh2Motion, checked 2026-12-31 | [Project](https://mesh2motion.org/) and [CC0 1.0 dedication](https://github.com/Mesh2Motion/mesh2motion-app/blob/342da14956893dab0d2a4687588c2ce09f423e01/LICENSE-CC0.MD) | “All 3d models, blend files, rigs, animations”. The author says “the animations are hand-keyed”. | No assets used. |
 | Joint angles of running at 2.5 and 3.5 m/s, contact time, step period, rise of the body | Fukuchi, Fukuchi and Duarte, PeerJ 5:e3298 (2017); data set doi 10.6084/m9.figshare.4543435 | CC BY 4.0: the article, and the data in its DOI record (the page itself shows no licence) | `src/motion/studies.ts` |
 | Joint angles on stairs, risers 12, 14.6 and 16.2 cm | Reznick et al. 2021 (PMC8553836); data figshare 10.6084/m9.figshare.c.5175254 | Article CC BY 4.0, data CC0 | `src/motion/studies.ts`, `src/motion/real/learned.ts` |
@@ -143,6 +143,24 @@ The other data files, in `src/body/data`, come from MHR (Apache 2.0).
 - Guessed, drawn or chosen by eye: every shape in `tools/mhr/bones.ts`, `muscle.ts`, `hang.ts` and `legs.ts`; how strongly lean people show bone and trained ones muscle; that flesh starts to hang at 34.5 % fat in women and 23.5 % in men and hangs more with age; the spread of the calf's height (12 mm), of its shape (4.5 mm) and of the thigh to the front (6 mm); the wrist joint of the model 9 mm under the crease the survey measures from; hands of one size that differ by 2 % in girth.
 
 
+## Recordings of people
+
+`tools/free-moves/people.ts` reads these files, refuses any that differs from its checksum, and writes the same bytes every time.
+The recordings stay outside the repository.
+
+For `point.json` we read six trials of each of 23 people from the [Bath data set](https://doi.org/10.15125/BATH-01594), 138 files and an index.
+Age, gender and the original participant codes were removed before we opened them.
+Only the median and range of the group are in the project.
+The SHA-256 of the index is `16e2ef4575af608a37b3c57fe7ef12f02ba19a0c4bacb22364c59b541006a5a7`.
+The list of the 138 checksums, one line per file in the format of `shasum`, has the SHA-256 `6772e54fc97a36d16a88032a590b8c8bb7f3f2d1a058cdc51ab3647367512dd6`.
+
+We also reduced the two files below for waving and talking and kept the result [out of the library](movement.md#recordings-we-looked-at-for-waving-and-talking).
+
+| File | From | SHA-256 |
+| --- | --- | --- |
+| `Waving_ID.bvh` | [100STYLE](https://doi.org/10.1145/3522618) by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0 | `7a3386f6269eb5ef78725f92748af23174c493f495655149b4fe44363f1b1101` |
+| `Female1_D3_ConversationGestures.bvh` | [Open Motion Project by ACCAD/The Ohio State University](https://accad.osu.edu/research/motion-lab/mocap-system-and-data), licensed under [CC BY 3.0 Unported](https://creativecommons.org/licenses/by/3.0/) | `e04a5dfb68f58ef0d47bbbe062c7e021965b53d7d84c32fd43e7f0251256df66` |
+
 ## Microsoft Rocketbox arm angles
 
 We read the skeleton animation channels from [Assets/Animations](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Animations) on 2026-12-31.
@@ -155,8 +173,6 @@ The README mentions the avatars explicitly and [issue 24](https://github.com/mic
 The project page does not say whether the movements were recorded from people.
 We treat their origin as unconfirmed.
 We keep selected arm, chest and head angles, relative wrist heights and the Microsoft notice in `LICENSE-Rocketbox.txt`.
-The female left presentation supplies the reaching arm.
-The male left presentation advances the shoulder in the direction of the reach and turns the chest.
 Five excerpts from one listening take supply the responses between turns.
 No model or original clip is included.
 
@@ -166,8 +182,6 @@ SHA-256 of the inputs to `tools/free-moves/reduce.ts` under `Assets/Animations/a
 | --- | --- |
 | `m_wave_01.max.fbx` | `42ec91d2f077fe02321b2e929d878b10ec86936c3c43d11310001050a4d79c73` |
 | `f_wave_01.max.fbx` | `1a7461a5b44f258ac75b89e4885e692837d052dfb0070dfd7e79af86a8054b94` |
-| `f_gestic_presentation_left_01.max.fbx` | `e495702020e9b00f04881e6d6dd8ca4d2266fb777859ace8c8a40ac37eaf7602` |
-| `m_gestic_presentation_left_01.max.fbx` | `968bf455d5fb80172a4cff903456b9dcff2f0dca91d7b812f36b33ee651d917c` |
 | `m_gestic_listen_neutral_03.max.fbx` | `197cf1f245b8167254a9ae6334e823161c1e2fe91bc0381b50090f3098f34dc5` |
 | `m_gestic_talk_neutral_01.max.fbx` | `4c2b9ff481a9538dafbbe7f6aa6ffd6b948b5d34bb16a1e2052e943bbbbd3cd8` |
 | `m_gestic_talk_neutral_02.max.fbx` | `873aa94a71685fe97df66df916dc5f90af1fece3a8cc5f398cccc4402a4afd90` |

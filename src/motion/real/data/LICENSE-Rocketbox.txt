@@ -1,4 +1,4 @@
-wave.json, talk.json and point.json contain our reduction of the animation curves in Microsoft Rocketbox.
+wave.json and talk.json contain our reduction of the animation curves in Microsoft Rocketbox.
 
 https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Animations
 
