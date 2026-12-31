@@ -51,7 +51,8 @@ As a person recedes, the page switches to `medium` below 560 pixels of body heig
 At portrait scale the `far` mesh shows sharp corners around the eyes and mouth.
 Each GLB contains one level, so choose the size for the closest view in your scene.
 
-The sheet's move always counts as a request, even with `--moves none`.
+The exporter includes the sheet's move if it can record it, even with `--moves none`.
+If the move is unavailable, you still get the character in the initial pose and any other eligible clips.
 For a still character, leave `move` out of the sheet and request no extras.
 The file uses meters, Y up and +Z forward.
 The left hand is on the +X side.
@@ -69,10 +70,10 @@ The exporter checks the data files listed by each move against the [source table
 It accepts CC0 curves and keeps unknown terms out.
 The walk uses only `gait.json`.
 It bypasses the recorded starts and stops and never reads the CMU curves.
-A request for `run` or `crouch` fails before writing any files.
+Only an explicit request in `moves` or `--moves` for an unavailable clip, such as `run` or `crouch`, fails before writing any files.
 The CMU terms prohibit reselling motion data even after conversion, and a glTF animation track contains converted data.
 Stairs need a flight in the scene and have no standalone move in the sheet.
-The default export reports moves excluded by license in `skipped` and on the terminal's standard error stream.
+The exporter reports skipped moves in `skipped` and on the terminal's standard error stream, including moves without a license entry or a recorder.
 Each entry contains the move's `name` and the `reason` it was skipped.
 A free move needs its own recording logic before the exporter can accept it.
 

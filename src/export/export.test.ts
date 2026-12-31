@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest'
+import { cast } from '../character/cast/index.ts'
+import { requested } from './licences.ts'
 import { createCharacter, writeCharacter } from '../character/character.ts'
 import { MOVES, type MoveName } from '../character/lists.ts'
 import { bone, BONES } from '../body/skeleton.ts'
@@ -15,7 +17,9 @@ const cmu = new Set(['steps.json', 'run.json', 'acts.json'])
 test('a restricted request fails before building a person, even when a free move is also requested', async () => {
   for (const name of Object.keys(MOVES) as MoveName[]) {
     if (name === 'walk' || !MOVES[name].data.some(f => cmu.has(f))) continue
-    await expect(exportGLB({ ...who, move: { name } }, { moves: ['walk'] })).rejects.toThrow(/CMU.*\.json.*converted/i)
+    const { selections, skipped } = requested(new Set(['gait.json']), { name }, ['walk'])
+    expect(selections.map(s => s.move.name)).toEqual(['walk'])
+    expect(skipped).toEqual([{ name, reason: expect.stringMatching(/CMU.*\.json.*converted/i) }])
     await expect(exportGLB(who, { moves: ['walk', name] })).rejects.toThrow(/CMU.*\.json.*converted/i)
   }
   await expect(exportGLB(who, { moves: ['constructor' as MoveName] })).rejects.toThrow(/unknown/i)
@@ -26,9 +30,25 @@ test('a move with free data still needs a dedicated exporter', async () => {
   const moves = MOVES as Record<string, unknown>
   moves.future = { data: ['gait.json'], options: {} }
   try {
+    const future = { name: 'future' as MoveName }
+    expect(requested(new Set(['gait.json']), future).skipped).toContainEqual({ name: 'future', reason: expect.stringMatching(/does not know/) })
+    expect(requested(new Set(), future, []).skipped).toContainEqual({ name: 'future', reason: expect.stringMatching(/license.*gait/) })
+    expect(() => requested(new Set(), future, [future.name])).toThrow(/license.*gait/)
     await expect(exportGLB(who, { moves: ['future' as MoveName] }).then(() => undefined)).rejects.toThrow(/exporter.*does not know.*future/i)
   } finally { delete moves.future }
 })
+
+test('a running character still exports at rest without a restricted clip', async () => {
+  const lila = cast.find(c => c.id === 'lila')!.character
+  for (const options of [undefined, { moves: [] }]) {
+    const { glb, skipped } = await exportGLB(lila, options)
+    expect(skipped).toContainEqual({ name: 'run', reason: expect.stringMatching(/CMU.*run.json/) })
+    const clips = parse(glb).animations.map(a => a.name)
+    expect(clips[0]).toBe('stand')
+    expect(clips).not.toContain('run')
+    if (options) expect(clips).toHaveLength(1)
+  }
+}, 60_000)
 
 interface Node { name: string; children?: number[]; translation: number[]; rotation: [number, number, number, number] }
 interface Mesh { name: string; primitives: {indices: number; attributes: Record<string, number>; targets?: { POSITION: number }[]}[]; extras?: { targetNames: string[] } }

@@ -28,15 +28,16 @@ export function requested(allowed: Set<string>, move?: CharacterMove, names?: re
     if (!Object.hasOwn(MOVES, name)) throw new RangeError(`Unknown move "${name}".`)
     const files = MOVES[name].data.filter(f => !(name === 'walk' && f === 'steps.json'))
     const blocked = files.find(f => restricted.has(f)) ?? files.find(f => !allowed.has(f))
+    let reason: string | undefined
     if (blocked) {
-      const reason = restricted.has(blocked)
+      reason = restricted.has(blocked)
         ? `The CMU license for ${blocked} forbids reselling motion data, even converted to an animation track.`
         : `No export license for ${blocked}.`
-      if (names || move?.name === name) throw new RangeError(`Cannot export "${name}". ${reason} Choose a free move or remove the move from the character.`)
+    } else if (name !== 'walk') reason = `The exporter does not know the move "${name}" yet.`
+    if (reason) {
+      if (names?.includes(name)) throw new RangeError(`Cannot export "${name}". ${reason}`)
       skipped.push({ name, reason })
-      continue
-    }
-    selections.push({ move: item, files })
+    } else selections.push({ move: item, files })
   }
   return { selections, skipped }
 }
