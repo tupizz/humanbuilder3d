@@ -11,6 +11,10 @@ These files of this repository derive from it:
 
 In the installed package they are dist/data/person-2.bin, folds-2.bin, neck-1.bin and levels-1.bin and parts of dist/worker.js and dist/three.js.
 
+The waist test also uses src/clothes/front.i16.gz, which stays out of the package.
+It holds the front vertex positions of a T-shirt and trousers cut from the MHR body mesh.
+See LICENSE-CMU.txt for the motion used to pose the clothes.
+
 Changes made here:
   only level of detail 2, 20 of the 45 identity shapes, 3 more for the hands, and 5 more merged into one that goes from a woman's face to a man's;
   posed anew with straight legs and a relaxed hand, in meters;
