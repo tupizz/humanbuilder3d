@@ -1,0 +1,145 @@
+/** Source-independent upper body player. Capture is unconfirmed for the Rocketbox takes.
+ * The stride and the supporting feet remain those of the engine. All angles go through joints.ts. */
+import { localRotations, LIMITS, type Arm } from '../../body/joints.ts'
+import { forward } from '../../body/pose.ts'
+import { axisAngle, between, inverse, mul, rotate } from '../../body/quat.ts'
+import { bone, BONES } from '../../body/skeleton.ts'
+import { BODY_TABLE } from '../../person/bodyTable.ts'
+import { clamp, mix } from '../../person/person.ts'
+import { createRng } from '../../person/rng.ts'
+import { lerp, normalize, sub, type Vec3 } from '../../person/vec.ts'
+import type { Frame } from '../mover.ts'
+import { centreOfMass, type Rig } from '../solver.ts'
+import { wristAngles } from './hand.ts'
+import { deg, gentle, SIDES, smooth, type Side } from './legs.ts'
+
+/** Tenths of a degree, left then right. */
+export const channels = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviation'] as const
+export interface Take { id: string; kind: 'wave' | 'point' | 'talk'; side: Side; fps: number; rows: number[][] }
+export type Request =
+  | { action: 'wave'; width?: number; side?: Side }
+  | { action: 'talk'; turn?: number }
+  | { action: 'point'; to: () => Vec3 }
+
+const bones = BONES.flatMap((n, i) => /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky|shoulder_half)_/.test(n) ? [i] : [])
+const link = (k: keyof Arm) => k === 'elbow' ? 0.05 : k === 'flex' || k === 'abd' || k === 'rot' ? 0 : 0.1
+const bound = (k: keyof Arm, x: number) => {
+  const [lo, hi] = LIMITS.arm[k], unit = k === 'fist' ? 1 : deg
+  return clamp(x, lo * unit, hi * unit)
+}
+function sample(take: Take, side: Side, t: number) {
+  const arm: Arm = {}, { rows } = take, x = clamp(t * (rows.length - 1), 0, rows.length - 1)
+  const a = Math.min(rows.length - 2, Math.floor(x)), first = side === 'l' ? 0 : channels.length
+  channels.forEach((k, j) => { arm[k] = bound(k, mix(rows[a][first + j], rows[a + 1][first + j], x - a) * deg / 10) })
+  return arm
+}
+
+function put(rig: Rig, base: Frame, arms: Partial<Record<Side, Arm>>, index = 0): Frame {
+  const angles = { ...base.angles }
+  for (const side of SIDES) if (arms[side]) angles[side] = { ...angles[side], arm: arms[side] }
+  const changed = localRotations(rig.measures, angles), rotations = base.pose.rotations.slice()
+  for (const i of bones) if (arms[BONES[i].endsWith('_l') ? 'l' : 'r']) rotations[i] = changed[i]
+  if (index > 0) {
+    const s = arms.l ? 'l' : 'r'
+    BODY_TABLE.limbs[s].fingers.index.forEach(({ axis, bend }, j) => {
+      const k = bone('index_0' + (j + 1) + '_' + s)
+      // The other fingers close. Uncurl the index by the bend it already has at rest.
+      const a = axis as unknown as Vec3
+      const q = rotations[k], held = 2 * Math.atan2(q[0] * a[0] + q[1] * a[1] + q[2] * a[2], q[3])
+      rotations[k] = axisAngle(a, mix(held, -bend, index))
+    })
+  }
+  const pose = { rotations, translation: base.pose.translation }, world = forward(rig.rest, pose)
+  return { ...base, angles, pose, world, com: centreOfMass(rig, world) }
+}
+
+/** Redirect the presenter's reach in the frame of the chest. Close the last few degrees
+ * at the wrist using the actual index bones, since their resting bend differs by joint. */
+function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm) {
+  const sign = s === 'l' ? 1 : -1
+  const dir = rotate(inverse(base.world.rotation[bone('spine_03')]), normalize(sub(to, base.world.position[bone('upperarm_' + s)])))
+  arm.elbow = clamp(arm.elbow! * 0.16, 8 * deg, 20 * deg)
+  arm.flex = bound('flex', Math.atan2(dir[2], -dir[1]) - arm.elbow! * 0.65)
+  arm.abd = bound('abd', Math.asin(clamp(sign * dir[0], -1, 1)))
+  arm.rot = arm.rot! * 0.25
+  arm.fist = 0.8
+  const { world } = put(rig, base, { [s]: arm }, 1)
+  const at = (k: string) => world.position[bone(k + '_' + s)]
+  const correction = between(normalize(sub(at('index_03'), at('index_01'))), normalize(sub(to, at('index_01'))))
+  const wrist = wristAngles(s, world.rotation[bone('lowerarm_' + s)], mul(correction, world.rotation[bone('hand_' + s)]))
+  for (const k of ['wrist', 'deviation', 'pronation'] as const) arm[k] = bound(k, wrist[k])
+}
+
+/** Paired speakers share a turn clock but draw independently from the available gestures. */
+export function gesture(rig: Rig, seed: number, library: Take[], request: Request) {
+  const takes = library.filter(t => t.kind === request.action)
+  if (!takes.length) throw new Error('No take for ' + request.action)
+  const rng = createRng(seed, 'gesture.takes'), clock = createRng(76, 'gesture.turn')
+  const bag: Take[] = []
+  let last: Take | undefined
+  function next() {
+    if (!bag.length) bag.push(...takes)
+    let i = Math.floor(rng.next() * bag.length)
+    if (bag.length > 1 && bag[i] === last) i = (i + 1) % bag.length
+    return last = bag.splice(i, 1)[0]
+  }
+  let take = next(), turn = 0, elapsed = 0, released = -1, target: Vec3 | undefined, side: Side | undefined
+  const length = () => request.action === 'talk' ? clock.range(2.8, 4.25) : request.action === 'point' ? 0.78 : (take.rows.length - 1) / take.fps
+  let duration = length()
+  const speaking = () => request.action !== 'talk' || request.turn === undefined || turn % 2 === request.turn
+  const active = () => speaking() && (request.action === 'point' || elapsed < duration)
+  const delay = request.action === 'point' ? 0.2 : 0
+  return {
+    get take() { return active() ? take.id : undefined },
+    get done() { return released >= 0.7 },
+    stop() { if (released < 0) released = 0 },
+    advance(base: Frame, dt: number) {
+      if (released >= 0) released += dt
+      if (released >= 0.7) return base
+      elapsed += dt
+      const gap = request.action === 'wave' ? 1.25 : 0.15
+      if (request.action !== 'point' && elapsed >= duration + gap && released < 0) {
+        elapsed -= duration + gap
+        turn++
+        if (speaking()) take = next()
+        duration = length()
+      }
+      if (!active() || elapsed <= delay) return base
+      const t = elapsed - delay, point = request.action === 'point'
+      if (request.action === 'point') {
+        const p = request.to()
+        target = target ? lerp(target, p, 1 - Math.exp(-12 * dt)) : p
+        side ??= rotate(inverse(base.world.rotation[bone('spine_03')]), sub(target, base.com))[0] >= 0 ? 'l' : 'r'
+      } else side = request.action === 'wave' ? request.side ?? 'r' : take.side
+      const fade = released < 0 ? 1 : 1 - gentle(released / 0.7)
+      const weight = (lag: number) => fade * gentle((t - lag) / (point ? 0.65 : 0.4)) * (point ? 1 : gentle((duration - t) / 0.48))
+      const arms: Partial<Record<Side, Arm>> = {}
+      for (const s of SIDES) {
+        if (request.action !== 'talk' && s !== side) continue
+        const goal = sample(take, request.action === 'talk' ? s : take.side, t / duration)
+        const rest = base.angles[s]!.arm!, arm = { ...rest }
+        if (point) aim(rig, base, s, target!, goal)
+        else {
+          const { hip, waist, biacromial, hand } = rig.measures.breadth
+          const room = Math.max(0, Math.max(hip, waist) - 0.8 * biacromial) / rig.measures.stature
+          const low = 1 - smooth((goal.flex! + goal.elbow! - 40 * deg) / (45 * deg))
+          goal.abd = Math.max(goal.abd!, (10 + 8 * low) * deg + room + hand / rig.measures.stature * low)
+          goal.rot = Math.min(goal.rot!, mix(65, 3, low) * deg)
+          goal.fist = request.action === 'wave' ? 0 : 0.08
+          if (request.action === 'wave') {
+            // Narrow the same sweep, folding the elbow as the shoulder drops.
+            const small = 1 - (request.width ?? 1)
+            const raised = smooth((goal.flex! + goal.abd! - 30 * deg) / (110 * deg))
+            goal.flex! -= 67 * deg * small * raised
+            goal.elbow! += 52 * deg * small * raised
+            goal.abd! *= 1 - 0.42 * small * raised
+            goal.rot! -= 28 * deg * small * raised
+          }
+        }
+        for (const k of Object.keys(goal) as (keyof Arm)[]) arm[k] = bound(k, mix(rest[k] ?? 0, goal[k]!, weight(link(k))))
+        arms[s] = arm
+      }
+      return put(rig, base, arms, point ? weight(0.1) : 0)
+    },
+  }
+}

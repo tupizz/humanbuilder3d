@@ -7,7 +7,8 @@ export const beside = (): Record<CurveFile, string> => ({
   'run.json': new URL('./real/data/run.json', import.meta.url).href,
   'steps.json': new URL('./real/data/steps.json', import.meta.url).href,
   'stairs.json': new URL('./real/data/stairs.json', import.meta.url).href,
+  'rocketbox.json': new URL('./real/data/rocketbox.json', import.meta.url).href,
   'acts.json': new URL('./real/data/acts.json', import.meta.url).href,
 })
 /** the names of the files in src/motion/real/data */
-export const CURVE_FILES = ['gait.json', 'run.json', 'steps.json', 'stairs.json', 'acts.json'] as const
+export const CURVE_FILES = ['gait.json', 'run.json', 'steps.json', 'stairs.json', 'acts.json', 'rocketbox.json'] as const
