@@ -1,11 +1,12 @@
-import { clothesOf, createStudio, People, personOf, type Character, type Human, type Studio } from '../three/index.ts'
+import { clothesOf, createStudio, People, personOf, type Character, type Human, type Progress, type Studio } from '../three/index.ts'
 import type { Part } from './edit.ts'
+import type { BuilderOptions } from './index.ts'
 
 const close = (part: Part) => part === 'face' || part === 'hair' || part === 'mood'
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** One studio and one worker pair per mount. The editor can already change while they start. */
-export function preview(canvas: HTMLCanvasElement, first: Character, initial: Part, forceWebGL: boolean, error: (why: unknown) => void, ready?: (studio: Studio) => void | Promise<void>) {
+export function preview(canvas: HTMLCanvasElement, first: Character, initial: Part, { forceWebGL, onReady: ready, onProgress }: Pick<BuilderOptions, 'forceWebGL' | 'onReady' | 'onProgress'>, error: (why: unknown) => void) {
   let studio: Studio | undefined, people: People | undefined, human: Human | undefined
   let part = initial, current = first, revision = 0, pending = true, frames = 0
   const stop = new AbortController()
@@ -60,23 +61,39 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     const room = await createStudio(canvas, { forceWebGL })
     if (stop.signal.aborted) return room.dispose()
     studio = room
-    const group = await People.create({ renderer: room.renderer, camera: room.camera })
+    // Reserve the final tenth for adding the prepared model and drawing its first pictures.
+    const progress = (part: Progress['part'], share: number) => {
+      if (!stop.signal.aborted) onProgress?.({ part, share })
+    }
+    progress('files', 0)
+    const group = await People.create({ renderer: room.renderer, camera: room.camera,
+      progress: ({ share }) => progress('files', share * 0.3),
+    })
     if (stop.signal.aborted) return group.dispose()
     people = group
     room.scene.add(group.object)
     const first = current
+    if (onProgress) {
+      await group.prepare([personOf(first)], {
+        scene: room.scene, clothes: clothesOf(first), sooner: true, signal: stop.signal,
+        progress: ({ part, share }) => progress(part, 0.3 + share * 0.6),
+      })
+      if (stop.signal.aborted) return
+    }
     const person = await group.add(first, { signal: stop.signal })
     if (stop.signal.aborted) return
+    progress('upload', 0.9)
     human = person
     group.hold(person)
     look()
-    let shown = person.shown, waiting = !!ready
+    let shown = person.shown, waiting = !!ready, opening = true
     room.onFrame((ms) => {
       if (waiting) group.step(0)
       else group.update(ms)
       if (shown !== person.shown) { shown = person.shown; look() }
       frame()
       if (!pending && ++frames === 3) {
+        if (opening) { opening = false; progress('upload', 1) }
         const reveal = ready
         ready = undefined
         canvas.parentElement?.classList.add('seen')

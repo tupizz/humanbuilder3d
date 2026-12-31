@@ -167,14 +167,14 @@ function watchLines(): void {
 /** Whoever is not the person of the lines never wears them: three people, one seen close, somebody else, and the one who is there when the next tab is tapped. */
 async function crossed(browser: Browser, base: string, soft: boolean, timeout: number): Promise<string[]> {
   const wrong: string[] = []
-  await each(soft, ['/demo?view=life', '/demo?view=face', '/demo?s=21', '/demo'].filter((_, i) => !soft || !i), async (path) => {
+  await each(soft, ['/demo?view=life', '/demo?view=face', '/demo?s=21', '/demo'], async (path) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } }), tab = await context.newPage(), taps = path === '/demo'
     let step = 'opening the page'
     tab.setDefaultTimeout(timeout)
     await tab.addInitScript(watchLines)
     if (soft) await tab.addInitScript(patient)
     try {
-      await tab.goto(`${base}${path}${soft ? '&gl=1' : ''}`)
+      await tab.goto(`${base}${path}${soft ? (path.includes('?') ? '&gl=1' : '?gl=1') : ''}`)
       step = 'waiting for the person'
       await shown(tab, timeout)
       if (taps) {
@@ -188,9 +188,9 @@ async function crossed(browser: Browser, base: string, soft: boolean, timeout: n
       }
       await tab.waitForTimeout(600)
       const { over, covered } = await tab.evaluate<{ over: number; covered: number }>('LINES')
-      console.log(path.padEnd(28), `${over} pictures with lines over somebody${taps ? `, ${covered} of the initial wait` : ''}`)
+      console.log(path.padEnd(28), `${over} pictures with lines over somebody, ${covered} of the initial wait`)
       if (over) wrong.push(`${path}${taps ? ', then Face' : ''}: the lines of the wait over somebody else in ${over} pictures`)
-      if (taps && !covered) wrong.push(`${path}, then Face: the loading was never seen, so nothing was looked at`)
+      if (!covered) wrong.push(`${path}: the loading was never seen, so nothing was looked at`)
     } catch (why) {
       wrong.push(`${path}, ${step}: ${(why as Error).message.split('\n')[0]}`)
     }

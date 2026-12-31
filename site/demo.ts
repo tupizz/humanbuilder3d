@@ -25,14 +25,13 @@ if (!special) {
 }
 // Old addresses could describe a person outside the character format. Keep drawing those exactly as they were.
 if (special || (invalid && !query.has('character'))) {
-  tools.content.querySelector('.bones')?.classList.add('none')
   document.body.replaceChildren(tools.content)
   if (!view) { query.set('view', 'person'); history.replaceState(null, '', '?' + query) }
   await Promise.all([import('./demo-tools.ts'), import('../src/viewer/shell/main.ts')])
 } else {
   // Only this first, full-length portrait belongs to the drawing prepared by the site.
   const matches = [...query.keys()].every((key) => key === 'lang' || key === 'gl' || (key === 'view' && view === 'person'))
-  const cover = matches ? tools.content.querySelector<HTMLElement>('#making') : null
+  const cover = tools.content.querySelector<HTMLElement>('#making')!
   tools.remove()
   const { createBuilder } = await import('../src/builder/index.ts')
   const home = document.querySelector('nav a') as HTMLAnchorElement
@@ -55,9 +54,14 @@ if (special || (invalid && !query.has('character'))) {
   const start = () => {
     const pt = locale() === 'pt-BR'
     const character = builder?.character ?? first
-    const loading = !builder && cover ? cover : undefined
-    loading?.querySelectorAll('.none').forEach((node) => node.classList.remove('none'))
-    if (loading && pt) Object.assign(loading.querySelector<HTMLElement>('.said')!.dataset, { making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta' })
+    const loading = cover.cloneNode(true) as HTMLElement, portrait = matches && !builder
+    if (portrait) loading.querySelectorAll('.none').forEach((node) => node.classList.remove('none'))
+    const failed = loading.querySelector<HTMLElement>('.failed')!
+    if (pt) {
+      Object.assign(loading.querySelector<HTMLElement>('.said')!.dataset, { making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta' })
+      failed.querySelector('span')!.textContent = 'A pessoa 3D não carregou.'
+      failed.querySelector('button')!.textContent = 'Tentar de novo'
+    }
     builder?.dispose()
     home.href = pt ? '/pt' : '/'
     const scenes = document.querySelector<HTMLAnchorElement>('.scenes')!
@@ -68,22 +72,35 @@ if (special || (invalid && !query.has('character'))) {
     builder = createBuilder(document.querySelector('main')!, {
       character, language: pt ? 'pt' : 'en', initialPart: view as Part, forceWebGL: query.get('gl') === '1',
       loading, onChange: changed,
+      onProgress: ({ share }) => making.progress({ part: 'all', share }),
       async onReady(studio) {
+        if (!failed.hidden) return
+        clearTimeout(finish)
         Object.assign(window, { PERSONVIEW: { stage: studio }, PERSON: true })
-        if (making && loading?.isConnected) {
+        if (loading.isConnected) {
           await making.done()
           loading.classList.remove('making')
           await Promise.all(loading.querySelector('.bones')!.getAnimations().map((a) => a.finished.catch(() => {})))
+          if (!loading.isConnected) return
           loading.addEventListener('transitionend', ({ target }) => { if (target === loading) loading.remove() })
           loading.classList.add('over')
           making.ended(true)
         }
         Object.assign(window, { SHOWN: performance.now() })
-        if (loading?.isConnected) await new Promise((done) => setTimeout(done, 350))
+        if (loading.isConnected) await new Promise((done) => setTimeout(done, 350))
       },
     })
-    const making = loading && createMaking(loading)
-    making?.progress({ part: 'all', share: 0 })
+    const making = createMaking(loading)
+    const finish = portrait ? setTimeout(() => void making.done(), 12_000) : undefined
+    void making.patience().catch(async (why: Error) => {
+      if (!loading.isConnected || loading.classList.contains('over')) return
+      await making.done()
+      loading.classList.remove('making')
+      making.ended(false)
+      failed.querySelector('.why')!.textContent = why.message
+      failed.querySelector('button')!.onclick = () => location.reload()
+      failed.hidden = false
+    })
   }
   languageButton(document.querySelector('nav button')!, start)
   start()

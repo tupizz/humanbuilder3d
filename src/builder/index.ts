@@ -1,5 +1,5 @@
 import { createCharacter, readCharacter, type Character } from '../index.ts'
-import type { Studio } from '../three/index.ts'
+import type { Progress, Studio } from '../three/index.ts'
 import { controls } from './controls.ts'
 import { catalog, historyOf, parts, randomize, type Part } from './edit.ts'
 import { button, element, icon } from './elements.ts'
@@ -20,6 +20,8 @@ export interface BuilderOptions {
   initialPart?: Part
   /** Optional loading artwork from the host page. It stays in the light DOM, over the preview only. */
   loading?: HTMLElement
+  /** Progress of the initial preview, from 0 to 1 across files, model, materials and upload. */
+  onProgress?(progress: Progress): void
   /** The person stays still until the host finishes revealing the studio. */
   onReady?(studio: Studio): void | Promise<void>
   /** Key for the explicit save and open actions on this device. */
@@ -69,6 +71,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   loading.setAttribute('role', 'status')
   stage.append(canvas, loading)
   if (options.loading) {
+    loading.hidden = true
     stage.append(element('slot'))
     host.append(options.loading)
   }
@@ -95,7 +98,15 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   parent.append(host)
 
   function start(): ReturnType<typeof preview> {
-    return preview(canvas, current(), part, !!options.forceWebGL, (why) => {
+    const unlock = () => { header.inert = sheet.inert = false }
+    header.inert = sheet.inert = !!options.onReady && !!options.loading?.isConnected
+    return preview(canvas, current(), part, {
+      forceWebGL: options.forceWebGL,
+      onProgress: options.onProgress,
+      onReady: options.onReady && (async (studio) => { await options.onReady!(studio); unlock() }),
+    }, (why) => {
+      unlock()
+      loading.hidden = false
       options.loading?.remove()
       loading.replaceChildren(button(say('Try again'), () => {
         view.dispose()
@@ -104,7 +115,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
         view = start()
       }))
       actions.error(why)
-    }, options.onReady)
+    })
   }
   let view = start()
   const panelEditor = { current, say, set, end }
