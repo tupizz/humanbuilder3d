@@ -1095,8 +1095,10 @@ export class People {
     if (look.hands) {
       solved = this.doing!.grip(solved, look.hands)
     }
-    if (this.fromKnees || this.acting?.piece.kind === 'crouch')
-      solved = this.doing!.easeFingers(solved, this.frame.pose, dt, this.fromKnees, this.t)
+    const left = look.hands?.l, right = look.hands?.r
+    const kneeSupport = Math.max(left?.over ? left.weight : 0, right?.over ? right.weight : 0)
+    if (this.fromKnees || left?.over || right?.over)
+      solved = this.doing!.easeFingers(solved, this.frame.pose, dt, this.fromKnees, this.t, look.hands)
     // what comes next takes the arms over from where they are, not from where they would hang; the tick in which a hand comes or goes is no jump of its arm, only another way to tell it
     for (const s of SIDES) {
       const holds = !!look.hands?.[s]?.weight, changes = holds !== this.holds[s]
@@ -1116,6 +1118,6 @@ export class People {
     if (this.source === this.walking && !laden && this.t > 0.5 && this.eyes.x < 1e-3 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || (own * Math.max(this.clear.out.l, this.clear.out.r) < 1e-3 && this.same(solved, base)))) this.own = false
     this.fall.goes = com.map((c, k) => (c - old[k]) / dt)
     const heading = this.source === this.walking ? base.heading : this.facing()
-    return { ...base, ...solved, feet: goals, contact, com, time: this.time, speed: Math.hypot(com[0] - old[0], com[2] - old[2]) / dt, heading, state: look.state }
+    return { ...base, ...solved, feet: goals, contact, com, time: this.time, speed: Math.hypot(com[0] - old[0], com[2] - old[2]) / dt, heading, state: look.state, kneeSupport }
   }
 }

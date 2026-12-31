@@ -1,7 +1,29 @@
 import { expect, test } from 'vitest'
+import { forward } from '../../src/body/pose.ts'
+import { bone } from '../../src/body/skeleton.ts'
+import { Mind } from '../../src/human/mind.ts'
+import { here } from '../../src/motion/analyse.ts'
+import { createPerson } from '../../src/person/person.ts'
 import { figure } from '../preview/subjects/learned.ts'
 import { handoff, people } from './handoffs.ts'
 import { probe } from './handoff-clearance.ts'
+
+test.each([5, 13])('the speaking hand clears the knee as the person rises, seed %i', seed => {
+  const p = createPerson(seed), f = figure(p), gap = probe(f), mind = new Mind(p, f.measures, {}, here)
+  mind.do('crouch', {})
+  for (let t = 0; t < 60; t++) mind.tick()
+  mind.do('talk', {})
+  let clearance = Infinity, highest = 0
+  for (let t = 0; t < 180; t++) {
+    mind.tick()
+    const pose = mind.pose(1).pose, { knee, thigh } = gap(pose)
+    const { position } = forward(f.rest, pose)
+    highest = Math.max(highest, position[bone('hand_l')][1], position[bone('hand_r')][1])
+    clearance = Math.min(clearance, knee, thigh)
+  }
+  expect(highest / p.height).toBeGreaterThan(0.65)
+  expect(clearance).toBeGreaterThanOrEqual(0)
+})
 
 // The earlier lap checks stop while the hands are still above the knees.
 // The first step can swing one hand back in through the side of the thigh.
