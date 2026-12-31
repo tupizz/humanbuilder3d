@@ -34,6 +34,14 @@ try {
     for (const width of [320, 390]) for (const lang of ['en', 'pt']) {
       await page.setViewportSize({ width, height: 844 })
       await page.goto(site.base + '/demo?lang=' + lang)
+      await page.locator('main .name').waitFor()
+      const label = await page.locator('main .name').evaluate((input) => {
+        const field = input as HTMLInputElement, style = getComputedStyle(field)
+        const ctx = document.createElement('canvas').getContext('2d')!
+        ctx.font = style.font
+        return { text: field.placeholder, fits: ctx.measureText(field.placeholder).width + 6 <= field.clientWidth }
+      })
+      assert.ok(label.fits, label.text)
       const nav = page.locator('nav')
       const scenes = nav.getByRole('link', { name: lang === 'pt' ? 'Cenas' : 'Scenes' })
       await scenes.waitFor({ timeout: 15000 })
@@ -44,9 +52,9 @@ try {
       }))
       assert.equal(rects.length, 4)
       for (const [i, rect] of rects.entries()) {
-        assert.ok(rect.left >= (rects[i - 1]?.right ?? 0) + 4 && rect.right <= width - 4 && rect.height === 44, JSON.stringify(rects))
+        assert.ok(rect.left >= (rects[i - 1]?.right ?? 0) + 4 && rect.right <= width - 4 && rect.right - rect.left >= 44 && rect.height === 44, JSON.stringify(rects))
       }
-      observations.push({ width, lang, rects })
+      observations.push({ width, lang, rects, label })
       await page.screenshot({ path: `out/pr/bar-${width}-${lang}.png`, clip: { x: 0, y: 0, width, height: 105 } })
     }
     await page.locator('nav .scenes').tap()

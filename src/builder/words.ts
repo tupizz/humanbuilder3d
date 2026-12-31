@@ -9,7 +9,7 @@ const english: Record<string, string> = {
 const portuguese: Record<string, string> = {
   body: 'Corpo', face: 'Rosto', hair: 'Cabelo', clothes: 'Roupa', mood: 'Humor', move: 'Ação',
   'Randomize all': 'Sortear tudo', Randomize: 'Sortear', Undo: 'Desfazer', Redo: 'Refazer', File: 'Arquivo',
-  Name: 'Nome', 'New character': 'Nova pessoa', 'Save file': 'Salvar arquivo', 'Open file': 'Abrir arquivo',
+  Name: 'Nome', 'Save file': 'Salvar arquivo', 'Open file': 'Abrir arquivo',
   'Save on device': 'Guardar aqui', 'Open from device': 'Abrir daqui', 'Copy link': 'Copiar link', 'Copy code': 'Copiar código',
   'Link copied': 'Link copiado', 'Code copied': 'Código copiado', Saved: 'Salvo', Close: 'Fechar', '3D preview': 'Prévia 3D',
   'No saved character': 'Nenhuma ficha salva', 'Storage unavailable': 'Armazenamento indisponível',

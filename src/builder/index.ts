@@ -78,7 +78,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   const sheet = element('div', 'sheet'), editor = element('div', 'editor'), tabs = element('div', 'tabs')
   const heading = element('div', 'heading'), title = element('h2'), panel = element('div', 'panel')
   const name = element('input', 'name')
-  name.placeholder = say('New character')
+  name.placeholder = say('Name')
   name.setAttribute('aria-label', say('Name'))
   name.autocomplete = 'off'
   name.value = current().name ?? ''
