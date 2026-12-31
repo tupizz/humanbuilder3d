@@ -43,20 +43,36 @@ export function lidded(moves: Move[]): Lidded {
   }
 }
 
-/** A mesh of its own that goes with the lids. `rest` is called after somebody else has moved its points. */
-export function lidMesh(mesh: THREE.Mesh, { points, mix }: Lidded): { show(weights: number[]): void; rest(): void } {
+/** What the moves of the face add to some points, 3 numbers for each of them. */
+export interface Carried { points: Uint32Array; by: Float32Array }
+
+/** A mesh of its own that goes with the lids, and with the face they are in. `rest` is called after somebody else has moved its points. */
+export function lidMesh(mesh: THREE.Mesh, { points, mix }: Lidded): { show(weights: number[]): void; carry(by?: Carried): void; rest(): void } {
   const position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute, normal = mesh.geometry.getAttribute('normal') as THREE.BufferAttribute
   const read = () => gather(points, position.array, normal.array)
-  let base = read()
+  let base = read(), start = position.array.slice(), add: Float32Array | undefined, carried: Carried | undefined
+  const write = () => {
+    const at = position.array, turned = normal.array
+    if (carried) for (const v of carried.points) for (let k = v * 3; k < v * 3 + 3; k++) at[k] = start[k]
+    if (add) for (let i = 0; i < points.length; i++) for (let k = 0, to = points[i] * 3, from = i * 6; k < 3; k++) {
+      at[to + k] = base[from + k] + add[from + k]
+      turned[to + k] = base[from + 3 + k] + add[from + 3 + k]
+    }
+    if (carried) for (let i = 0, { points, by } = carried; i < points.length; i++) for (let k = 0; k < 3; k++) at[points[i] * 3 + k] += by[i * 3 + k]
+    position.needsUpdate = normal.needsUpdate = true
+  }
   return {
     show(weights) {
-      const add = mix(weights), at = position.array, turned = normal.array
-      for (let i = 0; i < points.length; i++) for (let k = 0, to = points[i] * 3, from = i * 6; k < 3; k++) {
-        at[to + k] = base[from + k] + add[from + k]
-        turned[to + k] = base[from + 3 + k] + add[from + 3 + k]
-      }
-      position.needsUpdate = normal.needsUpdate = true
+      add = mix(weights)
+      write()
     },
-    rest: () => void (base = read()),
+    carry(by) {
+      // what is carried no longer lies where it did
+      if (!by && carried) carried.by.fill(0)
+      else carried = by
+      write()
+      if (!by) carried = undefined
+    },
+    rest: () => void ((base = read()), (start = position.array.slice())),
   }
 }

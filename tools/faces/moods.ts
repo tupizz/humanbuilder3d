@@ -1,0 +1,51 @@
+/**
+ * node tools/faces/moods.ts <out.png> <span: face|mouth|metres> <"query" ...> [-- <mood[:force][@azimuth]> ...] : one row for each person, one picture for each expression, taken from our page -> one sheet
+ * CLOSE=1 keeps the pictures as well, WIDTH and HEIGHT set their size.
+ */
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+
+const [out, span, ...rest] = process.argv.slice(2), cut = rest.indexOf('--'), people = cut < 0 ? rest : rest.slice(0, cut), asked = cut < 0 ? ['calm', 'smile', 'grin', 'laugh', 'attention', 'doubt', 'worry', 'tired'] : rest.slice(cut + 1)
+const [width, height] = [Number(process.env.WIDTH ?? 420), Number(process.env.HEIGHT ?? 520)], folder = out.replace(/\.png$/, '')
+mkdirSync(folder, { recursive: true })
+mkdirSync(dirname(out), { recursive: true })
+const server = await createServer({ root: resolve('.'), cacheDir: resolve('out/lab/vite'), server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
+await server.listen()
+const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] }), problems = new Set<string>()
+try {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 }), files: string[] = []
+  page.on('console', (m) => void ((m.type() === 'error' || m.type() === 'warning') && problems.add(m.text().slice(0, 400))))
+  page.on('pageerror', (e) => problems.add(String(e)))
+  for (const [i, query] of people.entries()) {
+    await page.goto(`${server.resolvedUrls!.local[0]}demo?view=face&ui=0&t=0&mood=calm&${query}`)
+    await page.waitForFunction('window.READY === true && window.PERSON === true && window.FACE?.felt', undefined, { timeout: 60000 })
+    await page.addStyleTag({ content: 'body *:not(:has(canvas)):not(canvas) { visibility: hidden !important }' })
+    for (const [k, one] of asked.entries()) {
+      const [, mood, force = '1', turn = '0'] = one.match(/^(\w+)(?::([\d.]+))?(?:@(-?[\d.]+))?$/)!, path = `${folder}/${i + 1}-${k + 1}-${mood}.png`
+      await page.evaluate(async ({ mood, force, turn, span }) => {
+        const { expressionOf, MOODS } = await import(`${location.origin}/src/head/moods.ts`), { stage, figure, built: { whole: { head } } } = (window as any).FACE, { sto } = head.landmarks, o = head.origin
+        const close = span !== 'face', at = figure.skull.localToWorld(stage.controls.target.clone().set(0, close ? sto[1] - 0.004 : o[1] + 0.004, close ? sto[2] - 0.004 : o[2])).toArray()
+        if (mood === 'rest') figure.express({})
+        else figure.express(expressionOf(mood, force), ((MOODS as any)[mood].lids ?? 0) * force)
+        stage.controls.minDistance = 0.01
+        stage.reframe()
+        stage.look(at, span === 'face' ? 0.31 : span === 'mouth' ? 0.085 : Number(span), turn)
+        for (let n = 0; n < 5; n++) await new Promise((done) => requestAnimationFrame(done))
+      }, { mood, force: Number(force), turn: Number(turn), span })
+      await page.screenshot({ path })
+      files.push(path)
+    }
+  }
+  // the browser lays them side by side
+  const w = Math.min(width, 3600 / asked.length), h = (w * height) / width
+  await page.setViewportSize({ width: Math.round(asked.length * w), height: Math.round(people.length * h) })
+  await page.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${asked.length},1fr);background:#fff">${files.map((f) => `<img style="width:100%;display:block" src="data:image/png;base64,${readFileSync(f).toString('base64')}">`).join('')}</body>`)
+  await page.screenshot({ path: out, scale: 'css' })
+  if (!process.env.CLOSE) rmSync(folder, { recursive: true })
+} finally {
+  if (problems.size) console.log([...problems].slice(0, 12).join('\n'))
+  await browser.close()
+  await server.close()
+}

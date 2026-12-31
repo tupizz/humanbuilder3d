@@ -8,6 +8,7 @@ import { createRng } from '../../person/rng.ts'
 import { hairColor, type Mole } from '../../skin/paint.ts'
 import { eyeMaterials } from '../../render/eye.ts'
 import { skullOf } from '../../render/light.ts'
+import { mouthMaterial } from '../../render/mouth.ts'
 import { skinMaterial } from '../../render/skin.ts'
 
 const irisColors = [0x321b0f, 0x412617, 0x5b3c22, 0x675631, 0x596243, 0x526776]
@@ -52,6 +53,11 @@ export function geometry(part: Part, attributes: Record<string, [Float32Array, n
   return g
 }
 
+/** What each part in the mouth is made of: 0 tooth, 0.5 gum, 1 tongue. */
+const FLESH: Record<string, number> = { upper: 0, lower: 0, gums: 0.5, tongue: 1 }
+/** What the material of the mouth reads; without `along`, as at rest, a tooth is of one colour. */
+export const inMouth = (name: string, { positions, along }: Part & { along?: Float32Array }): Record<string, [Float32Array, number]> => ({ mouth: [Float32Array.from({ length: (positions.length / 3) * 2 }, (_, i) => (i % 2 ? FLESH[name] : (along?.[i / 2] ?? 0.6))), 2] })
+
 /** The two eyeballs of one part, each around its own centre. */
 function eyeballs({ positions, indices }: Part, eyes: Head['eyes']): Part[] {
   return eyes.map((eye) => {
@@ -66,14 +72,13 @@ export function createLook() {
   const hairMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, side: THREE.DoubleSide })
   const browMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide })
   const lashMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide })
-  const tooth = new THREE.MeshPhysicalNodeMaterial({ color: 0xb3a68a, roughness: 0.24 })
-  const gum = new THREE.MeshPhysicalNodeMaterial({ color: 0x8a3b3b, roughness: 0.3 })
+  const mouth = mouthMaterial()
   const caruncle = new THREE.MeshPhysicalNodeMaterial({ color: 0x6b362f, roughness: 0.35 })
   const tear = new THREE.MeshPhysicalNodeMaterial({ color: 0x9a8880, roughness: 0.08, transparent: true, opacity: 0.12 })
   const materials: Record<string, THREE.Material> = {
     caruncle, tear,
     sclera: eyes.sclera, cornea: eyes.cornea, brows: browMaterial, lashes: lashMaterial,
-    upper: tooth, lower: tooth, gums: gum, tongue: gum,
+    upper: mouth.material, lower: mouth.material, gums: mouth.material, tongue: mouth.material,
   }
 
   // each stays on its own point of the skin while the face changes
@@ -96,11 +101,13 @@ export function createLook() {
   const eyeOf = (positions: Float32Array, eye: V3, size: number) => positions.map((v, i) => (v - eye[i % 3]) / size)
 
   return {
-    skin, eyes, materials, browMaterial, lashMaterial,
+    skin, eyes, materials, browMaterial, lashMaterial, lips: mouth.lips,
     /** Moves the parts and all that hangs on them to another shape of the same face. */
     reshape(group: THREE.Object3D, head: Head, parts: Record<string, Part>, size: number) {
       place(head, size)
       for (const mesh of group.children as THREE.Mesh[]) {
+        // what was fitted for a face that moves is put in its place by whoever fitted it
+        if (mesh.userData.fitted) continue
         const part = parts[mesh.userData.part as string], eye = mesh.userData.eye as number | undefined, position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute
         if (eye !== undefined) {
           mesh.position.set(...head.eyes[eye])
@@ -119,7 +126,7 @@ export function createLook() {
         if (!materials[name]) continue
         const eyeball = name === 'cornea' || name === 'sclera'
         for (const [i, one] of (eyeball ? eyeballs(part, head.eyes) : [part]).entries()) {
-          const mesh = new THREE.Mesh(geometry(one), materials[name])
+          const mesh = new THREE.Mesh(geometry(one, name in FLESH ? inMouth(name, one) : {}), materials[name])
           mesh.name = eyeball ? `eye${i}` : name
           mesh.userData = eyeball ? { part: name, eye: i } : { part: name }
           // The eye is drawn in the millimetres of the model, so a larger head carries a larger mesh of the same eye.

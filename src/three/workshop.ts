@@ -1,5 +1,7 @@
 /** The workers that make people, and what is asked of them. */
 import type { Person } from '../person/person.ts'
+import type { Muscles } from '../head/base/muscles.ts'
+import type { Placed, WornMouth } from '../person/whole.ts'
 import type { Ends, Near } from '../worker/near.ts'
 import type { Mips } from '../hair/atlas.ts'
 import type { Answer, Asked, Fixed, Hung, Lap, Lids, Made } from '../worker/people.ts'
@@ -11,6 +13,8 @@ import type { WorkshopOptions } from './options.ts'
 import { started } from './start.ts'
 
 export type Built = Made & Fixed & { atlas: Mips; levels: Onto[] }
+/** All the page needs to move the face of one person. */
+export interface Feeling { muscles: Muscles; mouth: WornMouth }
 interface Wait { made(built: Made): void; failed(why: Error): void; hung?(hung: Hung): void; lids(lids: Lids): void; moves(moves: Moves): void; untaught?(): void; lap(lap: Lap): void }
 
 /** answers in which the clothes of whoever follows a finger go over to a better guess */
@@ -52,6 +56,9 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   let thin!: (levels: Onto[]) => void, thick!: (why: Error) => void, thinned = false
   const levels = new Promise<Onto[]>((yes, no) => ((thin = yes), (thick = no)))
   levels.catch(() => {})
+  /** how faces move, which is told with the first mouth that somebody asks for */
+  let muscles: Muscles | undefined
+  const mouths = new Map<number, { yes(feeling: Feeling): void; no(why: Error): void }>()
   /** What is said of people before the hair is painted: they cannot be put together yet, and what they learn has to come after that. */
   let unheard: Answer[] | undefined = []
   let paint!: (atlas: Mips) => void
@@ -74,6 +81,8 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
       one.untaught?.()
     }
     waiting.clear()
+    for (const one of mouths.values()) one.no(broken)
+    mouths.clear()
     worker.terminate()
     helper.terminate()
   }
@@ -85,6 +94,8 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     if ('loaded' in data) return loading?.(data.loaded)
     if ('atlas' in data) return void painted(data.atlas)
     if ('holds' in data) return
+    if ('muscles' in data) return void (muscles = data.muscles)
+    if ('mouth' in data) { mouths.get(data.id)?.yes({ muscles: muscles!, mouth: data.mouth }); return void mouths.delete(data.id) }
     if (data.id === undefined) return fail(('error' in data ? data.error : '') + HELP)
     if ('ends' in data) {
       const mine = [...fittings.values()].find(({ id }) => id === data.id)
@@ -92,6 +103,7 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
       if (mine && mine === held?.clothes) dress()
       return
     }
+    if ('error' in data && mouths.has(data.id)) { mouths.get(data.id)!.no(new Error(data.error)); return void mouths.delete(data.id) }
     const one = waiting.get(data.id)
     if (!one) return
     if ('made' in data) {
@@ -152,6 +164,13 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
       const built: Promise<Built> = Promise.all([made, fixed, atlas, levels]).then(([one, all, atlas, levels]) => ({ ...one, ...all, atlas, levels }))
       return { built, forget: () => void (waiting.delete(id) && send({ forget: id })) }
     },
+    /** The inside of the mouth of somebody who begins to move their face, some tenths of a second from now. */
+    feel: (person: Person, { origin, size }: Placed): Promise<Feeling> => new Promise((yes, no) => {
+      if (broken) return no(broken)
+      const id = ++last
+      mouths.set(id, { yes, no })
+      send({ feels: person, at: { origin, size }, id })
+    }),
     /** From now on `near` can tell how this person would look a little different. */
     hold({ person, whole, hair, outfit }: Built): void {
       second ??= follower()
