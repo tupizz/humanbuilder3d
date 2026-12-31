@@ -4,6 +4,8 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const REPOSITORY = 'https://github.com/tupizz/humanbuilder3d'
+const CLI = 'dist/export-cli.js'
+const EXPORT_FILES = [CLI, 'dist/data/motion-sources.txt', 'dist/maps/blender.json', 'dist/maps/godot.json', 'dist/maps/unity.json', 'dist/maps/unreal.json']
 /** every file a package may have, beside those that its `exports` name */
 const EXPECTED = [/^dist\/shared-[\w-]{8}\.js$/, /^dist\/data\/[\w-]+\.(bin|json)$/, /^types\/(?:[\w-]+\/)*[\w-]+\.d\.ts$/, /^(cast|schema)\/[\w-]+\.json$/, /^licenses\/[\w.-]+\.txt$/, /^(package\.json|README\.md|LICENSE|NOTICE|THIRD_PARTY\.md|THIRD_PARTY_NOTICES\.txt)$/]
 const NEEDED = ['package.json', 'README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt']
@@ -25,7 +27,7 @@ export function inspect(dir: string, root: string): string[] {
   for (const f of NEEDED) if (!files.includes(f)) wrong.push(`${f} is missing`)
   for (const f of files) {
     if (!lstatSync(join(dir, f)).isFile()) { wrong.push(`${f} is no plain file`); continue }
-    if (!EXPECTED.some((e) => e.test(f)) && !(/^dist\/[\w-]+\.js$/.test(f) && doors.includes(`"./${f}"`))) wrong.push(`${f} is not a file the package is known to have`)
+    if (!EXPORT_FILES.includes(f) && !EXPECTED.some((e) => e.test(f)) && !(/^dist\/[\w-]+\.js$/.test(f) && doors.includes(`"./${f}"`))) wrong.push(`${f} is not a file the package is known to have`)
     const numbers = f.endsWith('.bin'), words = numbers ? readFileSync(join(dir, f), 'latin1') : text(f), here = [homedir(), resolve(root)].find((p) => p.length > 4 && words.includes(p))
     if (here) wrong.push(`${f} holds a folder of this computer`)
     for (const [what, pattern] of TRACES) if ((!numbers || IN_NUMBERS.has(what)) && pattern.test(words)) wrong.push(`${f} holds ${what}`)
@@ -39,7 +41,12 @@ function ofManifest(it: Record<string, unknown> & { repository?: { url?: string 
   const wrong: string[] = []
   if (it.name !== 'humanbuilder3d') wrong.push(`has the name ${it.name}`)
   for (const key of ['description', 'license', 'version']) if (!it[key]) wrong.push(`has no ${key}`)
-  for (const key of ['private', 'scripts', 'bin', 'dependencies', 'optionalDependencies', 'bundleDependencies', 'devDependencies']) if (it[key]) wrong.push(`has ${key}`)
+  for (const key of ['private', 'scripts', 'dependencies', 'optionalDependencies', 'bundleDependencies', 'devDependencies']) if (it[key]) wrong.push(`has ${key}`)
+  if (it.bin !== undefined || it.exports?.['./export']) {
+    const bin = { 'humanbuilder3d-export': `./${CLI}` }
+    if (JSON.stringify(it.bin) !== JSON.stringify(bin)) wrong.push(`needs only humanbuilder3d-export pointing to ./${CLI} in bin`)
+    for (const file of EXPORT_FILES) if (!existsSync(join(dir, file))) wrong.push(`needs ${file} for export`)
+  }
   // npm compares this letter by letter with the repository that publishes
   if (it.repository?.url !== `git+${REPOSITORY}.git`) wrong.push(`leads to the repository ${it.repository?.url}`)
   if (JSON.stringify(it.publishConfig) !== '{"access":"public"}') wrong.push('needs publishConfig with public access and nothing else')
