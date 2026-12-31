@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmod, link, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, link, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
@@ -147,4 +147,21 @@ test('new sheets use the normal umask and replacements retain the existing permi
   await ok('save', { file })
   assert.equal(await permissions(path), 0o660)
   assert.equal(await readFile(path, 'utf8'), writeCharacter(changed))
+})
+
+test('automatic seeds skip people opened, created or explicitly selected in the session', async (t) => {
+  const first = await session(t)
+  const file = 'first.json'
+  const saved = character(await first.ok('create'))
+  await first.ok('save', { file })
+  await first.client.close()
+  const { ok, root } = await session(t)
+  await copyFile(join(first.root, file), join(root, file))
+  assert.deepEqual(character(await ok('open', { file })), saved)
+  const seed = saved.person.seed
+  assert.equal(character(await ok('create')).person.seed, seed + 1)
+  await ok('create', { person: { seed: seed + 3 } })
+  await ok('open', { file })
+  assert.equal(character(await ok('create')).person.seed, seed + 2)
+  assert.equal(character(await ok('create')).person.seed, seed + 4)
 })
