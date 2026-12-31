@@ -227,7 +227,7 @@ export class Human {
           const { pose, breath } = human.mind.pose(share), { position, rotation } = forward(rest, pose), from = position[HEAD], back = inverse(rotation[HEAD])
           // the gaze thinks in the space of the resting head
           const seen = (at?: Vec3) => { if (!at) return undefined; const p = human.mind.inside(at); return rotate(back, [p[0] - from[0], p[1] - from[1], p[2] - from[2]]).map((v, k) => v + rest[HEAD][k]) as Point }
-          const target = human.watched, at = target && (target instanceof THREE.Object3D ? (target.getWorldPosition(here).toArray() as Vec3) : placeOf(target)), viewer = camera && (camera.getWorldPosition(here).toArray() as Vec3)
+          const target = human.mind.pointing ?? human.watched, at = target && (target instanceof THREE.Object3D ? (target.getWorldPosition(here).toArray() as Vec3) : placeOf(target)), viewer = camera && (camera.getWorldPosition(here).toArray() as Vec3)
           const look = gaze!.advance(seconds, { viewer: seen(viewer), finger: seen(at) }, feelings.advance(seconds))
           shown.pose({ ...pose, rotations: turnHead(pose.rotations, look.head) }, { belly: breath, ribs: breath })
           shown.look(look)
