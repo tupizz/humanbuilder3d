@@ -33,7 +33,7 @@ export type Request =
 const bones = BONES.flatMap((n, i) => /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky|shoulder_half)_/.test(n) ? [i] : [])
 const fingers = new Set(bones.filter(i => /^(thumb|index|middle|ring|pinky)_/.test(BONES[i])))
 const link = (k: keyof Arm) => k === 'elbow' ? 0.05 : k === 'flex' || k === 'abd' || k === 'rot' ? 0 : 0.1
-const bound = (k: keyof Arm, x: number) => {
+const bound = (k: keyof typeof LIMITS.arm, x: number) => {
   const [lo, hi] = LIMITS.arm[k], unit = k === 'fist' ? 1 : deg
   // Use the smaller adult reference range where the rig also allows extreme poses.
   if (k === 'pronation') return clamp(x, lo * deg, Math.min(hi, 82) * deg)
@@ -407,7 +407,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
             goal.rot! -= 38 * deg * small * raised
           }
         }
-        for (const k of Object.keys(goal) as (keyof Arm)[]) {
+        for (const k of Object.keys(goal) as (keyof typeof LIMITS.arm)[]) {
           const desired = bound(k, mix(rest[k] ?? 0, goal[k]!, lift * weight(link(k))))
           const last = previous[s]?.[k] ?? rest[k] ?? 0
           // A target may teleport. Bound IK corrections to five degrees per 60 Hz tick.
