@@ -13,7 +13,7 @@ const COLOUR = { upright: { whole: 3, head: 6.6 }, other: { whole: 7, head: 12 }
 const BESIDE = 0.02, UNDER = 0.06
 const SCREENS = [[320, 844], [390, 844], [844, 390], [1440, 900]] as const
 /** Who draws the picture and the lines of each page. */
-const AGAIN: Record<string, string> = { start: 'node site/media.ts cast', demo: 'node tools/first.ts && node site/media.ts demo' }
+const AGAIN: Record<string, string> = { start: 'node site/media.ts cast', demo: 'node site/media.ts demo && node site/demo-first.ts' }
 
 /** In the page: time stands still at the moment the page shows the person, and what covered them stays to be looked at. */
 function stopAtTheMoment(): void {
@@ -95,10 +95,19 @@ async function photograph(page: Page, what: string, timeout: number): Promise<st
   await page.evaluate((css) => {
     const style = document.querySelector('#alone') ?? document.head.appendChild(Object.assign(document.createElement('style'), { id: 'alone' }))
     style.textContent = css
+    const root = document.querySelector('main > div')?.shadowRoot
+    const canvas = root?.querySelector('canvas')
+    if (canvas) {
+      canvas.parentElement!.style.background = '#0f0'
+      canvas.style.visibility = css.includes('.stage canvas') ? 'visible' : 'hidden'
+    }
   }, ALONE(what))
   // the renderer follows a new size a picture later
   await page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise((next) => setTimeout(() => requestAnimationFrame(next))) })
-  const stage = await page.evaluate(() => { const { x, y, width, height } = document.querySelector('canvas')!.getBoundingClientRect(); return { x: x + scrollX, y: y + scrollY, width, height } })
+  const stage = await page.locator('canvas').first().evaluate((canvas) => {
+    const { x, y, width, height } = canvas.getBoundingClientRect()
+    return { x: x + scrollX, y: y + scrollY, width, height }
+  })
   return (await page.screenshot({ clip: stage, fullPage: true, timeout })).toString('base64')
 }
 
@@ -109,12 +118,14 @@ export async function waits(browser: Browser, base: string, soft: boolean, to?: 
     const address = `${path.replace('?lang=en', '')}${gl ? `${path.replace('?lang=en', '').includes('?') ? '&' : '?'}gl=1` : ''}`, context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: wide }), tab = await context.newPage()
     tab.setDefaultTimeout(timeout)
     await tab.addInitScript(stopAtTheMoment)
+    if (page === 'demo') await tab.addInitScript(watchLines)
     if (soft) await tab.addInitScript(patient)
     let step = 'opening the page'
     try {
       await tab.goto(base + address)
       step = 'waiting for the person'
       await shown(tab, timeout)
+      if (page === 'demo' && !await tab.evaluate('LINES.covered')) wrong.push(`${address}: the loading was never seen`)
       await tab.waitForTimeout(400)
       await tab.evaluate(`{ const { scene } = PERSONVIEW.stage; scene.backgroundNode = null; scene.background = scene.children.find((o) => o.isLight).color.clone().setRGB(0, 1, 0) }`)
       for (const [width, height] of soft || path.includes('view') ? [SCREENS[1]] : SCREENS) {
@@ -152,38 +163,39 @@ function watchLines(): void {
     const cover = document.querySelector('#making'), lines = cover?.querySelector('.bones')
     // before that the cover is closed; in the stage it never is
     const open = cover && (cover.classList.contains('over') || cover.parentElement!.id === 'stage')
-    if (open && !cover.classList.contains('over')) seen.covered++
+    if (cover && !cover.classList.contains('over') && cover.checkVisibility() && lines?.checkVisibility() && Number(getComputedStyle(lines).opacity) > 0.02) seen.covered++
     if (open && lines?.checkVisibility() && Number(getComputedStyle(lines).opacity) * Number(getComputedStyle(cover).opacity) > 0.02) seen.over++
     requestAnimationFrame(look)
   }
   requestAnimationFrame(look)
 }
-/** Whoever is not the person of the lines never wears them: three people, one seen close, somebody else, and the one who is there when Life is tapped. */
+/** Whoever is not the person of the lines never wears them: three people, one seen close, somebody else, and the one who is there when the next tab is tapped. */
 async function crossed(browser: Browser, base: string, soft: boolean, timeout: number): Promise<string[]> {
   const wrong: string[] = []
-  await each(soft, ['/demo?view=life', '/demo?view=face', '/demo?s=21', '/demo'].filter((_, i) => !soft || !i), async (path) => {
+  await each(soft, ['/demo?view=life', '/demo?view=face', '/demo?s=21', '/demo'], async (path) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } }), tab = await context.newPage(), taps = path === '/demo'
     let step = 'opening the page'
     tab.setDefaultTimeout(timeout)
     await tab.addInitScript(watchLines)
     if (soft) await tab.addInitScript(patient)
     try {
-      await tab.goto(`${base}${path}${soft ? '&gl=1' : ''}`)
+      await tab.goto(`${base}${path}${soft ? (path.includes('?') ? '&gl=1' : '?gl=1') : ''}`)
       step = 'waiting for the person'
       await shown(tab, timeout)
       if (taps) {
-        step = 'waiting for Life after the tap'
+        step = 'waiting for the close-up after the tap'
         // the lines go from the first person, who does wear them
         await tab.waitForFunction(`!document.querySelector('#making')`)
-        await tab.evaluate(`LINES.over = 0; document.querySelector('#tabs button:last-child').click()`)
-        await tab.waitForTimeout(500)
-        await tab.waitForFunction(`!document.querySelector('.held, #making:not(.over)')`, undefined, { timeout })
+        await tab.evaluate('LINES.over = 0')
+        await tab.getByRole('button', { name: 'Face', exact: true }).click()
+        await tab.locator('canvas[aria-busy=false]').waitFor()
+        await tab.locator('button[aria-pressed=true][aria-label=Face]').waitFor()
       }
       await tab.waitForTimeout(600)
       const { over, covered } = await tab.evaluate<{ over: number; covered: number }>('LINES')
-      console.log(path.padEnd(28), `${over} pictures with lines over somebody${taps ? `, ${covered} of the wait for Life` : ''}`)
-      if (over) wrong.push(`${path}${taps ? ', then Life' : ''}: the lines of the wait over somebody else in ${over} pictures`)
-      if (taps && !covered) wrong.push(`${path}, then Life: the loading was never seen, so nothing was looked at`)
+      console.log(path.padEnd(28), `${over} pictures with lines over somebody, ${covered} of the initial wait`)
+      if (over) wrong.push(`${path}${taps ? ', then Face' : ''}: the lines of the wait over somebody else in ${over} pictures`)
+      if (!covered) wrong.push(`${path}: the loading was never seen, so nothing was looked at`)
     } catch (why) {
       wrong.push(`${path}, ${step}: ${(why as Error).message.split('\n')[0]}`)
     }

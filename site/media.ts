@@ -155,7 +155,7 @@ try {
     await page.close()
   }
   if (wants('demo')) {
-    // the demo frames its first person itself; the picture is what the tabs and the sheet of a phone leave free, as in tools/first.ts
+    // the demo frames its first person itself; the picture is what the tabs and the sheet of a phone leave free
     const FREE = { y: 58, height: 508 }, SHEET = 290, page = await browser.newPage({ viewport: { width: 457, height: FREE.y + FREE.height + SHEET } })
     await page.goto(new URL('/demo?view=person&t=0&ui=0', server.resolvedUrls!.local[0]).href)
     await page.waitForFunction('window.PERSON', undefined, { timeout: 60_000 })
