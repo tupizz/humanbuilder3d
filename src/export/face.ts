@@ -122,7 +122,12 @@ export function face(doc: Document, whole: Whole, base: Base, person: Person, pl
   add({ positions, indices, normals: worn.normals, skinIndex, skinWeight, material: materials.skin, ...skinPaint(whole.paint.head, positions, head.origin) }, deltas)
   for (const part of INNER) {
     const { positions, indices } = mouth.parts[part]
-    const color = part === 'gums' ? [0.26, 0.065, 0.05] : part === 'tongue' ? [0.23, 0.05, 0.047] : [0.62, 0.55, 0.45]
+    const flesh = part === 'gums' || part === 'tongue'
+    const color = flesh ? [0.18, 0.028, 0.02] : [0.39, 0.33, 0.26]
+    const shade = positions.map((_, i) => {
+      const p = i - i % 3, depth = head.landmarks.sto[2] - positions[p + 2], side = Math.abs(positions[p])
+      return (flesh ? 0.31 : 0.035) + (flesh ? 0.69 : 0.965) * smoothstep(0.025, 0.002, depth) * smoothstep(0.035, 0.012, side)
+    })
     const bind = rigid(positions.length / 3, 'head')
     for (let i = 0; i < positions.length; i += 3) if (jaw[part][i + 1] < -0.001) bind.skinIndex[i / 3 * 4] = bone('jaw')
     const targets = expressions.map(move => {
@@ -133,7 +138,7 @@ export function face(doc: Document, whole: Whole, base: Base, person: Person, pl
         return size * (d * (move.jaw_drop ?? 0) + (lower ? 0.006 * slide : 0))
       })
     })
-    add({ positions, indices, ...bind, material: doc.material(part, 0.43, color) }, targets)
+    add({ positions, indices, ...bind, color: shade, material: doc.material(part, flesh ? 0.95 : 0.73, color) }, targets)
   }
   const eye = parts.cornea, bind = rigid(eye.positions.length / 3, 'eye_l'), uv = new Float32Array(eye.positions.length / 3 * 2)
   const targets = expressions.map(() => new Float32Array(eye.positions.length))

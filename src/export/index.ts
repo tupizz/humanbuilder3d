@@ -7,7 +7,7 @@ import { MARK } from '../body/skin.ts'
 import { clothesOf, personOf, readCharacter, type Character } from '../character/character.ts'
 import type { MoveName } from '../character/lists.ts'
 import { facing, fitter } from '../clothes/moves.ts'
-import { outfit } from '../clothes/outfit.ts'
+import { creased, outfit } from '../clothes/outfit.ts'
 import { buildHair } from '../hair/build.ts'
 import { reduced, thinned } from '../levels/thin.ts'
 import { neckMoves } from '../person/join.ts'
@@ -18,6 +18,7 @@ import { face } from './face.ts'
 import { document } from './glb.ts'
 import { boneMaps } from './maps.ts'
 import { motions, requested } from './motion.ts'
+import { relief } from './relief.ts'
 import { complexion, hairMap, iris, linear, ribbons, skinPaint, weave } from './paint.ts'
 
 export { boneMaps, type BoneMap } from './maps.ts'
@@ -50,8 +51,8 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const [skin, eyes, locks, cloth] = await Promise.all([complexion(whole, level), iris(person, level), hairMap(level), weave()])
   const materials = {
     skin: doc.material('Skin', 0.58, undefined, doc.texture('Complexion', skin)),
-    eye: doc.material('Eyes', 0.23, undefined, doc.texture('Iris', eyes)),
-    hair: doc.material('Hair', 0.54, undefined, doc.texture('Strands', locks), true, true),
+    eye: doc.material('Eyes', 0.35, undefined, doc.texture('Iris', eyes)),
+    hair: doc.material('Hair', 0.83, undefined, doc.texture('Strands', locks), true, true),
   }
   const fabric = doc.texture('Weave', cloth)
   const world = forward(rest, pose), matrices = skinMatrices(rest, world)
@@ -61,8 +62,10 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const groups: number[][] = [[], [], []]
   data.worn.mark.forEach((mark, t) => {
     if (mark === MARK.hidden || plan.hidden[t] || worn.hidden[t]) return
+    const a = body.indices[3 * t], b = body.indices[3 * t + 1], c = body.indices[3 * t + 2]
+    if (a === b || b === c || a === c) return
     const group = mark === MARK.shoe ? 1 : mark === MARK.sole ? 2 : 0
-    groups[group].push(body.indices[t * 3], body.indices[t * 3 + 1], body.indices[t * 3 + 2])
+    groups[group].push(a, b, c)
   })
   const [bare, shoes, sole] = groups.map(g => onto ? thinned(g, onto.body) : Uint32Array.from(g))
   const surface = { positions, normals, skinIndex: body.skinIndex, skinWeight: body.skinWeight }
@@ -79,7 +82,8 @@ export async function exportGLB(source: Character | string, options: ExportOptio
     const positions = shirt ? fitted.subarray(0, g.positions.length) : fitted.subarray(worn.shirt.positions.length)
     const normals = new Float32Array(positions.length), uv = new Float32Array(positions.length / 3 * 2)
     facing(g)(positions, matrices, normals)
-    for (let i = 0; i < positions.length; i += 3) uv.set([(positions[i] + 0.45 * positions[i + 2]) * 28, positions[i + 1] * 28], i / 3 * 2)
+    if (!level) relief(worn, shirt, creased(world.position), normals)
+    for (let i = 0; i < positions.length; i += 3) uv.set([(positions[i] + 0.45 * positions[i + 2]) * 39, positions[i + 1] * 39], i / 3 * 2)
     doc.mesh(name, [{ ...g, positions, indices, normals, uv, material: doc.material(name, 0.91, linear(colors[key]), fabric, true) }])
   }
   doc.mesh('hair-head', [{ ...ribbons(hair, 'head', level), material: materials.hair }])

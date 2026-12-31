@@ -1,5 +1,6 @@
 import { ATLAS_COLUMNS, lockAtlas } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
+import { Column, isFlat, isRope } from '../hair/strand.ts'
 import { greyOf } from '../hair/color.ts'
 import { drawnAt, farOf, type Part } from '../hair/far.ts'
 import { clamp, smoothstep } from '../head/math.ts'
@@ -45,7 +46,7 @@ export function complexion(whole: Whole, level: number) {
     let c = 250 + (coarse[i + 2] - 128) * 0.09 - Math.abs(fine[i] - 128) * 0.32
     for (const mark of marks) {
       const dx = x / n - mark.x, dy = y / n - mark.y
-      c *= 1 - 0.7 * mark.tone * smoothstep(1.5, 0.45, (dx * dx + dy * dy) / (mark.r * mark.r))
+      c *= 1 - 0.48 * mark.tone * smoothstep(1.05, 0.05, (dx * dx + dy * dy) / (mark.r * mark.r))
     }
     return [byte(c + 1), byte(c), byte(c - 1)]
   })
@@ -54,7 +55,7 @@ export function complexion(whole: Whole, level: number) {
 export function skinPaint(p: SkinPaint, positions: Float32Array, origin?: Vec3) {
   const color = p.color.map((c, i) => {
     const v = Math.floor(i / 3)
-    return clamp(c * (1 - 0.56 * p.cavity[v]) * (1 - 0.27 * p.stubble[v]) * 1.06, 0, 1)
+    return clamp(c * (1 - 0.41 * p.cavity[v]) * (1 - 0.27 * p.stubble[v]) * 1.06, 0, 1)
   })
   const uv = new Float32Array(positions.length / 3 * 2)
   for (let v = 0; v < uv.length / 2; v++) {
@@ -78,14 +79,16 @@ export function iris(person: Person, level: number) {
     return color.map((c, k) => {
       const tint = c * fibres * (1 - 0.88 * smoothstep(4.3, 5.5, r))
       const light = ((tint * pupil + 0.0015 * (1 - pupil)) * (1 - edge) + [0.38, 0.337, 0.295][k] * edge) * shade
-      return byte(255 * light ** (1 / 2.2))
+      // Bake the small reflection of the studio window. An ordinary material cannot refract the iris.
+      const window = smoothstep(0.83, 0.35, Math.hypot(u + 1.45, v - 2.2))
+      return byte(255 * Math.max(window, light ** (1 / 2.2)))
     })
   })
 }
 
 export function weave() {
   return tile(64, (x, y) => {
-    const c = byte(245 + 5 * Math.cos(x * Math.PI / 2) + 5 * Math.sin((y + 0.5 * x) * Math.PI / 2))
+    const c = byte(251 + 2 * Math.cos(x * Math.PI / 2) + 2 * Math.sin((y + 0.5 * x) * Math.PI / 2))
     return [c, c, c]
   })
 }
@@ -94,12 +97,13 @@ let atlas: ReturnType<typeof lockAtlas> | undefined
 const ink: (Promise<Uint8Array> | undefined)[] = []
 export function hairMap(level: number) {
   if (ink[level]) return ink[level]
-  const { width, height, data } = (atlas ??= lockAtlas()).levels[level]
-  const rgba = new Uint8Array(data.length).fill(255)
-  for (let i = 0; i < rgba.length; i += 4) {
-    const c = byte(230 + 0.18 * data[i + 2])
-    rgba[i] = rgba[i + 1] = rgba[i + 2] = c
-    rgba[i + 3] = byte(data[i] * 1.7)
+  const { width: original, height, data } = (atlas ??= lockAtlas()).levels[level]
+  const width = 2048 >> level, rgba = new Uint8Array(width * height * 4)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = 4 * (y * original + Math.floor((x + 0.5) / width * original)), j = 4 * (y * width + x)
+    const c = byte(60 + 0.74 * data[i + 1] + 0.29 * data[i + 2])
+    rgba[j] = rgba[j + 1] = rgba[j + 2] = c
+    rgba[j + 3] = byte(data[i] * 1.05)
   }
   return ink[level] = png(width, height, rgba)
 }
@@ -112,14 +116,18 @@ export function ribbons(hair: HairData, part: Part, level: number) {
   const grey = greyOf(part, hair.spec, hair.spec.grey)
   for (let i = 0; i < p.length / 3; i++) {
     const a = i * 3, b = i * 4, tangent: Vec3 = [t[a], t[a + 1], t[a + 2]], out: Vec3 = [mass[b], mass[b + 1], mass[b + 2]]
-    const across = normalize(cross(tangent, out)), side = i % 2 ? 1 : -1
-    const width = Math.abs(h[b]) * (i * 3 < r.ropes ? 1 : wide)
+    const column = h[b + 1], side = i % 2 ? 1 : -1
+    const across = normalize(cross(tangent, out)), turn = cross(across, tangent)
+    // Hair cards that all lie flat lose the outline of a curl in profile. Fan them about their tangents.
+    const roll = isFlat(column) || isRope(column) ? 0 : ((mass[b + 3] * 43.7 % 1) - 0.5) * 1.4 * smoothstep(0.08, 0.35, h[b + 3])
+    const curled = column === Column.curl || column === Column.coil || column === Column.ringlet || column === Column.mirrored
+    const width = Math.abs(h[b]) * (isRope(column) ? 1 : part === 'brows' ? 1.7 * wide : wide)
     const white = part === 'beard' ? hair.colors.grizzle : hair.colors.white
     const tone = mass[b + 3] < grey ? white : hair.colors[part]
     for (let k = 0; k < 3; k++) {
-      positions[a + k] += across[k] * width * side
-      normals[a + k] = out[k]
-      color[a + k] = clamp(tone[k] ** 0.84 * (0.87 + 0.26 * mass[b + 3]), 0, 1)
+      positions[a + k] += (across[k] + roll * turn[k]) * width * side
+      normals[a + k] = out[k] + (curled ? 0.36 : 0.12) * across[k] * (side - roll)
+      color[a + k] = clamp(tone[k] ** 0.64 * (0.76 + 0.44 * mass[b + 3]), 0, 1)
     }
     uv.set([(h[b + 1] + side * 0.49 + 0.5) / ATLAS_COLUMNS, h[b + 2]], i * 2)
   }
