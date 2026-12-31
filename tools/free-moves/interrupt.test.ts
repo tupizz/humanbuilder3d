@@ -155,3 +155,21 @@ test.each([false, true])('cancelling before the arm lifts never raises it on the
   }
   expect(top).toBeLessThan(p.height * 0.62)
 })
+
+test('stopping at the next wave keeps the walking shoulder clearance through braking', () => {
+  const one = move(rig, p, here), request = { action: 'wave', speed: 1.3 } as const
+  const player = gesture(rig, p.seed, here.known!.gestures.wave!.pieces, request)
+  one.command(request)
+  let gap = false
+  for (let i = 0; i < 500; i++) {
+    const frame = one.advance(1 / 60)
+    player.advance(frame, 1 / 60)
+    if (!player.take) gap = true
+    else if (gap) {
+      one.command({ action: 'stop' })
+      expect(one.gesturing).toBe(true)
+      return
+    }
+  }
+  throw Error('No second wave')
+})
