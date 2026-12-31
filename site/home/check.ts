@@ -277,6 +277,22 @@ const tasks: [string, () => Promise<void>][] = [
     await photo(page, `no-scene-${width}x${height}`)
     await context.close()
   }]),
+  // the posters on the way there get their height only when somebody comes near them
+  ...([[390, 844], [844, 390], [1440, 900]] as const).map(([width, height]): [string, () => Promise<void>] => [`use in your project, ${width}x${height}`, async () => {
+    for (const soon of [true, false]) {
+      const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage(), where = `use in your project, ${width}x${height}, ${soon ? 'at once' : 'later'}`
+      await page.goto(server.base, { waitUntil: 'commit' })
+      await page.locator('.acts a[href$="#use"]').waitFor()
+      if (!soon) await until(page)
+      await page.evaluate(`document.querySelector('.acts a[href$="#use"]').click()`)
+      const at = () => page.evaluate(() => Math.round(document.querySelector('#use')!.getBoundingClientRect().top))
+      const seen: number[] = []
+      for (let i = 0; i < 6; i++) { await page.waitForTimeout(500); seen.push(await at()) }
+      if (Math.abs(seen.at(-1)!) > 2) wrong.push(`${where}: it stands ${seen.at(-1)} px from the top`)
+      say(where, seen.join(' '))
+      await context.close()
+    }
+  }]),
   ['what is copied', async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }), page = await context.newPage()
     for (const path of ['/', '/pt']) {

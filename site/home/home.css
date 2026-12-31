@@ -1,6 +1,9 @@
 /* the same letters as in the buttons of every language; the page never waits for them nor moves when they come */
 @font-face { font-family: Bricolage; src: url('./text.woff2') format('woff2'); font-weight: 650; font-display: optional; }
 
+/* the bar goes away with the first screen, so nothing needs room above a section */
+html:has(> .home) { scroll-padding-top: 0; }
+
 /* Posters: one flat color, words as large as the page, and people in front of them. */
 .home { --side: clamp(16px, 2.2vw, 32px); background: var(--field); }
 .home .bar { position: absolute; inset: 0 0 auto; background: none; color: var(--text); padding-inline: var(--side); }
