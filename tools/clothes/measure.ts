@@ -6,6 +6,7 @@ import { relax, relaxed } from '../../src/body/relax.ts'
 import { upperRows } from '../../src/clothes/footwear.ts'
 import { LAST_SHAPE, SHOE_VERTICES } from '../../src/body/shoe.ts'
 import { MARK } from '../../src/body/skin.ts'
+import { separate, underShorts } from '../../src/clothes/bend.ts'
 import { at, everyShare } from '../../src/clothes/drape.ts'
 import { legOpening, neckFold } from '../../src/clothes/finish.ts'
 import { dressLayers } from '../../src/clothes/layers.ts'
@@ -24,12 +25,12 @@ import { base, cut, data, folds, mark, plan } from '../levels/people.ts'
 import { bodies, outfits, sample } from './cases.ts'
 import { deviation, rim } from './edges.ts'
 import { collarPoses, poses } from './poses.ts'
-import { ruler, type Hit, type Surface } from './ruler.ts'
+import { gapBetween, ruler, type Hit, type Surface } from './ruler.ts'
 
 const design = patterns(data, cut)
 const indices = (all: Uint32Array, keep: (t: number) => boolean) => all.filter((_, i) => keep((i / 3) | 0))
 const original = indices(data.worn.indices, (t) => mark[t] === MARK.shoe && (data.worn.indices[3 * t] - data.count) % SHOE_VERTICES < (LAST_SHAPE.collar + 1) * LAST_SHAPE.ring)
-const names = ['top', 'neck', 'bottom', 'waist', 'sock', 'instep', 'boot', 'cuff'] as const
+const names = ['top', 'neck', 'bottom', 'waist', 'sock', 'instep', 'boot', 'cuff', 'fork'] as const
 type Checks = Partial<Record<(typeof names)[number], Hit>>
 function measure(id: number) {
   const person = bodies[id], shape = shapeWhole(data, base, plan, person), { body, measures, scale } = shape, rest = measures.rest as Vec3[]
@@ -46,7 +47,7 @@ function measure(id: number) {
     const neck = new Float32Array(shape.worn.positions.length)
     neckMoves(plan, offset, 3, neck)
     const head = points(shape.worn.positions.map((v, i) => v + neck[i]), plan.skinIndex, plan.skinWeight)
-    return { pose, name, frame, offset, skinP, head, points }
+    return { pose, name, frame, offset, skinP, head, points, world, matrices }
   })
   type Edges = Record<string, number>
   const result: { outfit: number; name: string; frame: number; checks: Checks; edges: Edges }[] = []
@@ -55,11 +56,14 @@ function measure(id: number) {
   for (const start of process.env.HEAD_TEST ? [27] : [0, 9, 18, 27]) {
     const pattern = design(styleOf(sample(id, start).clothes)), worn = outfit(pattern, body, measures)
     const { shirt, trousers, hidden } = worn, first = shirt.positions.length
+    const split = worn.ankle[0] < 0 ? separate(trousers) : undefined
+    const pressed = split && underShorts(body, trousers)
     const foldNeck = neckFold(worn), opening = legOpening(worn)
     const fit = fitter(worn, body, measures), move = moving(atOnce(learning(worn, body, measures, folds, scale, usual(measures, person, here))))
     const skinIndex = indices(body.indices, (t) => !hidden[t] && !plan.hidden[t] && mark[t] !== MARK.hidden && body.indices[t * 3] < data.count)
     const neckIndex = indices(plan.indices, (t) => !hidden[plan.of[t]])
-    const high = closeShirt(worn).filter((_, i, all) => {
+    const fullShirt = closeShirt(worn)
+    const high = fullShirt.filter((_, i, all) => {
       const t = i - i % 3
       return (all[t] < shirt.outer && all[t + 1] < shirt.outer && all[t + 2] < shirt.outer) || !!(shirt.band[all[t]] && shirt.band[all[t + 1]] && shirt.band[all[t + 2]])
     })
@@ -76,17 +80,19 @@ function measure(id: number) {
       }) : []
       return { leg, layers, style }
     })
-    for (const { name, frame, pose, skinP, offset, head, points } of frames) {
+    for (const { name, frame, pose, skinP, offset, head, points, world, matrices } of frames) {
       const buffer = new Float32Array(first + trousers.positions.length), unknown = move(pose, buffer)
       if (unknown) {
         const exact = fit(pose, offset)
         for (let i = 0; i < buffer.length; i++) buffer[i] += unknown * (exact[i] - buffer[i])
       }
       foldNeck(buffer, pose)
+      split?.(buffer.subarray(first), world.position as Vec3[], matrices)
       if (!buffer.every(Number.isFinite)) throw new Error('Non-finite cloth')
       const top = { positions: points(buffer.subarray(0, first), shirt.skinIndex, shirt.skinWeight), indices: high, rest: shirt.positions }
       const legs = { positions: points(buffer.subarray(first), trousers.skinIndex, trousers.skinWeight), indices: low, rest: trousers.positions }
-      const skin = { positions: skinP, indices: skinIndex, rest: body.positions }
+      const shown = pressed ? points(pressed.map((v, i) => v + offset[i]), body.skinIndex, body.skinWeight) : skinP
+      const skin = { positions: shown, indices: skinIndex, rest: body.positions }
       const { edge } = pattern.shirt
       const edges: Edges = {
         neck: deviation(top.positions, [edge.neck], top.indices),
@@ -95,7 +101,8 @@ function measure(id: number) {
         hem: deviation(top.positions, [edge.hem], top.indices),
         legs: deviation(legs.positions, pattern.trousers.legs, legs.indices),
       }
-      if (start === 27 && process.env.FORK) {
+      let fork: Hit | undefined
+      if (worn.ankle[0] < 0) {
         // Measure the overlap of the two inner panels where the legs are separate.
         const side = [-1, 1].map((s) => ({ ...legs, indices: indices(low, (t) => [0, 1, 2].every((k) => {
           const v = low[t * 3 + k]
@@ -104,15 +111,17 @@ function measure(id: number) {
         // The two inside panels face each other. Reverse the measuring ray on the opposite leg.
         const panel = side[1], reverse = panel.indices.slice()
         for (let t = 0; t < reverse.length; t += 3) [reverse[t], reverse[t + 1]] = [reverse[t + 1], reverse[t]]
-        const cross = ruler({ ...panel, indices: reverse })(side[0], (v) => Math.abs(legs.rest[v * 3]) < 0.045)
-        console.log('fork', id, name, frame, cross.mm, cross.where)
+        const pair = (bone: string) => ['l', 'r'].map((s) => [...world.position[at(bone + '_' + s)]])
+        fork = gapBetween(side, pair('thigh'), pair('calf')) ?? ruler({ ...panel, indices: reverse })(side[0], (v) => Math.abs(legs.rest[v * 3]) < 0.045)
+        if (process.env.FORK) console.log('fork', id, name, frame, fork.mm, fork.where)
       }
       const over = ruler(top), below = ruler(legs)
       const padded = start % 18 === 0 ? ruler({ ...legs, paired: true, positions: points(opening(buffer.slice(first)), trousers.skinIndex, trousers.skinWeight) }) : below
       const pantsLeg = start % 18 === 0 ? ruler({ ...legs, paired: true }) : below
       const face = { positions: head, rest: shape.worn.positions, indices: neckIndex }
-      const trim = { ...top, indices: closeShirt(worn) }
+      const trim = { ...top, indices: fullShirt }
       const torso: Checks = {
+        ...(fork && { fork }),
         top: over(skin, (v) => !!shirt.under[v], [face, trim]),
         neck: over(face, (v) => shape.worn.positions[v * 3 + 1] < rest[at('neck_01')][1] + (worn.long ? 0.074 : 0.03), [skin, trim]),
         bottom: below(skin, (v) => !!trousers.under[v] || (worn.ankle[0] < 0 && body.positions[v * 3 + 1] > knee && body.positions[v * 3 + 1] < worn.hips)),

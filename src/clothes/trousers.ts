@@ -200,18 +200,6 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Legs {
     }
   }
   const sewn = sew({ ...plan.pattern, corners }, body, goal, hold, skin, normal, [{ ring: plan.waist, rows: HEM }, ...plan.legs.map((ring) => ({ ring, rows: CUFF, seamed: true }))], new Uint8Array(n), (b) => b, side, [], undefined, lowest > rest[at('calf_l')][1])
-  // On touching thighs some triangles straddle the cut line. Remove only those
-  // centred inside the leg opening, before the two panels press against one another.
-  if (lowest > rest[at('calf_l')][1]) {
-    for (let t = 0; t < sewn.hidden.length; t++) {
-      if (sewn.hidden[t]) continue
-      const a = joined.indices[t * 3] * 3, b = joined.indices[t * 3 + 1] * 3, c = joined.indices[t * 3 + 2] * 3
-      if (Math.max(Math.abs(p[a]), Math.abs(p[b]), Math.abs(p[c])) > 0.055) continue
-      const y = (p[a + 1] + p[b + 1] + p[c + 1]) / 3
-      const inside = Math.min(Math.abs(p[a]), Math.abs(p[b]), Math.abs(p[c])) < 0.022
-      if (y > lowest - (inside ? 0.014 : 0.002) && y < low && Math.max(p[a + 1], p[b + 1], p[c + 1]) > lowest - 0.002) sewn.hidden[t] = 1
-    }
-  }
   const fly = new Float32Array(n).map((_, v) => smooth(0.13, 0.05, Math.abs(goal[v * 3])) * smooth(low - (snug || lowest > rest[at('calf_l')][1] ? EASE.snug : EASE.easy), low + 0.02, goal[v * 3 + 1]))
   const legs = { ...sewn, fly, leg: plan.side, fork: low }
   shared(legs, fly, tied(legs))

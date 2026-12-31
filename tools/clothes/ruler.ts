@@ -91,3 +91,27 @@ export function ruler({ positions: p, indices: I, rest, paired }: Surface) {
     return best
   }
 }
+
+/** Certify the two panels are disjoint before testing normals. A normal at
+ * a curled edge can point back through the other leg even across an air gap.
+ * Project every triangle onto the hip axis perpendicular to the mean thigh.
+ * The largest signed overlap of these intervals bounds any penetration. */
+export function gapBetween([a, b]: Surface[], hips: number[][], knees: number[][]): Hit | undefined {
+  const down = hips[0].map((x, k) => knees[0][k] + knees[1][k] - x - hips[1][k])
+  const across = hips[0].map((x, k) => x - hips[1][k])
+  const dot = (x: number[], y: number[]) => x.reduce((s, v, k) => s + v * y[k], 0)
+  const slide = dot(across, down) / dot(down, down)
+  const axis = across.map((x, k) => x - slide * down[k])
+  function extent({ positions: p, indices }: Surface, sign: number) {
+    let upper = -Infinity, vertex = -1
+    for (const v of indices) {
+      const t = sign * (p[v * 3] * axis[0] + p[v * 3 + 1] * axis[1] + p[v * 3 + 2] * axis[2])
+      if (t > upper) { upper = t; vertex = v }
+    }
+    return { upper, vertex }
+  }
+  const { upper, vertex: v } = extent(a, 1), gap = -(upper + extent(b, -1).upper) / Math.hypot(...axis)
+  if (!(gap > 0)) return
+  const at = (p: Float32Array) => mm([...p.subarray(v * 3, v * 3 + 3)])
+  return { mm: Math.max(-20, -gap * 1000), point: at(a.positions), where: at(a.rest) }
+}

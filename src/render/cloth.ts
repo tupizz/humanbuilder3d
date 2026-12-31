@@ -6,6 +6,7 @@ import { closeShirt, garmentLevels, layerLevels, reducedCloth } from '../clothes
 import { PATTERNS, type PatternName } from '../character/lists.ts'
 import type { Layer } from '../clothes/footwear.ts'
 import { legOpening, neckBones, neckFold } from '../clothes/finish.ts'
+import { separate, underShorts } from '../clothes/bend.ts'
 import { grainOf, grainPlanes } from '../clothes/grain.ts'
 import { vertexNormals } from '../person/part.ts'
 import { everyShare, type Garment } from '../clothes/drape.ts'
@@ -360,6 +361,9 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   const wear = before?.wardrobe ?? wardrobe(colors), { live, materials } = wear
   wear.cut(worn)
   const maps = garmentLevels(worn, levels), foldNeck = neckFold(worn)
+  const split = worn.ankle[0] < 0 ? separate(worn.trousers) : undefined
+  const pressed = split && underShorts(joined, worn.trousers)
+  if (pressed) body.mesh.geometry.setAttribute('position', new THREE.BufferAttribute(pressed, 3))
   const opening = worn.ankle[0] > 0 && worn.layers.some((l) => l.slot === 'shoes') ? legOpening(worn) : undefined
   const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn, worn.shirt.indices, materials[0], skeleton, maps.shirt), trousers = sheet(worn.trousers, worn, worn.worn, materials[1], skeleton, maps.trousers)
   // the body may be reshaped in place later on, and the clothes were cut for this one
@@ -449,9 +453,10 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
     foldNeck(cloth, pose)
     opening?.(cloth.subarray(first))
+    const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
+    split?.(cloth.subarray(first), world.position as Vec3[], matrices)
     laid = cloth
     for (let i = 0; i < cloth.length; i++) moved[i] = cloth[i] - base[i]
-    const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
     live.set(creased(world.position as Vec3[]))
     shirt.move(cloth.subarray(0, first), matrices)
     trousers.move(cloth.subarray(first), matrices)
@@ -459,6 +464,10 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   }
   return {
     ...body, moved,
+    reshape(next, shape, scale) {
+      body.reshape(next, shape, scale)
+      if (pressed) underShorts(joined, worn.trousers, pressed)
+    },
     show(level) {
       for (const one of [body, shirt, trousers, ...layers]) one.show(level)
       // a nearer version draws points that have had no normal for a while

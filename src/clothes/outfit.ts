@@ -128,7 +128,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
   // nor, in a crouch, along the seam itself, which hangs clear of the thighs that fold round it
   const say = trousers.fly.map((f) => 1 - f), loose = trousers.fly.map((f, v) => Math.max(f, smooth(0.04, 0.012, Math.abs(trousers.positions[v * 3])) * smooth(trousers.fork - 0.08, trousers.fork - 0.04, trousers.positions[v * 3 + 1])))
   // thighs that touched part from the hem of shorts up; further up their skin is not drawn, and the cloth may hang through it
-  const keep = trousers.fly.map((f, v) => (short ? 0.011 : 0.005) - 0.2 * f - (short ? 0.035 * smooth(0.06, 0.03, Math.abs(Q[v * 3])) * smooth(bottom + 0.05, bottom + 0.13, Q[v * 3 + 1]) : 0))
+  const keep = trousers.fly.map((f, v) => (short ? 0.011 : 0.005 + 0.004 * smooth(-0.06, -0.13, Q[v * 3 + 2]) * smooth(hips - 0.18, hips - 0.035, Q[v * 3 + 1])) - 0.2 * f - (short ? 0.035 * smooth(0.06, 0.03, Math.abs(Q[v * 3])) * smooth(bottom + 0.05, bottom + 0.13, Q[v * 3 + 1]) : 0))
   yield
   // over the seat it stands off as the trousers do, and comes back to the skin along an uneven line
   const near = Float32Array.from({ length: shirt.outer }, (_, v) => { const a = Math.atan2(P[v * 3], -P[v * 3 + 2]), high = 0.14 + 0.03 * Math.sin(3 * a + 0.7) + 0.02 * Math.sin(7 * a); return free[v] ? 1 : trunk(v) * smooth(hips + 0.03 + high, hips + 0.01, P[v * 3 + 1]) }), stand = Float32Array.from(free, (f) => (f ? 0.03 : 0.005))
