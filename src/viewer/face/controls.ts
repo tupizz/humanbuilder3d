@@ -1,15 +1,17 @@
 // The controls of a face: eight sliders and the button.
 import type { Person } from '../../person/person.ts'
-import { slider } from '../shell/controls.ts'
+import { MOODS, type MoodName } from '../../head/moods.ts'
+import { choices, slider } from '../shell/controls.ts'
 import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { hairControls } from '../hair/controls.ts'
 
 // Only age reads as a number; the rest is judged by looking at the face.
 const silent = () => ''
+const NAMES: Record<MoodName, string> = { calm: 'Tranquilo', smile: 'Sorriso leve', grin: 'Sorriso aberto', laugh: 'Riso', attention: 'Atenção', doubt: 'Dúvida', worry: 'Preocupação', tired: 'Cansaço' }
 
 /** Fills the panel; returns the function that moves the controls to another person. */
-export function faceControls({ store, panel }: Pick<Parameters<View['mount']>[0], 'store' | 'panel'>): (p: Person) => void {
+export function faceControls({ store, panel, feel }: Pick<Parameters<View['mount']>[0], 'store' | 'panel'> & { feel(mood: MoodName | null, amount: number): void }): (p: Person) => void {
   const button = document.createElement('button')
   button.type = 'button'
   button.textContent = say('Outra pessoa')
@@ -18,6 +20,18 @@ export function faceControls({ store, panel }: Pick<Parameters<View['mount']>[0]
   bar.className = 'choices'
   bar.append(button)
   panel.append(bar)
+  const query = new URLSearchParams(location.search), asked = query.get('mood') as MoodName | null
+  let mood = asked && asked in MOODS ? asked : null, force = Number(query.get('force') ?? 1)
+  const tell = () => {
+    strength.hidden = !mood
+    feel(mood, force)
+  }
+  choices(panel, [{ id: '', label: 'Repouso' }, ...Object.entries(NAMES).map(([id, label]) => ({ id, label }))], mood ?? '', (id) => {
+    mood = (id || null) as MoodName | null
+    tell()
+  })
+  const { row: strength } = slider(panel, { label: 'Força', min: 0, max: 1, step: 0.01, value: force, show: silent, input: (v) => { force = v; tell() } })
+  strength.hidden = !mood
   const hair = hairControls({ store, panel })
 
   const person = store.get()

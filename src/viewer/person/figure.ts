@@ -6,7 +6,9 @@ import { restJoints } from '../../body/rig.ts'
 import { bone } from '../../body/skeleton.ts'
 import { MARK } from '../../body/skin.ts'
 import type { Moves } from '../../clothes/moves.ts'
+import type { Lines } from '../../head/acting.ts'
 import type { Look } from '../../head/gaze.ts'
+import { LID_WAY, lidFall } from '../../head/moods.ts'
 import type { LidMoves, Roots } from '../../person/whole.ts'
 import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
 import { clothe, coloursOf, type Clothed, type Tailored } from '../../render/cloth.ts'
@@ -48,9 +50,9 @@ export interface Figure {
   learn(lids: Lids): void
   /** the same a little at a time: they move once the last piece is done */
   learning(lids: Lids): Generator<void, void>
-  /** From here on the face can move, once the last piece is done: what grows on the skin has to find where it stands, and that would hold up one picture. `express` tells how much of each muscle, and how far the lids come down for it; it shows with the next `look`. */
+  /** From here on the face can move, once the last piece is done: what grows on the skin has to find where it stands, and that would hold up one picture. `express` tells how much of each muscle, how far the lids come down for it, 1 to the middle of the pupil, and how deep the skin folds; it shows with the next `look`. */
   feeling(feeling: Feeling): Generator<void, void>
-  express(moves: Expression, lids?: number): void
+  express(moves: Expression, lids?: number, lines?: Lines): void
   /** makes the first squat or turn as cheap as the later ones, at the price of a moment now */
   prepare(): void
   /** how the clothes hang in the first pose, until they know how they move */
@@ -238,8 +240,10 @@ export function figure(built: Built, before?: Left): Figure {
     }
     for (const mesh of moving.keys()) onLid(mesh, to)
   }
+  /** a blink on top of what the expression has let the lids down, which goes by how wide this person's eyes are */
+  const down = (blinks: number) => blinks + lidFall(wanted.lids, openLid) * (1 - blinks)
   const faceAt = () => {
-    if (!face?.show(wanted.moves, (gazed?.shut ?? 0) + wanted.lids * (1 - (gazed?.shut ?? 0)))) return
+    if (!face?.show(wanted.moves, down(gazed?.shut ?? 0))) return
     for (const part of small) if (part.gone === 1) part.mesh.visible = level.now < 1 || face.open()
   }
   const gaze = ({ eyes: turns, shut: asked }: Look) => {
@@ -258,7 +262,7 @@ export function figure(built: Built, before?: Left): Figure {
   }
   const lidsAt = ({ eyes: turns, shut: blinks }: Pick<Look, 'eyes' | 'shut'>) => {
     // a cheek that comes up under the eye leaves the upper lid a shorter way
-    const shut = face ? Math.min(face.room(), blinks + wanted.lids * (1 - blinks)) : blinks
+    const shut = face ? Math.min(face.room(), down(blinks)) : blinks
     const yaw = (turns[0].yaw + turns[1].yaw) / 2, pitch = (turns[0].pitch + turns[1].pitch) / 2, open = 1 - shut
     if (!taught) return void (stared = { yaw, pitch })
     // from far away a blink moves less than a pixel
@@ -274,7 +278,7 @@ export function figure(built: Built, before?: Left): Figure {
     }
     const next = names.map((lid) => weights[lid])
     if (next.some((weight, i) => weight !== shutBy?.[i])) shown ? blink(next) : (waits.lids = true)
-    look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - 9.5 * shut + (face?.raised() ?? 0)
+    look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - LID_WAY * shut + (face?.raised() ?? 0)
   }
   const learn = (lids: Lids) => void [...learning(lids)]
   // the lids go on as they did until the new ones are known
@@ -303,7 +307,10 @@ export function figure(built: Built, before?: Left): Figure {
     look: gaze,
     learn, learning,
     feeling: (all) => feeling(all),
-    express: (moves, lids = 0) => void (wanted = { moves, lids }),
+    express(moves, lids = 0, lines) {
+      wanted = { moves, lids }
+      if (lines) look.skin.folds.value.set(lines.forehead, lines.frown, lines.eyes, lines.cheeks)
+    },
     prepare: () => dressed?.prepare(),
     hang: (hung) => dressed?.hang(hung),
     wear(moves) {

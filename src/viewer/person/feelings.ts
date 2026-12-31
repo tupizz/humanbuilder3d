@@ -1,0 +1,63 @@
+/** What somebody feels, from the wish to the face that shows it. Nothing is worked out for whoever was never asked to feel anything. */
+import { createActing, type Acting, type Felt } from '../../head/acting.ts'
+import type { MoodName } from '../../head/moods.ts'
+import type { Person } from '../../person/person.ts'
+import type { Placed, Shape } from '../../person/whole.ts'
+import type { Feeling } from '../../three/workshop.ts'
+import type { Figure } from './figure.ts'
+
+export type Bring = (person: Person, at: Placed) => Promise<Feeling>
+
+/** `bring` fits the mouth of a person, away from the page. `failed` is told why it could not. */
+export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
+  let acting: Acting | undefined, on: { figure: Figure; person: Person; whole: Pick<Shape, 'head' | 'size'> } | undefined, knows = false, asked: object | undefined, pieces: Generator | undefined, wish: { mood: MoodName | null; amount: number } = { mood: null, amount: 1 }, at: Promise<void> = Promise.resolve()
+  const ask = () => {
+    const { figure, person, whole } = on!, mine = (asked = {})
+    at = bring(person, { origin: whole.head.origin, size: whole.size }).then((feeling) => {
+      if (asked !== mine) return
+      // a piece in each picture, and the face moves once the last is done
+      pieces = figure.feeling(feeling)
+    }).catch((why) => {
+      if (asked !== mine) return
+      asked = undefined
+      failed(why)
+    })
+  }
+  return {
+    /** Another figure stands there: of the same person, who goes on as they were, or of somebody else. */
+    wear(figure: Figure, person: Person, whole: Pick<Shape, 'head' | 'size'>): void {
+      const same = on?.person.seed === person.seed
+      on = { figure, person, whole }
+      asked = pieces = undefined
+      if (!same) (acting = undefined), (knows = false)
+      if (acting || wish.mood) ask()
+    },
+    feel(mood: MoodName | null, amount: number): void {
+      wish = { mood, amount }
+      if (mood && !acting && !asked && on) ask()
+    },
+    /** Resolves once the face can move. */
+    get ready(): Promise<void> { return at },
+    /** What the face does `delta` seconds later, for eyes and head too, or nothing. */
+    advance(delta: number): Felt | undefined {
+      if (pieces?.next().done) (pieces = undefined), (knows = true)
+      if (!knows || !on) return undefined
+      if (!acting) acting = createActing(on.person.seed)
+      acting.feel(wish.mood, wish.amount)
+      const felt = acting.advance(delta, on.figure.level.now === 0)
+      on.figure.express(felt.moves, felt.lids, felt.lines)
+      return felt
+    },
+    /** Nobody is there any more. */
+    end(): void {
+      on = asked = pieces = undefined
+    },
+    /** For pictures: the expression is there at once. */
+    settle(): void {
+      while (pieces) if (pieces.next().done) (pieces = undefined), (knows = true)
+      if (!acting && knows && on) acting = createActing(on.person.seed)
+      acting?.feel(wish.mood, wish.amount)
+      acting?.advance(3)
+    },
+  }
+}

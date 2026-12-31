@@ -1,6 +1,6 @@
 /** What a person on the stage can look at: whoever watches, and the finger on the glass. */
 import * as THREE from 'three/webgpu'
-import { createGaze, type Gaze, type Look, type Sight } from '../../head/gaze.ts'
+import { createGaze, type Feels, type Gaze, type Look, type Sight } from '../../head/gaze.ts'
 import type { Head } from '../../head/head.ts'
 import type { V3 } from '../../head/math.ts'
 import type { Person } from '../../person/person.ts'
@@ -42,7 +42,7 @@ export function createSight(stage: Stage, finger: boolean) {
       if (seed !== person.seed) gaze = createGaze(person.seed, { eyes: [head.eyes[0], head.eyes[1]], pivot: [0, head.origin[1] - 0.01, head.origin[2] - 0.022] }, Math.max(0, person.age - 40) / 40)
       seed = person.seed
     },
-    advance: (delta: number, moved: THREE.Vector3): Look => sight.held ?? gaze!.advance(delta, seen(moved)),
+    advance: (delta: number, moved: THREE.Vector3, felt?: Feels): Look => sight.held ?? gaze!.advance(delta, seen(moved), felt),
     dispose() {
       for (const [name, act] of Object.entries(events)) canvas.removeEventListener(name as keyof typeof events, act)
       Object.assign(stage.controls.touches, before)
