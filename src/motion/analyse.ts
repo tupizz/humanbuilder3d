@@ -12,6 +12,8 @@ import { Doing } from './real/doing.ts'
 import { drawOf, type Curves } from './real/gait.ts'
 import { Known, type Run, type Stairs } from './real/known.ts'
 import type { Library } from './real/piece.ts'
+import gestures from './real/data/rocketbox.json' with { type: 'json' }
+import type { Take } from './real/gesture.ts'
 import acts from './real/data/acts.json' with { type: 'json' }
 import gait from './real/data/gait.json' with { type: 'json' }
 import run from './real/data/run.json' with { type: 'json' }
@@ -44,6 +46,7 @@ export function legAngles(frame: Frame, side: 'l' | 'r') {
 
 /** Whoever moves as the page shows it: measured movement wherever there is some, our engine for the rest. */
 export const known = new Known(gait as Curves, run as Run, steps as Library).climb(stairs as Stairs).act({ lib: acts as Library, Doing })
+known.gestures = gestures.pieces as Take[]
 /** the same as the shared curves of a page once all of them have come */
 export const here: Shared = { known, bring: async () => {} }
 export const mobile = (known: Known) => (rig: Rig, person: Person) => new People(rig, person, known, drawOf(person.seed))

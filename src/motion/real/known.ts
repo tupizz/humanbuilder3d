@@ -14,6 +14,7 @@ export interface Fetch { stairs(): Promise<Stairs>; acts(): Promise<Acts> }
 export class Known {
   readonly curves: Curves
   readonly lib: Library
+  gestures?: import('./gesture.ts').Take[]
   Doing?: typeof Doing
   private readonly fetch?: Fetch
   private readonly asked: Partial<Record<keyof Fetch, Promise<void>>> = {}

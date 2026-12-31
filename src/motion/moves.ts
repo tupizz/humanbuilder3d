@@ -10,6 +10,7 @@
  * with the first order for them, or ahead of it with `from.bring`. Until they are here somebody stands. When they cannot be had
  * the order is refused with an error that names the address, and somebody stays as they are; the next order asks for them again.
  */
+import { gesture, type Request, type Take } from './real/gesture.ts'
 import { wrap } from './real/legs.ts'
 import type { Person } from '../person/person.ts'
 import type { Ask, Told } from './ask.ts'
@@ -28,7 +29,7 @@ import { checked, type Worn } from './worn.ts'
 export { CURVE_FILES }
 export type CurveFile = (typeof CURVE_FILES)[number]
 /** what can be asked for ahead: `walk` is also running, first steps and stops */
-export type Movement = 'walk' | 'stairs' | 'crouch'
+export type Movement = 'walk' | 'stairs' | 'crouch' | 'gesture'
 export type Read = (url: string) => Promise<unknown>
 
 /** The curves everybody shares. */
@@ -46,6 +47,7 @@ export type { Thing, Wish }
 /** Somebody who can be told what to do. */
 export interface Moving {
   readonly current: Frame
+  readonly gesturing: boolean
   readonly time: number
   readonly flights: readonly Flight[]
   readonly told: Told
@@ -102,7 +104,8 @@ export function curves(files: Record<CurveFile, string>, read: Read = overNet): 
     },
     async bring(what) {
       const all = known ?? (await walk())
-      if (what !== 'walk') await all.need(what === 'stairs' ? 'stairs' : 'acts')
+      if (what === 'gesture') all.gestures ??= (await get<{ pieces: Take[] }>('rocketbox.json')).pieces
+      else if (what !== 'walk') await all.need(what === 'stairs' ? 'stairs' : 'acts')
     },
   }
 }
@@ -145,8 +148,14 @@ class Someone implements Moving {
   private get now() {
     return this.people ?? this.rest
   }
+  private play?: ReturnType<typeof gesture>
+  private pending?: Request
+  private shown?: Frame
+  get gesturing() {
+    return !!this.pending || !!this.play
+  }
   get current() {
-    return this.now.current
+    return this.shown ?? this.now.current
   }
   get time() {
     return this.now.time
@@ -171,7 +180,9 @@ class Someone implements Moving {
     if (this.people) {
       // what is known without the curves is said at once: too heavy, or on the stairs
       const now = ask(this.people)
-      if (this.from.known?.Doing || now.state === 'refused') return now
+      if (now.state === 'refused') return now
+      this.release()
+      if (this.from.known?.Doing) return now
     }
     const is: Wish = { state: 'thinks' }, mine = (this.asked = { is })
     this.wanted = undefined
@@ -198,7 +209,38 @@ class Someone implements Moving {
   get has() {
     return this.people?.has
   }
+  private release() {
+    this.pending = undefined
+    this.play?.stop()
+  }
+  private start(c: Request) {
+    const takes = this.from.known?.gestures
+    if (!takes) throw new Error('No gestures loaded')
+    const play = gesture(this.rig, this.person.seed, takes, c)
+    this.begin()
+    if (c.action === 'wave' && c.speed !== undefined) this.people!.command({ action: 'walk', speed: c.speed })
+    else if (c.action !== 'wave' || this.current.state !== 'walk') this.people!.command({ action: 'stop' })
+    this.pending = undefined
+    this.play = play
+  }
+  private async load(c: Request) {
+    this.pending = c
+    try {
+      await this.from.bring('gesture')
+      if (this.pending === c) this.start(c)
+    } catch (error) {
+      if (this.pending !== c) return
+      this.pending = undefined
+      throw error
+    }
+  }
   command(c: Command) {
+    this.release()
+    if (c.action === 'wave' || c.action === 'talk' || c.action === 'point') {
+      this.drops()
+      this.wanted = undefined
+      return this.from.known?.gestures ? void this.start(c) : this.load(c)
+    }
     if (c.action !== 'turn') this.drops()
     if (this.people) return this.people.command(c)
     if (c.action === 'stop') return void (this.wanted = undefined)
@@ -222,7 +264,11 @@ class Someone implements Moving {
     if (this.people) {
       const f = this.people.advance(dt, ask), { follows } = this
       if (follows) Object.assign(follows.is, follows.now)
-      return f
+      if (this.play) {
+        this.shown = this.play.advance(f, dt)
+        if (this.play.done) this.play = undefined
+      } else this.shown = undefined
+      return this.shown ?? f
     }
     this.facing = ask?.face
     return this.rest.advance(dt, ask && { ...ask, face: undefined, lead: undefined })

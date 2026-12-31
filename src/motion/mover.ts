@@ -110,6 +110,7 @@ const smooth = (t: number) => {
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 export type Command =
+  | import('./real/gesture.ts').Request
   /** `far` is how much way is left until they stop, metres; without it they go on */
   | { action: 'walk' | 'run'; speed?: number; heading?: number; far?: number }
   | { action: 'stop' }

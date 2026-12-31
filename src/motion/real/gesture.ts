@@ -17,7 +17,7 @@ import { deg, gentle, SIDES, smooth, type Side } from './legs.ts'
 export const channels = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviation'] as const
 export interface Take { id: string; kind: 'wave' | 'point' | 'talk'; side: Side; fps: number; rows: number[][] }
 export type Request =
-  | { action: 'wave'; width?: number; side?: Side }
+  | { action: 'wave'; width?: number; side?: Side; speed?: number }
   | { action: 'talk'; turn?: number }
   | { action: 'point'; to: () => Vec3 }
 
