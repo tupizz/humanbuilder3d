@@ -106,8 +106,9 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     melanin = lerp(melanin, neck.melanin, throat)
     const c = colour(melanin, blood)
     if (fade[i] > 0 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : fade[i]) * (1 - (0.1 + 0.15 * person.sex) * old))
-    // Into the nose the light dies away slowly, blue before red.
-    const dark = smoothstep(0.12, 0.95, inNose[i]), within = zone === Region.mouth ? smoothstep(0.0003, 0.007, behind[i]) : 0, wall = zone === Region.mouth ? 0.85 : 1
+    // Into the nose the light dies away slowly, blue before red. Between the lips it does so too, and at once where they come together at a corner.
+    const aside = smoothstep(0.4, 0.75, ax / l.ch[0])
+    const dark = smoothstep(0.12, 0.95, inNose[i]), within = zone === Region.mouth ? smoothstep(0.0003, lerp(0.007, 0.002, aside), behind[i]) : 0, wall = zone === Region.mouth ? lerp(0.85, 0.3, aside) : 1
     out.color.set([c[0] * lerp(wall, 0.1, within) * lerp(1, 0.2, dark), c[1] * lerp(wall, 0.05, within) * lerp(1, 0.09, dark), c[2] * lerp(wall, 0.045, within) * lerp(1, 0.06, dark)], i * 3)
 
     // The join with the body is ruffled by its stitching, which is not a skin crease.
