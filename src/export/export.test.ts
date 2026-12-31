@@ -6,10 +6,11 @@ import { MOVES, type MoveName } from '../character/lists.ts'
 import { bone, BONES } from '../body/skeleton.ts'
 import { forward } from '../body/pose.ts'
 import { grounded, POSES } from '../body/poses.ts'
-import { measure } from '../person/measure.ts'
+import { shapeWhole } from '../person/whole.ts'
 import { personOf } from '../character/character.ts'
 import { exportGLB } from './index.ts'
-import { restJoints } from '../body/rig.ts'
+import { assets } from './data.ts'
+import { exportJoints } from './glb.ts'
 
 const who = createCharacter({ person: { seed: 41, sex: 'female', hair: { style: 'bob' } }, name: 'Luísa', mood: { name: 'laugh' } })
 const cc0 = freeFiles('| `src/motion/real/data/gait.json` | Studio | CC0 |')
@@ -99,7 +100,11 @@ test('a self-contained file keeps the measured pose, credits, textures and real 
   expect(data.animations.find(a => a.name === 'walk')?.extras.sources).toEqual(['gait.json'])
   const joints = data.skins[0].joints.map(i => data.nodes[i])
   expect(joints.map(j => j.name)).toEqual(BONES)
-  const m = measure(personOf(who)), rest = restJoints(m), pose = grounded(m, POSES.stand)
+  const { body, base, plan } = await assets()
+  const shape = shapeWhole(body, base, plan, personOf(who)), rest = exportJoints(shape), pose = grounded(shape.measures, POSES.stand)
+  for (const [i, side] of ['eye_l', 'eye_r'].entries()) {
+    expect(joints[bone(side)].translation).toEqual(shape.head.eyes[i].map((v, k) => v - rest[bone('head')][k]))
+  }
   const expected = forward(rest, pose).position
   const got = forward(rest, { rotations: joints.map(n => n.rotation), translation: joints[bone('pelvis')].translation.map((v, i) => v - rest[bone('pelvis')][i] + rest[0][i]) as typeof pose.translation }).position
   for (const i of [bone('hand_r'), bone('head'), bone('foot_l')]) expect(Math.hypot(...got[i].map((n, k) => n - expected[i][k]))).toBeLessThan(0.0001)

@@ -1,5 +1,7 @@
 /** glTF 2.0, one skin, one buffer. Keep only vertices drawn at this distance. */
 import type { Pose } from '../body/pose.ts'
+import { restJoints } from '../body/rig.ts'
+import type { Shape } from '../person/whole.ts'
 import { bone, BONES, PARENTS } from '../body/skeleton.ts'
 import { vertexNormals } from '../person/part.ts'
 import { add, sub, type Vec3 } from '../person/vec.ts'
@@ -66,6 +68,14 @@ function weights(s: Surface, used: number[]) {
     }
   })
   return { joints, weights }
+}
+
+/** The fitted head supplies its own globes, at different centers from the body model's eyes. */
+export function exportJoints({ measures, head }: Shape) {
+  const rest = restJoints(measures)
+  rest[bone('eye_l')] = head.eyes[0]
+  rest[bone('eye_r')] = head.eyes[1]
+  return rest
 }
 
 export function document(rest: Vec3[], pose: Pose, name: string, copyright: string) {

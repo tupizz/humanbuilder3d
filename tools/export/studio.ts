@@ -3,12 +3,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { breaths } from '../../src/body/breath.ts'
 import { forward } from '../../src/body/pose.ts'
 import { grounded, POSES } from '../../src/body/poses.ts'
-import { restJoints } from '../../src/body/rig.ts'
 import { BONES } from '../../src/body/skeleton.ts'
 import { clothesOf, personOf, readCharacter } from '../../src/character/character.ts'
 import { lying } from '../../src/clothes/moves.ts'
 import { outfit } from '../../src/clothes/outfit.ts'
 import { allowed, assets, curve } from '../../src/export/data.ts'
+import { exportJoints } from '../../src/export/glb.ts'
 import { requested } from '../../src/export/licences.ts'
 import { motions, RATE } from '../../src/export/motion.ts'
 import { lockAtlas } from '../../src/hair/atlas.ts'
@@ -24,7 +24,7 @@ import { figure } from '../../src/viewer/person/figure.ts'
 const query = new URLSearchParams(location.search), file = '/out/pr/' + query.get('model')
 const sheet = readCharacter(await (await fetch(file + '.character.json')).text())
 const person = personOf(sheet), { body, base, plan, folds, cut, levels } = await assets()
-const shape = shapeWhole(body, base, plan, person), { measures } = shape, rest = restJoints(measures)
+const shape = shapeWhole(body, base, plan, person), { measures } = shape, rest = exportJoints(shape)
 const worn = outfit(cut, shape.body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
 const whole = painted(body, plan, person, shape, hair.strands.head)
 const roots = {

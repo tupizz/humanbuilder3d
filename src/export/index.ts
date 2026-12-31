@@ -2,7 +2,6 @@ import { fold } from '../body/folds.ts'
 import { forward, skinMatrices } from '../body/pose.ts'
 import { grounded, POSES } from '../body/poses.ts'
 import { relax, relaxed } from '../body/relax.ts'
-import { restJoints } from '../body/rig.ts'
 import { MARK } from '../body/skin.ts'
 import { CharacterError, clothesOf, personOf, readCharacter, type Character } from '../character/character.ts'
 import { PIECES, type MoveName } from '../character/lists.ts'
@@ -14,7 +13,7 @@ import { vertexNormals } from '../person/part.ts'
 import { LAID, painted, rootOn, shapeWhole, underHair } from '../person/whole.ts'
 import { allowed, assets, copyright, curve } from './data.ts'
 import { face } from './face.ts'
-import { document } from './glb.ts'
+import { document, exportJoints } from './glb.ts'
 import { boneMaps } from './maps.ts'
 import { requested } from './licences.ts'
 import { motions } from './motion.ts'
@@ -77,7 +76,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const worn = outfit(cut, body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
   const roots = rootOn({ ...worn.shirt, positions: worn.shirt.positions.subarray(0, worn.shirt.outer * 3) }, hair.parts.head, LAID)
   const whole = painted(data, plan, person, shape, hair.strands.head)
-  const rest = restJoints(measures), clips = await motions(person, measures, selections, curve)
+  const rest = exportJoints(whole), clips = await motions(person, measures, selections, curve)
   const pose = grounded(measures, POSES[poseName])
   const doc = document(rest, pose, character.name ?? 'Character', copyright)
   const [skin, eyes, locks, cloth] = await Promise.all([complexion(whole, level), iris(person, level), hairMap(level), weave()])
