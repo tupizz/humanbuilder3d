@@ -134,7 +134,9 @@ async function comparisons(mode: string) {
   const frame = (view: string) => {
     stage.reframe()
     const detail = view === 'beard', high = person.height * 1.04
-    const target = detail ? mouth : eye
+    const target = view === 'back' ? eye.clone().add(new THREE.Vector3(0, 0, -0.08).applyQuaternion(turn))
+      : view === 'below' ? eye.clone().add(new THREE.Vector3(0.055, -0.065, -0.04).applyQuaternion(turn))
+      : detail ? mouth : eye
     stage.look(view === 'full' ? [0, high / 2, 0] : target.toArray(), view === 'full' ? high * 1.09 : 0.4, 12)
     if (view !== 'full') {
       const distance = detail ? 0.19 : view === 'far' ? 1.2 : 0.4
@@ -143,11 +145,17 @@ async function comparisons(mode: string) {
       camera.fov = detail ? 45 : 51
       camera.updateProjectionMatrix()
       controls.update()
+      if (view === 'back' || view === 'below') {
+        const offset = view === 'back' ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0.6, -1, 0.8)
+        camera.position.copy(offset.applyQuaternion(turn).setLength(distance).add(target))
+        camera.lookAt(target)
+      }
       if (Math.abs(camera.position.distanceTo(target) - distance) > 0.0001) throw new Error('Wrong camera distance.')
     }
   }
   const portraits = mode === 'hair' || mode === 'sweep' || mode === 'measure'
-  const views = mode === 'faces' || (portraits && hair.spec.beard === 'none') ? ['face']
+  const views = mode === 'angles' ? ['back', 'below']
+    : mode === 'faces' || (portraits && hair.spec.beard === 'none') ? ['face']
     : portraits ? ['beard', 'face', 'far'] : ['full', 'face']
   const poses: Record<string, typeof reference> = {}
   for (const light of mode === 'measure' || mode === 'sweep' ? [] : ['studio', 'neutral']) {
@@ -167,7 +175,7 @@ async function comparisons(mode: string) {
     }
     for (const view of views) {
       frame(view)
-      if (light === 'studio' && (portraits || mode === 'faces')) poses[view] = { ...reference, camera: {
+      if (light === 'studio' && (portraits || mode === 'faces' || mode === 'angles')) poses[view] = { ...reference, camera: {
         position: camera.position.toArray(), quaternion: camera.quaternion.toArray(), fov: camera.fov,
       } }
       for (const [index, subject] of subjects.entries()) {
