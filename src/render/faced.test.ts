@@ -1,0 +1,36 @@
+/** What the page adds up for a face, against what somebody would see of it. */
+import { readFileSync } from 'node:fs'
+import { expect, test } from 'vitest'
+import { readSkin } from '../body/skin.ts'
+import { prepareBase } from '../head/base/face.ts'
+import { unpack } from '../head/base/file.ts'
+import { muscles } from '../head/base/muscles.ts'
+import { expressionOf, MOODS, type MoodName } from '../head/moods.ts'
+import { refineNeck } from '../person/band.ts'
+import { planNeck } from '../person/join.ts'
+import { createPerson } from '../person/person.ts'
+import { lidMoves, mouthOf, shapeWhole } from '../person/whole.ts'
+import { faced } from './faced.ts'
+
+const read = (path: string) => new Uint8Array(readFileSync(new URL(path, import.meta.url)))
+const base = prepareBase(await unpack(read('../head/data/head-1.bin'))), body = await readSkin(read('../body/data/person-2.bin')), plan = refineNeck(planNeck(await unpack(read('../person/data/neck-1.bin')), base.surfaces.skin, body), body), table = muscles(base, plan)
+/** the edges of the lids as points of the worn skin: upper and lower of the left eye, then of the right one */
+const place = new Map([...base.surfaces.skin.vertices].map((v, i) => [v, i])), worn = new Map(plan.own.map((v, i) => [v, plan.cut.length + i]))
+let first = 0
+const edges = base.tables.lines.shape.map((n) => Array.from(base.tables.lines.data.subarray(first, (first += n)), (v) => worn.get(place.get(v)!)!))
+
+test.each([[412976, 0, 25], [892134, 1, 45], [185, 0, 82]] as const)('seed %i: a blink shuts each eye in every expression, and no lid goes through the other', (seed, sex, age) => {
+  const person = createPerson(seed, { sex, age }), whole = shapeWhole(body, base, plan, person), { shut } = lidMoves(base, plan, person, whole as never).skin.position
+  const face = faced(table, mouthOf(base, plan, person, { origin: whole.head.origin, size: whole.size }), plan.indices, whole.worn.positions, whole.size), slot = new Map([...face.points].map((v, i) => [v, i]))
+  for (const mood of Object.keys(MOODS) as MoodName[]) {
+    const moves = expressionOf(mood), by = face.mix(table.names.map((name) => moves[name] ?? 0), 1), at = (v: number) => [0, 1, 2].map((k) => whole.worn.positions[v * 3 + k] + shut[v * 3 + k] + (slot.has(v) ? by[slot.get(v)! * 6 + k] : 0))
+    for (const eye of [0, 1]) {
+      const upper = edges[eye * 2].map(at), lower = edges[eye * 2 + 1].map(at).sort((a, b) => a[0] - b[0])
+      // Without any expression the two edges lie within 0.33 mm of each other. Millimetres of the upper edge over the lower one: a gap, or less than nothing where it went through
+      const gaps = upper.slice(1, -1).flatMap(([x, y]) => { const i = lower.findIndex((p) => p[0] >= x); if (i < 1) return []; const [a, b] = [lower[i - 1], lower[i]]; return [(y - a[1] - ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1])) * 1000] })
+      expect(gaps.length).toBeGreaterThan(5)
+      expect(Math.max(...gaps), `${mood}, eye ${eye}`).toBeLessThan(0.4)
+      expect(Math.min(...gaps), `${mood}, eye ${eye}`).toBeGreaterThan(-0.4)
+    }
+  }
+}, 60_000)

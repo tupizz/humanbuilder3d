@@ -17,12 +17,37 @@ export interface Muscles {
   jaw: Record<Inner, Float32Array>
   /** the edges of the lips that touch when they are shut, from one corner to the other: upper and lower points of the worn skin */
   rim: Uint16Array
+  /** For a lid that shuts while the face moves: points of the upper lid, the two on the edge of the lower one that each comes to lie on, how near it is to the second, and how much of its way it goes when the eye shuts */
+  lids: { at: Uint16Array; on: Uint16Array; along: Float32Array; much: Float32Array }
 }
 
 /** Less than this is not a move, metres. */
 const LEAST = 1.5e-5
 /** Rounds of evening out: the model tells a move in steps of up to a quarter of a millimetre, and light would show each of them. */
 const ROUNDS = 12
+
+/** The upper lids, by what a shut eye does to them. */
+function lidsOf({ surfaces: { skin }, tables: { template, expression: { data, scale, shape }, lines }, expressions, zone }: Base, worn: Int32Array): Muscles['lids'] {
+  const at: number[] = [], on: number[] = [], along: number[] = [], much: number[] = [], place = new Map([...skin.vertices].map((v, i) => [v, i]))
+  let from = 0
+  const edges = lines.shape.map((n) => Array.from(lines.data.subarray(from, (from += n)), (v) => place.get(v)!))
+  for (const [eye, side] of ['l', 'r'].entries()) {
+    const row = expressions.indexOf(`eyes_closed_${side}`), rest = (v: number, k: number) => template.data[skin.vertices[v] * 3 + k] * template.scale![0], goes = (v: number, k: number) => data[(row * shape[1] + skin.vertices[v]) * 3 + k] * scale![row], way = (v: number) => Math.hypot(goes(v, 0), goes(v, 1), goes(v, 2))
+    const upper = [...edges[eye * 2]].sort((a, b) => rest(a, 0) - rest(b, 0)), lower = [...edges[eye * 2 + 1]].sort((a, b) => rest(a, 0) - rest(b, 0)), below = new Set(lower)
+    /** the two of an edge on both sides of a place, and how near it is to the second */
+    const between = (edge: number[], x: number, where: (v: number) => number) => { const i = Math.max(1, edge.findIndex((v, n) => n > 0 && (where(v) >= x || n === edge.length - 1))), [a, b] = [edge[i - 1], edge[i]]; return { a, b, t: Math.min(1, Math.max(0, (x - where(a)) / (where(b) - where(a)))) } }
+    for (let v = 0; v < zone.length; v++) {
+      if (below.has(v) || way(v) < 0.0002 || goes(v, 1) > 0) continue
+      const { a, b, t } = between(upper, rest(v, 0), (w) => rest(w, 0)), edge = rest(a, 1) + t * (rest(b, 1) - rest(a, 1))
+      // the lower lid gives way a little when the eye shuts, and stays with itself
+      if (rest(v, 1) < edge - 0.0005) continue
+      const { a: c, b: d, t: s } = between(lower, rest(v, 0) + goes(v, 0), (w) => rest(w, 0) + goes(w, 0))
+      at.push(worn[v]), on.push(worn[c], worn[d]), along.push(s)
+      much.push(Math.min(1, way(v) / Math.max(0.0005, way(a) + t * (way(b) - way(a)))))
+    }
+  }
+  return { at: Uint16Array.from(at), on: Uint16Array.from(on), along: Float32Array.from(along), much: Float32Array.from(much) }
+}
 
 export function muscles(base: Base, plan: NeckPlan): Muscles {
   const { surfaces: { skin }, tables: { expression: { data, scale, shape } }, expressions, zone } = base, count = zone.length, first = plan.cut.length
@@ -60,5 +85,5 @@ export function muscles(base: Base, plan: NeckPlan): Muscles {
     }
     start[m + 1] = at.length
   })
-  return { names: MUSCLES, start, at: Uint16Array.from(at), by: Int16Array.from(by), unit, jaw: jawMoves(base), rim: Uint16Array.from(rimOf(base), (v) => worn[v]) }
+  return { names: MUSCLES, start, at: Uint16Array.from(at), by: Int16Array.from(by), unit, jaw: jawMoves(base), rim: Uint16Array.from(rimOf(base), (v) => worn[v]), lids: lidsOf(base, worn) }
 }

@@ -261,8 +261,7 @@ export function figure(built: Built, before?: Left): Figure {
     lidsAt(gazed)
   }
   const lidsAt = ({ eyes: turns, shut: blinks }: Pick<Look, 'eyes' | 'shut'>) => {
-    // a cheek that comes up under the eye leaves the upper lid a shorter way
-    const shut = face ? Math.min(face.room(), down(blinks)) : blinks
+    const shut = face ? down(blinks) : blinks
     const yaw = (turns[0].yaw + turns[1].yaw) / 2, pitch = (turns[0].pitch + turns[1].pitch) / 2, open = 1 - shut
     if (!taught) return void (stared = { yaw, pitch })
     // from far away a blink moves less than a pixel

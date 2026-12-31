@@ -15,6 +15,8 @@ function netOf(muscles: Muscles, indices: Uint32Array, count: number, lining: Ar
   const moved = new Uint8Array(count), lit = new Uint8Array(count)
   for (const v of muscles.at) moved[v] = 1
   for (let i = 0; i < lining.length; i++) moved[lining[i]] = 1
+  for (const v of muscles.lids.at) moved[v] = 1
+  for (const v of muscles.lids.on) moved[v] = 1
   for (let t = 0; t < indices.length; t += 3) if (moved[indices[t]] || moved[indices[t + 1]] || moved[indices[t + 2]]) lit[indices[t]] = lit[indices[t + 1]] = lit[indices[t + 2]] = 1
   const slot = new Int32Array(count).fill(-1), points = Uint32Array.from([...lit.keys()].filter((v) => lit[v])), corners = [...points], faces: number[] = []
   points.forEach((v, i) => (slot[v] = i))
@@ -29,8 +31,8 @@ function netOf(muscles: Muscles, indices: Uint32Array, count: number, lining: Ar
 
 export interface Faced {
   points: Uint32Array
-  /** how much of each muscle; gives offset and normal of each point, 6 numbers, the same memory every time */
-  mix(weights: ArrayLike<number>): Float32Array
+  /** How much of each muscle, and how far the lids are shut: a lid that comes down goes with the lower one, whatever the face does to that. Gives offset and normal of each point, 6 numbers, the same memory every time */
+  mix(weights: ArrayLike<number>, shut?: number): Float32Array
   /** after the head took another shape */
   rest(positions: Float32Array, size: number): void
   /** what else hangs on this skin: `roots` is the point by which each of its points is held */
@@ -67,7 +69,7 @@ function normals(at: Float32Array, faces: Uint16Array, count: number, out: Float
 
 /** `indices` are the triangles of the worn skin, all of them, and `positions` its points at rest. */
 export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Array, positions: Float32Array, size: number): Faced {
-  const net = netOf(muscles, indices, positions.length / 3, lining.at), { points, corners, slot, faces, at } = net, { start, by, unit, rim } = muscles, count = points.length
+  const net = netOf(muscles, indices, positions.length / 3, lining.at), { points, corners, slot, faces, at } = net, { start, by, unit, rim, lids } = muscles, count = points.length
   const from = new Float32Array(corners.length * 3), now = new Float32Array(from.length), move = new Float32Array(from.length), flat = new Float32Array(from.length), turned = new Float32Array(from.length), out = new Float32Array(count * 6), edge = new Float32Array(rim.length * 3)
   let scale = size, grid: Map<number, number[]> | undefined
   const read = (all: Float32Array) => {
@@ -77,7 +79,7 @@ export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Ar
   read(positions)
   return {
     points,
-    mix(weights) {
+    mix(weights, shut = 0) {
       move.fill(0)
       for (let m = 0; m < unit.length; m++) {
         const weight = weights[m] * unit[m] * scale
@@ -85,6 +87,10 @@ export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Ar
           const p = at[e] * 3, q = e * 3
           move[p] += weight * by[q], move[p + 1] += weight * by[q + 1], move[p + 2] += weight * by[q + 2]
         }
+      }
+      if (shut) for (let i = 0; i < lids.at.length; i++) {
+        const p = slot[lids.at[i]] * 3, a = slot[lids.on[i * 2]] * 3, b = slot[lids.on[i * 2 + 1]] * 3, t = lids.along[i], much = shut * lids.much[i]
+        for (let k = 0; k < 3; k++) move[p + k] += much * (move[a + k] + t * (move[b + k] - move[a + k]) - move[p + k])
       }
       for (let i = 0; i < lining.at.length; i++) for (let k = 0, p = slot[lining.at[i]] * 3; k < 3; k++) move[p + k] += lining.by[i * 3 + k]
       for (let i = 0; i < now.length; i++) now[i] = from[i] + move[i]

@@ -23,8 +23,8 @@ interface Stage {
 /** Goes over to the next figure of the same person, whose own mouth is still to be fitted. */
 export interface Felt { at(next: Head): Feeling }
 
-/** How far a lid comes down for each millimetre that the lower one has come up, of the nine it has to go; and the moves that lift it, millimetres each. */
-const LIFTS: Expression = { cheek_raiser: 2.1, lid_tightener: 3.45 }, WAY = 9.5, RAISES = 3.45
+/** Millimetres the upper lid goes up for the whole of its muscle. */
+const RAISES = 3.45
 const EVEN = 1e-4
 
 /** The mouth goes with the lips when head and face change. */
@@ -34,7 +34,7 @@ const placed = ({ muscles, mouth }: Feeling, from: Head, to: Head): Feeling => {
 }
 
 export function feels(feeling: Feeling, { indices, whole, now, skull, lips, wear }: Stage) {
-  let own = feeling, last: Float32Array | undefined, at = now, jaw = 0, up = 0, room = 1, gapes = false
+  let own = feeling, last: Float32Array | undefined, at = now, jaw = 0, up = 0, down = 0, gapes = false
   const { muscles } = feeling, { names } = muscles, skin = faced(muscles, feeling.mouth, indices, whole.worn.positions, whole.size), hung = new Map<string, { carry(): Carried; on: { carry(by?: Carried): void } }>()
   if (now !== whole) skin.rest(now.worn.positions, now.size)
   const meshes = Object.fromEntries(INNER.map((name) => [name, skull.children.find((part) => part.name === name) as THREE.Mesh])) as Record<Inner, THREE.Mesh>
@@ -64,12 +64,12 @@ export function feels(feeling: Feeling, { indices, whole, now, skull, lips, wear
     /** Says whether anything changed. `shut` is how far the lids are down: a lid that is shut is not held up as well. */
     show(moves: Expression, shut: number): boolean {
       const next = Float32Array.from(names, (name) => (moves[name] ?? 0) * (name.startsWith('upper_lid_raiser') ? 1 - shut : 1))
-      if (last && next.every((v, i) => Math.abs(v - last![i]) < EVEN)) return false
+      if (last && next.every((v, i) => Math.abs(v - last![i]) < EVEN) && (shut === down || !gapes)) return false
       last = next
+      down = shut
       gapes = next.some((v) => v > EVEN)
       up = RAISES * both(moves, 'upper_lid_raiser') * (1 - shut)
-      room = 1 - Object.entries(LIFTS).reduce((sum, [name, by]) => sum + by * both(moves, name), 0) / WAY
-      wear(skin.points, skin.mix(next))
+      wear(skin.points, skin.mix(next, shut))
       drop(moves.jaw_drop ?? 0)
       lips.tell(skin.rim())
       for (const { carry, on } of hung.values()) on.carry(carry())
@@ -77,7 +77,6 @@ export function feels(feeling: Feeling, { indices, whole, now, skull, lips, wear
     },
     /** whether something is to be seen between the lips */
     open: () => gapes,
-    room: () => room,
     raised: () => up,
     /** From now on these points go along with the skin under the root of each. */
     carry(name: string, { positions, indices }: { positions: Float32Array; indices?: Uint32Array }, on: { carry(by?: Carried): void }) {
