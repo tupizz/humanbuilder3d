@@ -5,7 +5,7 @@ import { createPerson, weigh, weightLimits } from '../../src/index.ts'
 import { INSTALL, REPO } from '../address.ts'
 import { program } from '../code.ts'
 import { box, shell, type Lang } from '../layout.ts'
-import { paint } from '../paint.ts'
+import { escape, paint } from '../paint.ts'
 import { CAST, idOf, linkOf, type Star } from './cast.ts'
 import { drawing, lettering } from './letters.ts'
 import { nameOf } from './name.ts'
@@ -98,11 +98,11 @@ export function homePage(lang: Lang): string {
             <svg class="bones" viewBox="0 0 ${f.width} ${f.height}"><path d="${f.bones}"/></svg>
             <div class="clip"><div>${CAST.map((star, i) => `<img class="of-${idOf(star)}" src="${picture(star)}" alt="" width="${f.width}" height="${f.height}"${i ? ' loading="lazy"' : ''} />`).join('')}</div></div>
           </div>
-          <canvas aria-label="${first.character.name}. ${nameOf(person, false, lang)}" role="img"></canvas>
+          <canvas aria-label="${escape(first.character.name)}. ${nameOf(person, false, lang)}" role="img"></canvas>
         </div>
         <div class="sheet">
           <div class="acts">${CAST.map((star) => `<a class="create of-${idOf(star)}" href="${linkOf(star, lang).replaceAll('&', '&amp;')}">${w.create}</a>`).join('')}<a href="#use">${w.use}</a></div>
-          <fieldset class="cast"><legend class="said">${w.cast}</legend>${CAST.map((star) => `<label style="--own:${tonesOf(star.color).field}"><input class="said" type="radio" name="who" id="who-${idOf(star)}" value="${idOf(star)}" autocomplete="off"${idOf(star) === id ? ' checked' : ''} /><img src="/site/media/face-${idOf(star)}.webp" alt="" width="450" height="260" /><span class="said">${star.character.name}</span></label>`).join('')}</fieldset>
+          <fieldset class="cast"><legend class="said">${w.cast}</legend>${CAST.map((star) => `<label style="--own:${tonesOf(star.color).field}"><input class="said" type="radio" name="who" id="who-${idOf(star)}" value="${idOf(star)}" autocomplete="off"${idOf(star) === id ? ' checked' : ''} /><img src="/site/media/face-${idOf(star)}.webp" alt="" width="450" height="260" /><span class="said">${escape(star.character.name)}</span></label>`).join('')}</fieldset>
           <div class="panel" role="group" aria-label="${w.change}" inert>
             ${slider('height', w.height, 1.4, 1.92, 0.01, person.height, `${number(person.height, 2)} m`)}
             ${slider('weight', w.weight, Math.ceil(light), Math.floor(heavy), 1, Math.round(weigh(person)), `${number(weigh(person), 0)} kg`)}
