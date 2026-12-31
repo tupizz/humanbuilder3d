@@ -93,7 +93,20 @@ function stockings(pattern: Pattern, body: Body, style: Style): Layer {
   // Roll the cuff inwards in the plane of the opening. A skin normal at the top
   // of a steep calf can point down and make a second visible edge.
   for (let v = g.outer * 3; v < g.positions.length; v += 3) g.positions[v + 1] = top - 0.0004
-  const trim = Float32Array.from(g.positions, (_, i) => i % 3 === 0 ? Math.abs(feet[+(g.positions[i] < 0)].center[0]) : i % 3 === 1 ? 0 : Math.max(0, top - g.positions[i - 1]))
+  // The calf can be well behind the ankle. Centre the ribbing on the
+  // actual cuff, then follow the leg towards the foot.
+  const trim = new Float32Array(g.positions.length)
+  for (const loop of edge) {
+    const p = g.positions, side = Math.sign(p[loop[0] * 3]), { center } = feet[+(side < 0)]
+    const mean = (k: number) => loop.reduce((sum, v) => sum + p[3 * v + k], 0) / loop.length
+    const x = mean(0), z = mean(2)
+    for (let i = 0; i < p.length; i += 3) if (side * p[i] > 0) {
+      const t = smooth(center[1], top - 0.03, p[i + 1])
+      trim[i] = p[i] - (center[0] + t * (x - center[0]))
+      trim[i + 1] = p[i + 2] - (center[2] + t * (z - center[2]))
+      trim[i + 2] = Math.max(0, top - p[i + 1])
+    }
+  }
   const outer = g.indices.subarray(0, g.outerIndices)
   return { slot: 'socks', positions: g.positions, skinIndex: g.skinIndex, skinWeight: g.skinWeight, lists: [g.indices, outer, outer], trim, from: g.from }
 }

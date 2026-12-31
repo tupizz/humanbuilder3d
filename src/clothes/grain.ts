@@ -2,7 +2,8 @@
 import type { Vec3 } from '../person/vec.ts'
 import { at, smooth, type Garment } from './drape.ts'
 
-export function grainOf(g: Garment, rest: Vec3[], full: boolean) {
+export function grainOf(g: Garment, rest: Vec3[], full: boolean, legs: boolean) {
+  const hip = rest[at('thigh_l')], knee = rest[at('calf_l')], ankle = rest[at('foot_l')]
   const shoulder = rest[at('upperarm_l')], elbow = rest[at('lowerarm_l')], wrist = rest[at('hand_l')]
   const along = (from: Vec3, to: Vec3) => {
     const d = to.map((x, i) => x - from[i]), length = Math.hypot(...d)
@@ -12,6 +13,15 @@ export function grainOf(g: Garment, rest: Vec3[], full: boolean) {
   const lowerLength = lower(...wrist), span = upper(...elbow), out = new Float32Array(g.positions.length / 3 * 4)
   for (let v = 0; v < g.positions.length / 3; v++) {
     const i = 3 * v, x = Math.abs(g.positions[i]), y = g.positions[i + 1], z = g.positions[i + 2]
+    // Interpolate offsets, never angles. A triangle crossing the inseam
+    // must not contain an entire turn of the pattern.
+    if (legs) {
+      const a = y > knee[1] ? hip : knee, b = y > knee[1] ? knee : ankle
+      const t = Math.min(1, Math.max(0, (y - a[1]) / (b[1] - a[1])))
+      out[v * 4] = x - (a[0] + t * (b[0] - a[0]))
+      out[v * 4 + 1] = z - (a[2] + t * (b[2] - a[2]))
+      continue
+    }
     const t = upper(x, y, z), away = lower(x, y, z), blend = smooth(-0.054, 0.054, (t - span + away) / 2)
     const length = t * (1 - blend) + (span + away) * blend
     // Both sets of coordinates reach the seam independently. Mixing their phases first draws a fan in the armpit.
@@ -21,8 +31,9 @@ export function grainOf(g: Garment, rest: Vec3[], full: boolean) {
     const axisZ = (1 - blend) * (shoulder[2] + (elbow[2] - shoulder[2]) * t / span) + blend * (elbow[2] + fore * (wrist[2] - elbow[2]))
     out[v * 4 + 1] = z - axisZ
     out[v * 4 + 2] = arm
-    const cross = ((y - wrist[1]) * (wrist[0] - elbow[0]) - (x - wrist[0]) * (wrist[1] - elbow[1])) / lowerLength
-    out[v * 4 + 3] = full ? (arm > 0.7 ? cross - 1 : +(v >= g.outer && g.band[v])) : 0
+    const upperCross = ((y - shoulder[1]) * (elbow[0] - shoulder[0]) - (x - shoulder[0]) * (elbow[1] - shoulder[1])) / span
+    const lowerCross = ((y - wrist[1]) * (wrist[0] - elbow[0]) - (x - wrist[0]) * (wrist[1] - elbow[1])) / lowerLength
+    out[v * 4 + 3] = arm > 0.05 ? (1 - blend) * upperCross + blend * lowerCross - 1 : +(full && !!g.band[v])
   }
   return out
 }

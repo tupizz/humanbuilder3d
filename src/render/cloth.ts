@@ -1,6 +1,7 @@
 /** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
 import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionLocal, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { SHOE_VERTICES } from '../body/shoe.ts'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { closeShirt, garmentLevels, layerLevels, reducedCloth } from '../clothes/levels.ts'
 import { PATTERNS, type PatternName } from '../character/lists.ts'
@@ -104,47 +105,74 @@ export function colorCloth({ color, sheenColor }: THREE.MeshPhysicalNodeMaterial
 }
 
 /** Coverage of a stripe integrated over a pixel. Beyond the last visible repeat it becomes the mean. */
-function stripe(coordinate: F, repeat: number, width: number) {
-  const phase = coordinate.div(repeat), half = phase.fwidth().max(0.0001).mul(0.5)
+function stripe(coordinate: F, repeat: number, width: number, turns = 0) {
+  const phase = coordinate.div(repeat)
+  // At the back of a tube the phase jumps by exactly one circumference.
+  const arc = (d: F) => d.abs().min(d.abs().sub(turns).abs())
+  const span = turns ? arc(phase.dFdx()).add(arc(phase.dFdy())) : phase.fwidth()
+  const half = span.max(0.0001).mul(0.5)
   const distance = phase.add(0.5).fract().sub(0.5).abs()
   return mix(smoothstep(float(width / 2).sub(half), half.add(width / 2), distance).oneMinus(), width, smoothstep(0.18, 0.5, half))
 }
 
 const printIndex = () => uniform(0)
-const shoePrints = new WeakMap<THREE.MeshStandardNodeMaterial, ReturnType<typeof printIndex>>()
+const shoePrints = new WeakMap<THREE.MeshStandardNodeMaterial, { index: ReturnType<typeof printIndex>; axis: ReturnType<typeof printIndex> }>()
 
-/** The original shoe shares the body's position attribute. It needs no extra skin attribute. */
-export function printShoe(material: THREE.MeshStandardNodeMaterial, color: THREE.ColorRepresentation, pattern?: PatternName) {
-  material.color.set(color)
-  let index = shoePrints.get(material)
-  if (!index && pattern) {
-    index = printIndex()
-    shoePrints.set(material, index)
-    const p = attribute<'vec3'>('position', 'vec3')
-    material.colorNode = printed(material, index, p.x, p.z.mul(2.4))
-    material.needsUpdate = true
-  }
-  if (index) index.value = pattern ? PATTERNS.indexOf(pattern) + 1 : 0
+function footAxis(geometry: THREE.BufferGeometry, original: boolean) {
+  const p = geometry.getAttribute('position')
+  let sum = 0
+  const first = original ? p.count - 2 * SHOE_VERTICES : 0
+  for (let i = first; i < p.count; i++) sum += Math.abs(p.getX(i))
+  return sum / (p.count - first)
 }
 
-function printed(material: THREE.MeshStandardNodeMaterial, style: ReturnType<typeof printIndex>, x: F, y: F, sleeve?: THREE.Node<'vec4'>, plain: F = float(0)) {
+function shoeAngle(p: V3, axis: F) {
+  // Around the instep in front, around the ankle at the back.
+  return atan(p.x.abs().sub(axis), mix(p.z, p.y.sub(0.022), smoothstep(0.04, 0.1, p.z)))
+}
+
+/** The original shoe shares the body's position attribute. It needs no extra skin attribute. */
+export function printShoe(material: THREE.MeshStandardNodeMaterial, geometry: THREE.BufferGeometry, color: THREE.ColorRepresentation, pattern?: PatternName) {
+  material.color.set(color)
+  let print = shoePrints.get(material)
+  if (!print && pattern) {
+    print = { index: printIndex(), axis: uniform(0) }
+    shoePrints.set(material, print)
+    const p = attribute<'vec3'>('position', 'vec3')
+    material.colorNode = printed(material, print.index, shoeAngle(p, print.axis), 6, p.z.mul(2.4))
+    material.needsUpdate = true
+  }
+  if (print) {
+    print.index.value = pattern ? PATTERNS.indexOf(pattern) + 1 : 0
+    if (pattern) print.axis.value = footAxis(geometry, true)
+  }
+}
+
+function printed(material: THREE.MeshStandardNodeMaterial, style: ReturnType<typeof printIndex>, angle: F, repeats: number, y: F, grain?: THREE.Node<'vec4'>, plain: F = float(0), legs = false) {
   const ink = uniform(material.color)
-  const bars = (u: F, v: F) => {
+  const bars = (theta: F, n: number, v: F) => {
+    const u = theta.mul(n * 0.061 / TURN)
     const broad = stripe(v, 0.064, 0.2).mul(0.83).add(stripe(v.add(0.014), 0.064, 0.04).mul(0.64))
-    const plaid = (a: F) => stripe(a, 0.061, 0.32).mul(0.31).add(stripe(a.add(0.016), 0.061, 0.046).mul(0.55))
-    const checks = plaid(u).add(plaid(v)).min(1)
-    const block = smoothstep(0.26, 0.264, v.div(0.425).fract()).mul(0.66)
+    const plaid = (a: F, wrap = 0) => stripe(a, 0.061, 0.32, wrap).mul(0.31).add(stripe(a.add(0.016), 0.061, 0.046, wrap).mul(0.55))
+    const checks = plaid(u, n).add(plaid(v)).min(1)
+    const block = stripe(v.sub(0.131 * 0.425), 0.425, 0.262).oneMinus().mul(0.66)
     return broad.mul(style.equal(1).toFloat()).add(checks.mul(style.equal(2).toFloat())).add(block.mul(style.equal(3).toFloat()))
   }
-  let amount = bars(x, y)
-  if (sleeve) {
-    const panel = step(0.5, sleeve.z), length = mix(y, sleeve.x, panel)
+  let amount: F
+  if (grain) {
+    const panel = step(0.5, grain.z), length = legs ? y : mix(y, grain.x, panel)
     const plane = attribute<'vec4'>('course', 'vec4')
-    const correction = plane.xyz.dot(positionLocal).add(plane.w).sub(length).mul(0.5).clamp(-0.002, 0.002)
-      .mul(smoothstep(0.06, 0.32, sleeve.z.sub(0.5).abs()))
-    const curved = length.add(correction)
-    amount = bars(mix(x, sleeve.y, panel), curved).mul(plain.oneMinus())
-  }
+    let correction = plane.xyz.dot(positionLocal).add(plane.w).sub(length).mul(0.5).clamp(-0.002, 0.002)
+    if (!legs) correction = correction.mul(smoothstep(0.06, 0.32, grain.z.sub(0.5).abs()))
+    amount = bars(angle, repeats, y.add(correction))
+    if (!legs) {
+      // Filter each panel before crossing the armhole. Derivatives of a
+      // mixed coordinate would average out the pattern along the seam.
+      const sleeve = bars(atan(grain.w.add(1), grain.y), 6, grain.x.add(correction))
+      amount = mix(amount, sleeve, panel)
+    }
+    amount = amount.mul(plain.oneMinus())
+  } else amount = bars(angle, repeats, y)
   const bright = ink.rgb.dot(vec3(0.2126, 0.7152, 0.0722))
   const second = mix(ink.mul(0.48).add(vec3(0.53, 0.48, 0.4)), ink.mul(0.27), smoothstep(0.16, 0.42, bright))
   return mix(ink, second, amount)
@@ -174,7 +202,7 @@ function woven(color: number, height: Height, legs = false): ClothMaterial {
   const seen = (a: F, b: F) => smoothstep(TURN / 4, TURN / 2, a.add(b)).oneMinus()
   const weave = facing.x.mul(wave.y).mul(wave.z).mul(seen(fast.y, fast.z)).add(facing.y.mul(wave.x).mul(wave.z).mul(seen(fast.x, fast.z))).add(facing.z.mul(wave.x).mul(wave.y).mul(seen(fast.x, fast.y))).div(facing.x.add(facing.y).add(facing.z))
   const grain = attribute<'vec4'>('grain', 'vec4')
-  const cuff = smoothstep(0.044, 0.046, edge).oneMinus().mul(smoothstep(0.4, 0.6, grain.w.negate()))
+  const cuff = smoothstep(0.044, 0.046, edge).oneMinus().mul(smoothstep(0.4, 0.6, grain.w.negate())).mul(material.turned)
   const collar = smoothstep(0.9, 0.99, grain.w), band = cuff.add(collar)
   const ribs = stripe(atan(at.x, at.z).mul(0.07), 0.0042, 0.44).mul(collar).add(stripe(atan(grain.w.add(1), grain.y).mul(0.04), TURN * 0.04 / 60, 0.48).mul(cuff))
   const armhole = smoothstep(0.002, 0.018, grain.z.sub(0.5).abs()).oneMinus().mul(material.turned)
@@ -183,7 +211,7 @@ function woven(color: number, height: Height, legs = false): ClothMaterial {
   const shade = smoothstep(0, 0.004, edge.sub(0.021).abs()).oneMinus().mul(material.turned)
   const middle = legs ? smoothstep(0.0023, 0.0038, at.x.abs()).oneMinus().mul(grain.w).mul(material.print.greaterThan(0).toFloat()) : float(0)
   const stitch = middle.mul(stripe(at.y, 0.0042, 0.62)).mul(smoothstep(0.0001, 0.0009, at.x.abs().sub(0.002).abs()).oneMinus())
-  material.colorNode = printed(material, material.print, at.x, at.y, grain, band.max(middle))
+  material.colorNode = printed(material, material.print, legs ? atan(grain.y, grain.x) : atan(at.x, at.z), legs ? 10 : 18, at.y, grain, band.max(middle), legs)
     .mul(float(1).sub(middle.mul(0.36)).add(stitch.mul(0.45)))
     .mul(float(1).sub(weave.mul(0.06)).sub(ribs.mul(0.21)).sub(ridge).sub(armhole.mul(0.29)).sub(turn.mul(0.18)).sub(shade.mul(0.23)))
   material.receivedShadowPositionNode = offSurface()
@@ -203,7 +231,7 @@ function sheet(g: Garment, wornBy: Outfit, indices: Uint32Array, material: THREE
   geometry.setAttribute('position', position)
   geometry.setAttribute('normal', normal)
   geometry.setAttribute('rest', new THREE.BufferAttribute(new Float32Array(g.positions), 3))
-  const grain = grainOf(g, wornBy.rest, g === wornBy.shirt && wornBy.long)
+  const grain = grainOf(g, wornBy.rest, g === wornBy.shirt && wornBy.long, g === wornBy.trousers)
   if (g === wornBy.trousers) for (let v = 0; v < count; v++) {
     grain[v * 4 + 3] = 0.8 * THREE.MathUtils.smoothstep(g.positions[3 * v + 1] - wornBy.trousers.fork, -0.018, 0.018)
   }
@@ -266,10 +294,11 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton) {
   geometry.setAttribute('normal', normal)
   const here = attribute<'vec3'>('rest', 'vec3'), trim = attribute<'vec3'>('trim', 'vec3')
   const sock = layer.slot === 'socks'
-  const dyed = printed(material, material.print, here.x, sock ? here.y.mul(1.6) : here.z.mul(2.4))
+  const around = sock ? atan(trim.x, trim.y) : shoeAngle(here, uniform(footAxis(geometry, false)))
+  const dyed = printed(material, material.print, around, sock ? 5 : 6, sock ? here.y.mul(1.6) : here.z.mul(2.4))
   const cap = smoothstep(0, 0.0015, trim.z).mul(smoothstep(0.15, 0.25, trim.z).oneMinus())
   const color = sock ? dyed : mix(dyed, dyed.mul(0.64), cap)
-  const thread = stripe(atan(here.x.abs().sub(trim.x), here.z).mul(0.062), TURN * 0.062 / 88, 0.36)
+  const thread = stripe(around, TURN / 88, 0.36, 88)
   const seam = sock ? smoothstep(0.03, 0.032, trim.z).oneMinus().mul(thread.mul(0.28).add(0.055))
     .add(smoothstep(0.0001, 0.0014, trim.z.sub(0.032).abs()).oneMinus().mul(0.27)) :
     smoothstep(0.0004, 0.0016, trim.z.add(0.005).abs()).oneMinus().mul(0.28)

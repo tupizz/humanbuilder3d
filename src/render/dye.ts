@@ -16,7 +16,7 @@ export function dye(object: THREE.Object3D, seed: number, colors: Colors = {}): 
     if (cloth[i]) printCloth(cloth[i].material as THREE.MeshPhysicalNodeMaterial, colors[part] ?? garment?.color ?? drawn[part], garment?.pattern)
   }
   for (const { material, name, geometry } of skinned) {
-    if (Array.isArray(material)) printShoe(material[SHOE] as THREE.MeshStandardNodeMaterial, shoe, pieces?.shoes.pattern)
+    if (Array.isArray(material)) printShoe(material[SHOE] as THREE.MeshStandardNodeMaterial, geometry, shoe, pieces?.shoes.pattern)
     if (!geometry.hasAttribute('trim')) continue
     const garment = pieces?.[name as keyof CharacterClothes]
     printCloth(material as THREE.MeshPhysicalNodeMaterial, name === 'shoes' ? shoe : garment?.color ?? 0xffffff, garment?.pattern)
