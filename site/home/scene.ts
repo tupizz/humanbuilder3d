@@ -41,7 +41,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   // a finger that goes up or down over the person moves the page, and one that goes aside turns them
   canvas.style.touchAction = 'pan-y'
   const backdrop = createBackdrop(canvas, studio)
-  const people = await People.create({ renderer, camera, progress: ({ share }) => progress({ part: 'files', share }) })
+  const people = await People.create({ renderer, camera, hold: true, progress: ({ share }) => progress({ part: 'files', share }) })
   scene.add(people.object)
 
   // whoever was chosen while the page loaded is the one who comes
@@ -49,6 +49,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   let star = chosen(), options: PersonOptions = star.character.person, clothes: Clothes = clothesOf(star), person = createPerson(options), walks = false
   await people.prepare([person], { scene, clothes, sooner: true, progress: ({ share }) => progress({ part: 'people', share }) })
   const human: Human = await people.add(person, { clothes })
+  // a finger may come as soon as the picture of the wait is gone
+  people.hold(human)
 
   // ---- the camera
   /** The height of whoever the first screen is framed for. */
@@ -225,9 +227,6 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     if (star !== chosen()) return void pick()
     // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then,
     // but the one here learns to move first
-    void human.ready.then(() => {
-      people.hold(human)
-      void ahead()
-    })
+    void human.ready.then(() => void ahead())
   }
 }

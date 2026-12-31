@@ -84,7 +84,7 @@ await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) 
 #### people.hold
 
 Gets one human ready to follow a finger: from then on `change` shows about how they will look within a few hundredths of a second, and the exact body once the finger rests.
-Hair, skin and clothes only go along until then. It takes a worker of its own, and one human at a time.
+Hair, skin and clothes only go along until then. It takes a worker of its own, which needs about half a second to open its files unless `People.create` was told `hold`, and one human at a time.
 
 ```ts signature
 hold(human: Human): void;
@@ -189,7 +189,7 @@ get clothes(): Clothes;
 
 #### human.ready
 
-Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`.
+Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`, unless they were asked for before they were ready.
 
 ```ts signature
 get ready(): Promise<void>;
@@ -331,6 +331,8 @@ interface PeopleOptions extends WorkshopOptions {
   camera?: THREE.Camera;
   // Told how far the files are.
   progress?: (progress: Progress) => void;
+  // Somebody will be held as soon as they are there: the worker for `people.hold` gets ready while the first person is made, so that the first touch is answered.
+  hold?: boolean;
 }
 ```
 
