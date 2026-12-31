@@ -127,9 +127,9 @@ try {
   }
   const heading = await page.locator('.select span').last().textContent()
   await page.evaluate('editor.language = "en"')
-  // Two requests in one turn, before the first worker can answer.
+  // Pick the first cut again before the canceled preparation has settled.
   await page.locator('.panel').evaluate(panel => {
-    for (const value of ['boots', 'sneakers']) {
+    for (const value of ['boots', 'sneakers', 'boots']) {
       const shoes = panel.querySelector<HTMLSelectElement>('select[aria-label="Shoes"]')!
       shoes.value = value
       shoes.dispatchEvent(new Event('change', { bubbles: true }))
@@ -147,10 +147,10 @@ try {
     assert.deepEqual(swaps.map(s => s.piece), ['knee', 'shorts', 'turtleneck'])
     assert(swaps.every(s => s.programs <= 3 && s.prepared && s.drawCPU > 0))
   })
-  test('the second choice cancels the first and the preview matches the sheet', () => {
+  test('only the last choice wins, even when it repeats the first', () => {
     assert.deepEqual(state.shown, state.sheet)
-    assert.equal(state.sheet.shoes.piece, 'sneakers')
-    assert.deepEqual(state.aborted.slice(-2), [true, false])
+    assert.equal(state.sheet.shoes.piece, 'boots')
+    assert.deepEqual(state.aborted.slice(-3), [true, true, false])
   })
   test('manual changes keep the pattern and a swatch needs no new fitting', () => {
     assert.deepEqual(state.sheet.top, { piece: 'turtleneck', color: '#5278ab', pattern: 'stripes' })

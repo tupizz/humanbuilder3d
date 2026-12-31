@@ -540,6 +540,7 @@ export class People {
     }
     await Promise.all([...wanted].map(async ([key, person]) => {
       let ready = this.kept.get(key)
+      const forget = () => { if (this.kept.get(key) === ready) this.kept.delete(key) }
       // asked for again, they are the last to go
       this.kept.delete(key)
       if (!ready) {
@@ -547,16 +548,24 @@ export class People {
         // whoever is asked for meanwhile learns while they are shown, as somebody new does
         const asked = new Promise<void>((yes) => (now = yes))
         ready = this.finish(prepared(this.shop, person, clothes, until, { expected: true, sooner, wants: (own) => void (wanted = own) }), scene, sooner ? Promise.resolve() : asked, until, (part, share) => tell(key, part, share))
+        // A second selection can ask for this cut again before the canceled promise rejects.
+        until.addEventListener('abort', forget, { once: true })
         this.wants.set(ready, (yes) => { wanted(yes); if (yes) now() })
       }
       this.kept.set(key, ready)
-      ready.catch(() => this.kept.get(key) === ready && this.kept.delete(key))
       for (const [old, one] of this.kept) {
         if (this.kept.size <= Math.max(KEPT, wanted.size)) break
         this.kept.delete(old)
         one.then(({ figure }) => figure.dispose(), () => {})
       }
-      await ready
+      try {
+        await ready
+      } catch (why) {
+        forget()
+        throw why
+      } finally {
+        until.removeEventListener('abort', forget)
+      }
       // where a finger is followed, whoever comes next will be too
       if (this.held) this.shop.fit(orderFor(person, clothes.pieces))
       tell(key, 'upload', 1)
@@ -748,6 +757,7 @@ export class People {
       if (!scene) return ready
       tell('upload', 0.9)
       await drawn(this.renderer)
+      signal.throwIfAborted()
       return ready
     } catch (error) {
       ready.figure.dispose()
