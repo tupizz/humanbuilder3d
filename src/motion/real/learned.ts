@@ -20,6 +20,7 @@ import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { Clearance } from './clear.ts'
 import { drawOf, Gait, type Curves } from './gait.ts'
+import { Fukuchi } from './fukuchi.ts'
 import { FREE, shorter, slower } from './load.ts'
 import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, TAU, wrap, type Side } from './legs.ts'
 
@@ -107,7 +108,7 @@ export class Learned {
   private readonly rig: Rig
   private readonly shape: FootShape
   readonly walk: Gait
-  readonly run: Gait
+  readonly run: Gait | Fukuchi
   private readonly curves: Curves
   private readonly gaitOf: (name: string) => Gait
   private climbs?: Record<'up' | 'down', Gait>
@@ -187,7 +188,10 @@ export class Learned {
     this.leg = this.segments[0] + this.segments[1]
     this.hips = [0, r[bone('thigh_l')][1] - r[bone('pelvis')][1], r[bone('thigh_l')][2] - r[bone('pelvis')][2]]
     this.walk = new Gait(curves, 'walk', person, m.bmi, m.stature, draw)
-    this.run = new Gait(curves, 'run', person, m.bmi, m.stature, draw.slice(0, 4).map((v) => v * 0.5))
+    this.run = curves.run === 'fukuchi' ? new Fukuchi(new Gait(curves, 'walk', person, m.bmi, m.stature, [])) : new Gait(curves, 'run', person, m.bmi, m.stature, draw.slice(0, 4).map((v) => v * 0.5))
+    // A stop without a recorded halt needs more steps. Losing 0.7 m/s per step straightened
+    // the front knee before touchdown and snapped it back in a tick.
+    if (this.run instanceof Fukuchi) this.mover.brake = 0.4
     this.curves = curves
     this.gaitOf = (name) => new Gait(curves, name, person, m.bmi, m.stature, draw)
     const { stepScale, stanceExtra, halfWidth } = this.mover.traits
@@ -541,7 +545,9 @@ export class Learned {
       const left = onto ? Math.max(0, onto.strike - this.time) : 0, far = onto ? Math.sin(e.heading) * (onto.x - com[0] - way[0] * left) + Math.cos(e.heading) * (onto.z - com[1] - way[1] * left) : 0
       // round a bend it lands out to the side, further than under its hip
       const out = onto && this.bank.x ? smooth(Math.abs(this.bank.x) / (3 * deg)) * (Math.cos(e.heading) * (onto.x - com[0] - way[0] * left) - Math.sin(e.heading) * (onto.z - com[1] - way[1] * left) - this.rig.rest[bone(`thigh_${onto.side}`)][0]) : 0
-      return level + this.shape.ankle + Math.min((r.body('height', at, 1, 'l') + FIT.run.up) * Math.cos(this.bank.x), Math.sqrt(Math.max(0.6, FIT.run.reach ** 2 - (far / L) ** 2 - (out / L) ** 2))) * L - middle[1] + ((onto ? this.above.lands : this.above.leaves) ?? last)
+      // Keep a bend in the knee on contact, even while braking.
+      const reach = r instanceof Fukuchi ? 0.982 : FIT.run.reach
+      return level + this.shape.ankle + Math.min((r.body('height', at, 1, 'l') + FIT.run.up) * Math.cos(this.bank.x), Math.sqrt(Math.max(0.6, reach ** 2 - (far / L) ** 2 - (out / L) ** 2))) * L - middle[1] + ((onto ? this.above.lands : this.above.leaves) ?? last)
     }, r.scale('stance'), running)
     if (!caught && this.bounces) this.after = { e: this.mass.y - last - walked, v: clamp(this.mass.v, -0.6, 0.6) }
     this.bounces = caught
@@ -709,7 +715,12 @@ export class Learned {
         // a long step up to a flight is known beforehand too, and the hips do not wait for the foot to stand
         else if (off.edged && !rises && !caught) drop = Math.max(drop, Math.min(lower(on.ankle, there, stretch(Math.hypot(...on.ankle.map((v, k) => v - there[k])), L)) * smooth((u - 0.4) / 0.55), this.sag + SINK * dt))
         // nothing pulls down a body that flies: its foot stays where the leg reaches, or the knee snapped straight for one that lands far ahead
-        if (caught && far > 0) mine.ankle = mine.ankle.map((v, k) => h[k] + ((v - h[k]) * Math.min(far, stretch(far, L))) / far) as Vec3
+        if (caught && far > 0) {
+          // The short contact at high speed leaves on a bent knee. Ease into its shorter
+          // reach during recovery, before the toes roll back under the heel.
+          const reach = r instanceof Fukuchi ? mix(stretch(far, L), stretch(far, L, [0.96, 0.016]), smooth(u / 0.2) * (1 - smooth((u - 0.2) / 0.2))) : stretch(far, L)
+          mine.ankle = mine.ankle.map((v, k) => h[k] + ((v - h[k]) * Math.min(far, reach)) / far) as Vec3
+        }
         goals[side] = mine
       }
     }

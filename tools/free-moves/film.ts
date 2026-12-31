@@ -1,0 +1,50 @@
+/** CPU preview. One input pose per tick, two simultaneous views, no interpolated frames. */
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdirSync } from 'node:fs'
+import { render, type PreviewMesh, type Picture } from '../preview/raster.ts'
+import { sheet, label } from '../preview/sheet.ts'
+import { writePng } from '../preview/png.ts'
+import { clay, figure } from '../preview/subjects/learned.ts'
+import { known, mobile, moves } from '../../src/motion/analyse.ts'
+import { Known } from '../../src/motion/real/known.ts'
+import { runner } from './run.ts'
+import { createRig } from '../../src/motion/solver.ts'
+
+export async function film(name: string, count: number, frame: (i: number) => Picture) {
+  mkdirSync('out/pr', { recursive: true })
+  const first = frame(0)
+  const { width, height } = first
+  const encoder = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${width}x${height}`, '-r', '60', '-i', '-', '-filter_threads', '1', '-c:v', 'libx264', '-threads', '2', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `out/pr/${name}.mp4`], { stdio: ['pipe', 'ignore', 'inherit'] })
+  const done = once(encoder, 'close')
+  try {
+    for (let i = 0; i < count; i++) {
+      const p = i ? frame(i) : first
+      if (i === Math.round(count * 0.48)) writePng(`out/pr/${name}.png`, width, height, p.rgb)
+      if (!encoder.stdin.write(p.rgb)) await once(encoder.stdin, 'drain')
+    }
+  } finally {
+    encoder.stdin.end()
+    if ((await done)[0] !== 0) throw new Error('Video encoding failed')
+  }
+}
+
+export function views(meshes: PreviewMesh[], height: number, z: number, title: string, width = 284, pixels = 416) {
+  const pair = [0, -90].map(azimuth => render(meshes, { azimuth, elevation: 4, target: [0, height * 0.52, z], span: height * 1.22 }, { width, height: pixels, supersample: 1 }))
+  label(pair[0], title, 8, 8, 2)
+  return pair
+}
+
+if (import.meta.main) {
+  const body = figure(runner), rig = createRig(body.measures)
+  const trial = mobile(Known.running(known.curves))
+  const runners = [moves, trial].map(make => make(rig, runner))
+  await film(process.argv[2] ?? 'run', 14 * 60, i => sheet([runners.flatMap((one, index) => {
+    if (i === 30) one.command({ action: 'run', speed: 3.5 })
+    if (i === 480) one.command({ action: 'stop' })
+    const f = one.advance(1 / 60)
+    const pair = views(clay(body.pose(f.pose).positions), runner.height, f.com[2], index ? 'fukuchi' : 'current')
+    label(pair[1], (i / 60).toFixed(2), 8, 8, 2)
+    return pair
+  })]))
+}

@@ -1,7 +1,8 @@
 /** Compare both complete journeys. The old planner already uses Fukuchi, including in flight. */
 import { writeFileSync } from 'node:fs'
 import { bone } from '../../src/body/skeleton.ts'
-import { engine, moves, posed, record, slide, type Moment } from '../../src/motion/analyse.ts'
+import { Known } from '../../src/motion/real/known.ts'
+import { engine, known, mobile, moves, posed, record, slide, type Moment } from '../../src/motion/analyse.ts'
 import { judge, seam } from '../../src/motion/rules.ts'
 import { createRig } from '../../src/motion/solver.ts'
 import { measure } from '../../src/person/measure.ts'
@@ -10,7 +11,7 @@ import { createPerson } from '../../src/person/person.ts'
 export const runner = createPerson(3, { sex: 1, height: 1.76, age: 30, fat: 0.19 })
 const rig = createRig(measure(runner))
 export function journey(speed: number, make: typeof moves | typeof engine, fps = 60) {
-  return record(rig, runner, [{ at: 0.5, command: { action: 'run', speed } }, { at: 7, command: { action: 'stop' } }], 13, fps, make)
+  return record<ReturnType<typeof make>>(rig, runner, [{ at: 0.5, command: { action: 'run', speed } }, { at: 7, command: { action: 'stop' } }], 13, fps, make)
 }
 
 function measures(film: Moment[]) {
@@ -29,9 +30,9 @@ function measures(film: Moment[]) {
 }
 
 if (import.meta.main) {
-  const results = []
-  for (const speed of [2.5, 3.5, 4.5]) for (const make of [moves, engine]) {
-    const result = { speedAsked: speed, name: make === moves ? 'product' : 'planner', ...measures(journey(speed, make)), seam: seam(rig, posed(journey(speed, make, 240).slice(4 * 240, 7 * 240))) }
+  const results = [], trial = mobile(Known.running(known.curves))
+  for (const speed of [2.5, 3.5, 4.5]) for (const make of [moves, engine, trial]) {
+    const result = { speedAsked: speed, name: make === moves ? 'product' : make === engine ? 'planner' : 'Fukuchi', ...measures(journey(speed, make)), seam: seam(rig, posed(record<ReturnType<typeof make>>(rig, runner, [{ at: 0, command: { action: 'run', speed } }], 13, 240, make).slice(9 * 240))) }
     const { checks, ...values } = result
     console.log(values, checks.filter(c => c.value > c.limit))
     results.push(result)

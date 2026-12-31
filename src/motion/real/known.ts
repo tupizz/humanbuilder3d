@@ -22,6 +22,10 @@ export class Known {
     this.lib = { ...lib }
     this.fetch = fetch
   }
+  /** Running study in isolation. No recorded starts or stops and no access to the CMU library. */
+  static running({ walk, body, foot, scale, samples, harmonics }: Curves) {
+    return new Known({ walk, body, foot, scale, samples, harmonics }, { run: 'fukuchi' }, { pieces: [], names: [] })
+  }
   /** Undefined when it is here, or there is nowhere to get it from. After a failure the next one to ask tries again. */
   need(what: keyof Fetch): Promise<void> | undefined {
     const { fetch } = this
