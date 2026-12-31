@@ -163,7 +163,7 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
       const depth = Math.min(1, Math.hypot(x - nearest[0], y - nearest[1], z - nearest[2]) / 0.045)
       const r = Math.hypot(nearest[0], nearest[2] - cz) + 0.003 + 0.005 * depth
       goal[i * 3] = Math.sin(angle) * r
-      goal[i * 3 + 1] = collarTop + 0.036 * smooth(0.08, -0.05, z - cz) - depth * 0.041
+      goal[i * 3 + 1] = collarTop + 0.018 * smooth(0.08, -0.05, z - cz) - depth * 0.041
       goal[i * 3 + 2] = cz + Math.cos(angle) * r
       hold[i] = 0.11
       continue
