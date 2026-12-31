@@ -75,7 +75,47 @@ export function shortsProfile({ worn: { trousers: g, shirt }, J, low, high }: Re
   return { ratio: rim / widest, rim, widest, corner: Math.max(...angles.flat()), traces, angles, ends }
 }
 
-if (import.meta.main) {
+/** Rear profile in the side view and at oblique angles. The inflated
+ * corners of a hem can hide behind the seat in a strict side view. */
+export function rearFlare({ worn: { trousers: g }, J, low }: ReturnType<ReturnType<typeof fitting>>, left: boolean) {
+  const side = left ? 1 : -1, suffix = left ? '_l' : '_r'
+  const hip = J[at('thigh' + suffix)], down = normalize(sub(J[at('calf' + suffix)], hip))
+  const front = normalize(cross(down, sub(J[at('thigh_l')], J[at('thigh_r')])))
+  const across = cross(front, down), ring = g.hems!.find(vs => vs.every(v => g.leg[v] === side))!
+  const axis = new Float32Array(g.outer), back = axis.slice(), out = axis.slice()
+  for (let v = 0; v < g.outer; v++) {
+    const d = sub([low[3 * v], low[3 * v + 1], low[3 * v + 2]], hip)
+    axis[v] = dot(d, down)
+    back[v] = -dot(d, front)
+    out[v] = dot(d, across) * side
+  }
+  let peak = -Infinity
+  for (const angle of [-45, -30, -15, 0, 15, 30, 45]) {
+    const c = Math.cos(angle * Math.PI / 180), s = Math.sin(angle * Math.PI / 180)
+    const depth = (v: number) => back[v] * c + out[v] * s
+    const end = ring.reduce((a, b) => depth(a) > depth(b) ? a : b)
+    const h = axis[end] - 0.04
+    let far = -Infinity
+    for (let i = 0; i < g.outerIndices; i++) {
+      const a = g.indices[i], b = g.indices[i % 3 === 2 ? i - 2 : i + 1]
+      if (axis[a] > h || axis[b] <= h || side * (g.leg[a] + g.leg[b]) < 0) continue
+      const t = (h - axis[a]) / (axis[b] - axis[a])
+      far = Math.max(far, depth(a) + t * (depth(b) - depth(a)))
+    }
+    peak = Math.max(peak, 1000 * (depth(end) - far))
+  }
+  return peak
+}
+
+if (import.meta.main && process.argv[2] === 'flare') {
+  console.log('body,action,frame,side,flare_mm')
+  const subject = descent('15', 12), fit = fitting(subject, true)
+  for (const { name, frame, pose } of subject.all) {
+    if (!['walk', 'run', 'stairs'].includes(name)) continue
+    const worn = fit(pose)
+    for (const left of [true, false]) console.log([15, name, frame, left ? 'L' : 'R', rearFlare(worn, left).toFixed(3)].join(','))
+  }
+} else if (import.meta.main) {
   console.log('body,action,frame,side,widest_mm,rim_mm,ratio,corner_deg')
   for (const id of process.argv.slice(2).length ? process.argv.slice(2) : shapes) {
     const subject = descent(id, 12), fit = fitting(subject, true)

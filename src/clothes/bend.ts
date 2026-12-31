@@ -287,19 +287,21 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
  * after skinning, along the moving thigh, so bending a knee cannot pinch
  * the opening back onto the skin. */
 export function shortsFall(g: Legs) {
-  const axis = new Float32Array(g.outer), depth = new Float32Array(g.outer)
+  const axis = new Float32Array(g.outer), depth = new Float32Array(g.outer), lateral = new Float32Array(g.outer)
   const step = 0.005, last = 120, rows = [new Float32Array(last + 1), new Float32Array(last + 1)]
+  const corners = [-1, -0.5, 0.5, 1].map(slope => ({ slope, width: new Float32Array(last + 1) }))
   return (p: Float32Array, J: Vec3[]) => {
     const across = sub(J[left], J[right])
     for (const side of [-1, 1]) {
       const hip = J[side > 0 ? left : right], leg = sub(J[at(side > 0 ? 'calf_l' : 'calf_r')], hip)
       const down = normalize(leg), forward = normalize(cross(down, across)), size = Math.hypot(...leg)
-      const peaks = [0, 0]
+      const peaks = [0, 0], outward = cross(forward, down)
       rows[0].fill(0)
       rows[1].fill(0)
       for (let v = 0; v < g.outer; v++) {
         if (g.leg[v] * side < 0) continue
         const i = v * 3, x = p[i] - hip[0], y = p[i + 1] - hip[1], z = p[i + 2] - hip[2]
+        lateral[v] = x * outward[0] + y * outward[1] + z * outward[2]
         axis[v] = x * down[0] + y * down[1] + z * down[2]
         const d = depth[v] = x * forward[0] + y * forward[1] + z * forward[2]
         const k = d > 0 ? 0 : 1
@@ -326,6 +328,37 @@ export function shortsFall(g: Legs) {
         const t = h / size
         const desired = peaks[k] * (1 - (k ? 0.115 : 0.23) * t)
         const by = Math.sign(d) * Math.max(0, desired - r) * Math.min(1, 1.25 * Math.abs(d) / r) * smooth(0, 0.07, h)
+        depth[v] += by
+        for (let j = 0; j < 3; j++) p[v * 3 + j] += by * forward[j]
+      }
+      // A slice through the raised rear edge misses the centre of the
+      // leg. Continue the slopes of the oblique profiles above it
+      // so the corners do not kick out beyond the rest of the hem.
+      for (const { width } of corners) width.fill(0)
+      for (let i = 0; i < g.outerIndices; i++) {
+        const a = g.indices[i], b = g.indices[i % 3 === 2 ? i - 2 : i + 1]
+        if (axis[b] < 0.1 || side * g.leg[a] <= 0 || side * g.leg[b] <= 0 || axis[a] >= axis[b]) continue
+        for (let j = Math.max(0, Math.ceil(axis[a] / step)); j <= Math.min(last, axis[b] / step); j++) {
+          const t = (j * step - axis[a]) / (axis[b] - axis[a])
+          const x = lateral[a] + t * (lateral[b] - lateral[a]), z = depth[a] + t * (depth[b] - depth[a])
+          for (const { slope, width } of corners) width[j] = Math.max(width[j], slope * x - z)
+        }
+      }
+      // Carry the outer diagonal down from the seat. Otherwise the
+      // row above the rim can itself include the flare.
+      for (const { slope, width } of corners) if (side * slope === 1) {
+        for (let j = 44; j <= last; j++) {
+          if (width[j - 1] > 0.055) width[j] = Math.min(width[j], width[j - 1] + 0.0005)
+        }
+      }
+      for (let v = 0; v < g.outer; v++) {
+        if (side * g.leg[v] <= 0 || depth[v] >= 0 || axis[v] < 0.17) continue
+        const j = Math.min(last, Math.floor(axis[v] / step) - 8)
+        let excess = 0
+        for (const { slope, width } of corners) {
+          if (width[j] > 0.055) excess = Math.max(excess, slope * lateral[v] - depth[v] - width[j] - 0.004)
+        }
+        const by = excess * smooth(0.17, 0.23, axis[v])
         for (let j = 0; j < 3; j++) p[v * 3 + j] += by * forward[j]
       }
     }
