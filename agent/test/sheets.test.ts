@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { link, readFile, rename, symlink, writeFile } from 'node:fs/promises'
+import { chmod, link, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
@@ -121,4 +121,30 @@ test('only a successful create without a seed advances the session counter', asy
   assert.equal(character(await ok('create')).person.seed, second + 1)
   const fresh = await session(t)
   assert.equal(character(await fresh.ok('create')).person.seed, first)
+})
+
+test('save leaves other JSON and broken files intact', async (t) => {
+  const { root, ok, error } = await session(t)
+  await ok('create', teacher)
+  const file = 'settings.json', path = join(root, file)
+  for (const data of ['{"name":"settings","port":8181}', '{', ' '.repeat(70000), Buffer.from([255])]) {
+    await writeFile(path, data)
+    await error(/That file is not a character\. Choose another name\./, 'save', { file })
+    assert.deepEqual(await readFile(path), Buffer.from(data))
+  }
+})
+
+test('new sheets use the normal umask and replacements retain the existing permissions', async (t) => {
+  const { root, ok } = await session(t)
+  const file = 'group.json', path = join(root, file), control = join(root, 'control')
+  const permissions = async (name: string) => (await stat(name)).mode & 0o777
+  await writeFile(control, '')
+  await ok('create', teacher)
+  await ok('save', { file })
+  assert.equal(await permissions(path), await permissions(control))
+  await chmod(path, 0o660)
+  const changed = character(await ok('change', { name: 'Ren' }))
+  await ok('save', { file })
+  assert.equal(await permissions(path), 0o660)
+  assert.equal(await readFile(path, 'utf8'), writeCharacter(changed))
 })

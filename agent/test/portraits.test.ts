@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile, writeFile } from 'node:fs/promises'
+import { chmod, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import { cast } from '../../src/character/cast/index.ts'
@@ -44,4 +44,14 @@ test('the full cast keeps its eyes open in portraits and full-length photos', as
   }
   const events = await readFile(join(root, 'browser.log'), 'utf8')
   assert.deepEqual(events.trim().split('\n').slice(2), cast.flatMap(() => ['eyes 0 0', 'eyes 0 0']))
+})
+
+test('a PNG can replace a file and keep its permissions', async (t) => {
+  const { root, ok, capture } = await session(t)
+  const file = 'portrait.png', path = join(root, file)
+  await writeFile(path, 'previous picture')
+  await chmod(path, 0o640)
+  await ok('create', teacher)
+  await capture('photo', { view: 'face', file }, 'replaced')
+  assert.equal((await stat(path)).mode & 0o777, 0o640)
 })

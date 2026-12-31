@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
-import { lstat, open, rename, unlink } from 'node:fs/promises'
+import { link, lstat, open, rename, unlink } from 'node:fs/promises'
 import { readCharacter } from '../src/index.ts'
 import { LONGEST } from '../src/character/check.ts'
 
@@ -16,14 +16,19 @@ function regular(stat: Stats) {
 export async function filename(value: unknown, extension: 'json' | 'png') {
   if (typeof value !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,99}\.(json|png)$/u.test(value) || !value.endsWith('.' + extension))
     throw new RequestError(`Use a file name like person.${extension} in the chosen folder. Leave out paths and extra dots.`)
-  const stat = await lstat(value).catch((why) => {
-    if (why.code !== 'ENOENT') throw new RequestError('Cannot check that file in the chosen folder.')
-  })
-  if (stat) regular(stat)
+  await existing(value)
   return value
 }
 
-export async function load(file: string) {
+async function existing(file: string) {
+  const stat = await lstat(file).catch((why) => {
+    if (why.code !== 'ENOENT') throw new RequestError('Cannot check that file in the chosen folder.')
+  })
+  if (stat) regular(stat)
+  return stat
+}
+
+export async function load(file: string, replacing = false) {
   const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     .catch(() => { throw new RequestError('Cannot open that file. Check the name and read permission.') })
   try {
@@ -40,6 +45,9 @@ export async function load(file: string) {
     }
     if (n === bytes.length) throw new RequestError('The character file is too large.')
     return readCharacter(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, n)))
+  } catch (why) {
+    if (replacing) throw new RequestError('That file is not a character. Choose another name.')
+    throw why
   } finally {
     await handle.close()
   }
@@ -47,14 +55,31 @@ export async function load(file: string) {
 
 /** Replacing the directory entry never writes through a link or truncates a good file on failure. */
 export async function save(file: string, data: string | Buffer) {
+  const previous = await existing(file)
+  if (previous && file.endsWith('.json')) await load(file, true)
+  const mode = previous ? previous.mode & 0o777 : undefined
   const temp = '.save-' + randomUUID()
-  const handle = await open(temp, 'wx', 0o600)
+  const handle = await open(temp, 'wx', mode)
     .catch(() => { throw new RequestError('Cannot create a file. Check write permission on the chosen folder.') })
   try {
-    try { await handle.writeFile(data) } finally { await handle.close() }
-    await rename(temp, file)
-  } catch {
+    try {
+      await handle.writeFile(data)
+      // The umask applies to new files. Restore all permission bits on replacement.
+      if (mode !== undefined) await handle.chmod(mode)
+    } finally { await handle.close() }
+    if (previous) {
+      const now = await existing(file)
+      if (!now || now.dev !== previous.dev || now.ino !== previous.ino || now.ctimeMs !== previous.ctimeMs)
+        throw new RequestError('The file changed while saving. Check the file and try again.')
+      await rename(temp, file)
+    } else {
+      // Publish only if the name is still free.
+      await link(temp, file)
+      await unlink(temp)
+    }
+  } catch (why) {
     await unlink(temp).catch(() => {})
+    if (why instanceof RequestError) throw why
     throw new RequestError('Cannot save the file. Check permissions and free space.')
   }
 }
