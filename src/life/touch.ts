@@ -131,6 +131,8 @@ const LIE = 0.0065
 const REST = 0.0025, MOST = 0.02
 /** metres that the skin of a hand and an arm give way to each other */
 const GIVE = 0.001
+/** metres that the hand under an elbow may be in that arm while a body is measured: a head that moves takes it up to 1.6 mm further */
+const PRESSES = 0.0025
 /** how far the thumb under an elbow may be stretched out, and the metres that each further one has to win */
 const SPREADS = [0, 0.25, 0.5, 0.75, 1], SPREADING = 5e-4
 /** radians that legs and trunk are moved to see what the cloth does, and metres that it goes over them at most */
@@ -301,6 +303,7 @@ export function fit(rest: Vec3[], skin: Skin): Fit {
   // the hands on the hips are laid there by their palms, and every hand that rests stays where it is
   const flat = laid(skin, rest, form.waist, (arm, digits) => done.posed(arm, digits), gap)
   const { pins, spread } = new Touch(known).under(done.pinned(flat.arm, skin), arm), head = measured(skin, 'head')
+  pins.prop = new Touch({ ...known, pins, spread }).eased(arm)
   // one step of it moves the wrist, and that the fingers
   for (let i = 0; i < 3; i++) pins.chin = new Touch({ ...known, pins }).chinned(head)
   const last: Fit = { ...known, flat: flat.digits, holds: { ...known.holds, hip: [flat.arm, flat.arm] }, pins, spread, below: done.flattened(gap), elbows: done.elbowed(measured(skin, 'trunk', ELBOWS)) }
@@ -525,6 +528,13 @@ export class Touch {
     const { closed } = this.clasps!.propped, stands = this.standing('propped')
     const { spread, deep } = SPREADS.map((spread) => ({ spread, deep: Math.max(...stands.map(({ q, stand }) => -gap(stand(q, { ...digits(closed, q[N + FIST] / QUARTER), stretch: spread }, 1), 'r').hand)) })).reduce((a, b) => (b.deep < a.deep - SPREADING ? b : a)), { at } = pins.prop
     return { spread, pins: { ...pins, prop: { ...pins.prop, at: along([0, 0, 0], at, 1 + clamp(deep, 0, MOST) / long(at)) } } }
+  }
+
+  /** The same hand once more, asked where it then stays: it goes down until no more of it is in that arm than skin gives way. */
+  eased(gap: Gap): Pin {
+    const { closed } = this.clasps!.propped, { prop } = this.pins!
+    const deep = Math.max(...this.standing('propped').map(({ world, q, hold, stand }) => { const put = this.pin(this.scene(world, q, hold), q, 0); return -gap(stand(put, { ...digits(closed, put[N + FIST] / QUARTER), stretch: this.spread }, 1), 'r').hand }))
+    return { ...prop, at: along([0, 0, 0], prop.at, 1 + clamp(deep - PRESSES, 0, MOST) / long(prop.at)) }
   }
 
   /** The hand at the chin, put where it rests, moves away from the head by as much as it is in it, however that looks about. */
