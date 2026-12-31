@@ -50,11 +50,21 @@ await make({ worker: 'src/worker/people.ts' }, true)
 await make({ index: 'src/index.ts', early: 'src/early.ts', three: 'src/three/index.ts' }, false, light)
 // by itself, so that whoever does not use it gets the same files as before
 await make({ crowd: 'src/crowd/crowd.ts', 'crowd-lists': 'src/crowd/lists.ts' }, false)
+// Keep the editor out of the engine graph and reuse the exact engine files in the package.
+await make({ builder: 'src/builder/index.ts' }, true, {
+  name: 'builder',
+  resolveId(id, importer) {
+    if (!importer?.includes('/src/builder/')) return
+    if (id === '../index.ts') return { id: './index.js', external: true }
+    if (id === '../three/index.ts') return { id: './three.js', external: true }
+  },
+})
 for (const f of readdirSync(dist)) if (f.startsWith('worker') && /\bfrom\s*["']/.test(readFileSync(join(dist, f), 'utf8').slice(-2000))) throw new Error('the worker must stand alone')
 
 // ---- types: only the files that the entries reach
 const types = join(out, 'types')
 execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'tools/library/tsconfig.json'), '--outDir', types], { stdio: 'inherit' })
+execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'src/builder/tsconfig.jsonc'), '--outDir', types], { stdio: 'inherit' })
 const kept = new Set<string>(), reach = (file: string) => {
   if (kept.has(file)) return
   kept.add(file)
@@ -66,6 +76,7 @@ reach(join(types, 'index.d.ts'))
 reach(join(types, 'early.d.ts'))
 reach(join(types, 'three/index.d.ts'))
 reach(join(types, 'crowd/crowd.d.ts'))
+reach(join(types, 'builder/index.d.ts'))
 const sweep = (dir: string) => {
   for (const f of readdirSync(dir)) {
     const path = join(dir, f)
@@ -86,6 +97,7 @@ writeFileSync(join(out, 'package.json'), `${JSON.stringify({
   name, version, description, keywords, repository, homepage, bugs, author, license, type: 'module', sideEffects: false,
   exports: {
     '.': { types: './types/index.d.ts', default: './dist/index.js' },
+    './builder': { types: './types/builder/index.d.ts', default: './dist/builder.js' },
     './three': { types: './types/three/index.d.ts', default: './dist/three.js' },
     './early': { types: './types/early.d.ts', default: './dist/early.js' },
     './crowd': { types: './types/crowd/crowd.d.ts', default: './dist/crowd.js' },
