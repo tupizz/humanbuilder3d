@@ -40,9 +40,16 @@ const ROUND = 0.009
 function roundLobe(all: Float32Array, skin: Uint32Array, { vertices, weights, near }: Ear, side: number) {
   const at = (v: number): V3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]], ear = vertices.filter((_, i) => weights[i] === 1), lowest = () => ear.reduce((low, v) => (all[v * 3 + 1] < all[low * 3 + 1] ? v : low))
   const tip = at(lowest()), much = Array.from(vertices, (v) => 0.8 * smoothstep(0.012, 0.003, distance(at(v), tip)))
+  const worn = [...vertices.keys()].filter((i) => much[i] > 0), next = new Float64Array(worn.length * 3)
   for (let pass = 0; pass < 16; pass++) {
-    const next = Array.from(vertices, (v, i) => at(v).map((from, k) => lerp(from, near[i].reduce((sum, j) => sum + all[j * 3 + k], 0) / near[i].length, much[i])))
-    vertices.forEach((v, i) => all.set(next[i], v * 3))
+    worn.forEach((i, n) => {
+      for (let k = 0; k < 3; k++) {
+        let sum = 0
+        for (const j of near[i]) sum += all[j * 3 + k]
+        next[n * 3 + k] = lerp(all[vertices[i] * 3 + k], sum / near[i].length, much[i])
+      }
+    })
+    worn.forEach((i, n) => { for (let k = 0; k < 3; k++) all[vertices[i] * 3 + k] = next[n * 3 + k] })
   }
   const [, low] = at(lowest()), front = tip[2]
   for (const v of skin) {
@@ -89,8 +96,10 @@ export function shapeOwn(all: Float32Array, skin: Uint32Array, ears: Ear[], pers
     })
     // All the skin around an ear goes up with it, or the lobe tears from the cheek.
     for (const v of skin) {
-      const [x, y, z] = all.subarray(v * 3, v * 3 + 3), off = Math.hypot(Math.max(low - y, 0, y - high), Math.max(Math.abs(z - root[2] + 0.008) - 0.02, 0))
-      if (x * side > 0.03) all[v * 3 + 1] += RAISE * smoothstep(0.036, 0.008, off) * smoothstep(0.03, 0.055, x * side)
+      const x = all[v * 3], y = all[v * 3 + 1], z = all[v * 3 + 2]
+      if (x * side <= 0.03) continue
+      const off = Math.hypot(Math.max(low - y, 0, y - high), Math.max(Math.abs(z - root[2] + 0.008) - 0.02, 0))
+      all[v * 3 + 1] += RAISE * smoothstep(0.036, 0.008, off) * smoothstep(0.03, 0.055, x * side)
     }
     roundLobe(all, skin, ear, side)
   }
@@ -98,6 +107,7 @@ export function shapeOwn(all: Float32Array, skin: Uint32Array, ears: Ear[], pers
   for (const { slit, corner } of eyes) {
     const side = Math.sign(slit[0]), from = Math.abs(slit[0]), to = Math.abs(corner[0]), [most, least] = [by(CORNER.slit), by(CORNER.corner)]
     for (const v of skin) {
+      if (all[v * 3 + 2] <= corner[2] - 0.03) continue
       const x = all[v * 3] * side, y = all[v * 3 + 1], along = clamp((x - to) / (from - to), 0, 1), line = corner[1] + (slit[1] - corner[1]) * along
       const near = Math.exp(-(((y - line) / 0.007) ** 2)) * smoothstep(corner[2] - 0.03, corner[2] - 0.018, all[v * 3 + 2])
       if (near > 0.001) all[v * 3] -= side * near * (least + (most - least) * along) * smoothstep(from + 0.01, from, x) * smoothstep(to - 0.009, to, x)

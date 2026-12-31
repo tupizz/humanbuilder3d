@@ -1,10 +1,14 @@
 // The skin that hair grows on and lies against: points drawn over triangles, and a distance grid for collision.
 import { clamp, cross, dot, normalize, sub, type V3 } from '../head/math.ts'
+import type { Head } from '../head/head.ts'
 import type { Rng } from '../person/rng.ts'
 
 export interface Surface { positions: Float32Array; normals: Float32Array; indices: Uint32Array }
-/** What hair rests on, and the same with the collar as it is drawn, for what is laid on it with care: the band stands over the cloth, and its fold is thinner than the cells of the grid, where hair would fall through both its sides. */
-export interface Ground extends Surface { collar?: () => Surface }
+/**
+ * What hair rests on, and the same with the collar as it is drawn, for what is laid on it with care: the band stands over the cloth, and its fold is thinner than the cells of the grid, where hair would fall through both its sides.
+ * `head` is the head of this skin when it is not the one that is shown: hair is drawn on the face as it was before it came to rest.
+ */
+export interface Ground extends Surface { collar?: () => Surface; head?: Head }
 
 export function joined(layers: Surface[]): Surface {
   const count = layers.reduce((sum, l) => sum + l.positions.length, 0), all: Surface = { positions: new Float32Array(count), normals: new Float32Array(count), indices: new Uint32Array(layers.reduce((sum, l) => sum + l.indices.length, 0)) }
@@ -19,7 +23,8 @@ export function joined(layers: Surface[]): Surface {
   return all
 }
 
-export interface Root { p: V3; n: V3; triangle: number }
+/** `shares` is how near it is to each corner of its triangle, 0..1. */
+export interface Root { p: V3; n: V3; triangle: number; shares: V3 }
 
 /** Draws points evenly by area over the triangles that `keep` accepts (by their centre). */
 export function scatter(mesh: Surface, keep: (centre: V3, triangle: number) => boolean) {
@@ -52,7 +57,7 @@ export function scatter(mesh: Surface, keep: (centre: V3, triangle: number) => b
     const l = Math.sqrt(x * x + y * y + z * z) || 1
     return {
       p: [P[a] * u + P[b] * v + P[c] * w, P[a + 1] * u + P[b + 1] * v + P[c + 1] * w, P[a + 2] * u + P[b + 2] * v + P[c + 2] * w],
-      n: [x / l, y / l, z / l], triangle: t / 3,
+      n: [x / l, y / l, z / l], triangle: t / 3, shares: [u, v, w],
     }
   }
   return { draw, area }

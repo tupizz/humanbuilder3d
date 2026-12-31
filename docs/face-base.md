@@ -63,8 +63,62 @@ The weights were set by eye and never compared with a real capture.
 - `person.origins` chooses the blend of the four groups the net knows. The peoples of the Americas have no group of their own and use the one from East Asia, which is an approximation.
 - `src/head/base/own.ts` gives each person what the model gives everybody alike. Ears have their own length and set, with the spread of ANSUR II (3.9 and 4.5 mm in length, 2.7 and 3.0 mm in how far they stand out, women and men). The skull has up to 8 mm more or less height, which brings its spread from 4 mm to 5.4 and 6.2, against 6.2 and 6.5 in ANSUR II. The model sets the ears low: in ANSUR II the notch before the ear is 17.5 mm below the outer corner of the eye, here it was about 30 mm (read off the average head by eye). They go up 9 mm, so the top lies 9 to 10 mm above the pupil and the lobe 3 mm below the base of the nose. How the ear leans, how the forehead leans and how the mouth line curves were set by eye.
 - At rest everybody has lids of their own: the upper one 4.4 mm above the middle of the pupil, a little lower with age, the lower one 5.3 mm below it, both with a spread of 0.42 mm. One target for everybody had left the lower lid within 0.02 mm of the same place in every head.
-- The corners of the mouth rest 0.1 mm above the middle of the lips on average, with a spread of 1 mm, and the two sides differ. Until then everybody carried the same small smile.
+- The corners of the mouth rest level or a little up, and the two sides differ. How far up is each person's own; see [At rest](#at-rest).
 - Shut lids are joined and lifted off the cornea, which otherwise came through on one of twelve people.
+
+## At rest
+
+A face that does nothing should not look sad because its owner is old or heavy.
+It did: the years and the weight pull the corners of the mouth and the outer end of the brow down, and `corners` and `awake` in `src/head/base/face.ts` gave back too little of it.
+
+- **Mouth.** Each corner has a level of its own over the middle of the lips, 0.57 mm with a spread of 0.36 mm, drawn from the seed. Of what lies under it, 0.76 is given back. A corner above it stays where it is, so nobody is made to smile, and some people stay serious.
+  Two muscles share the work: the one that draws the corners down gives way, and the one that lifts them takes just so much that the mouth stays as wide as it was.
+- **Brow.** When its outer end has fallen, about half of the excess goes back, and the head of the brow hardly moves. If both rose, it would be surprise.
+- **Weight.** What a heavy person adds to the sagging of the years now hangs below the eyes only. It used to press on brow and upper lid as well, which made heavy old men stern.
+
+The rule knows no age: it asks how far something hangs, not why.
+The level, the shares and the place where the weight stops were set by eye.
+Everything built from a person gets this rest, because all of it goes through `poser`: skin and its lines, brows, beard, lashes, lids, the lighter versions and the crowd.
+
+| 60 seeds at each age, women / men | 25 | 45 | 66 | 80 |
+| --- | --- | --- | --- | --- |
+| people whose corners of the mouth hang, before | 7% / 7% | 37% / 42% | 42% / 52% | 48% / 57% |
+| people whose corners of the mouth hang, now | 0% / 0% | 2% / 3% | 2% / 3% | 2% / 8% |
+| corners over the middle of the mouth, mm, before | 0.77 / 0.76 | 0.36 / 0.25 | 0.26 / 0.10 | 0.19 / 0.02 |
+| corners over the middle of the mouth, mm, now | 0.96 / 0.95 | 0.82 / 0.78 | 0.78 / 0.76 | 0.76 / 0.75 |
+| lowest of all, mm, before | -0.40 / -0.36 | -0.99 / -1.19 | -1.05 / -1.47 | -1.16 / -1.69 |
+| lowest of all, mm, now | 0.25 / 0.15 | -0.02 / -0.04 | -0.04 / -0.10 | -0.06 / -0.15 |
+| spread of the corners, mm, before | 0.54 / 0.53 | 0.89 / 0.91 | 0.87 / 1.06 | 0.91 / 1.16 |
+| spread of the corners, mm, now | 0.42 / 0.41 | 0.60 / 0.57 | 0.58 / 0.62 | 0.60 / 0.66 |
+| outer third of the brow over its head, mm, before | 0.56 / -0.47 | -0.06 / -1.35 | -0.18 / -1.79 | -0.30 / -2.08 |
+| outer third of the brow over its head, mm, now | 0.70 / -0.44 | 0.45 / -1.00 | 0.46 / -1.18 | 0.42 / -1.30 |
+| head of the brow over the pupil, mm, before | 17.94 / 16.33 | 17.83 / 15.83 | 18.68 / 15.70 | 18.74 / 15.50 |
+| head of the brow over the pupil, mm, now | 18.01 / 16.35 | 18.09 / 16.00 | 19.01 / 16.04 | 19.12 / 15.95 |
+
+The brow goes up without the forehead, so the root of the nose, the hairline, the ears and the eyes stay where they were, within 0.2 mm.
+The wing of the nose goes 0.2 mm with the mouth on average and 0.9 at the most; chin and jaw 0.1 and 0.6 at the most.
+
+### Hair and moles do not know how the face rests
+
+Every root of hair is drawn over the whole area of skin around it, so a millimetre at the temple moves all the roots that are drawn after it.
+Drawn on the resting face, 593,000 of the 605,000 hairs of 60 people changed with the first version of this rest, and four moles jumped more than 2 cm.
+So `poser(...).before()` gives the head as years and weight left it, before the rest takes any of that back.
+The hair of the head, the tone it leaves on the skin, the beard and the moles find their places on that head.
+Beard, moustache and moles then go with the skin they stand on; brows and lashes are drawn on the face that is seen.
+`shapeWhole` keeps that first head beside the one that is shown, and `underHair` hands it on. It is made only when hair grows, and never sent to the page.
+
+`node tools/faces/hair.ts <other checkout>` compares 60 people hair by hair.
+Against `main` before the calm rest all 602,730 hairs are the same to the last bit, and the mole that moved most went 0.6 mm with its skin.
+What is drawn of them can differ by a few ribbons, because brows and hair share one budget of triangles.
+
+The first head costs about 14 ms. `settle`, `shapeOwn` and `wearHead` became faster by almost as much without a change in what they give, so a person takes about 1 ms more than before, in Node on a busy Mac.
+
+`node tools/faces/rest.ts <0|1> 60 <other checkout>` writes this table for women or men, and says how far the face moved from the other checkout.
+`node tools/faces/shots.ts <other checkout>` takes the same people on both pages, and `node tools/faces/sheets.ts` lays them side by side.
+
+What is left: a heavy man of 80 still looks serious.
+That is his form, not the drawing of the skin: the bone over the eye, the skin that hangs over the lid, and the cheek that lies on the fold beside the mouth.
+Taking more of it away would take his years away too.
 
 ## On the body
 

@@ -4,7 +4,7 @@ import { createRng } from '../person/rng.ts'
 import type { Places } from './places.ts'
 import { blackness } from './color.ts'
 import { wobble } from './scalp.ts'
-import { scatter, type Field, type Surface } from './surface.ts'
+import { scatter, type Field, type Root, type Surface } from './surface.ts'
 import { Column, type Strand } from './strand.ts'
 import type { HairSpec } from './spec.ts'
 
@@ -269,7 +269,8 @@ export function beardShare(at: Places, spec: HairSpec, p: V3, vertex: number, se
   return beardAt(at, spec, p, vertex, seed)?.share ?? 0
 }
 
-export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, field: Field): Strand[] {
+/** `shown` is where the points of the skin lie on the face that is seen: every hair goes there with the skin it stands on, and the moustache with the lip. */
+export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, field: Field, shown: Float32Array): Strand[] {
   if (spec.beard === 'none') return []
   const random = createRng(seed, 'hair.beard')
   const mesh = scatter(skin, (c) => c[1] < at.noseBase[1] + 0.05 && c[1] > at.chin[1] - 0.05 && c[2] > at.origin[2])
@@ -277,7 +278,7 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
   const coiled = spec.curl === 'coily' || spec.curl === 'curly', black = blackness(spec.color)
   // Stubble is single hairs. Longer beards are patches of cut hair, then locks.
   const count = { none: 0, stubble: 4200, short: 7600, full: 4600, moustache: 900, goatee: 2300 }[spec.beard]
-  const out: Strand[] = [], shares: number[] = []
+  const out: Strand[] = [], shares: number[] = [], stands = new Map<Strand, Root>()
   for (let tries = 0, made = 0; made < count && tries < count * (spec.beard === 'moustache' ? 34 : 20); tries++) {
     const root = mesh.draw(random)
     const place = beardAt(at, spec, root.p, at.indices[root.triangle * 3], seed)
@@ -316,13 +317,20 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
     }
     shares.push(place.share)
     const [column, width] = alone ? [Column.hair, stubble ? 0.13 : place.moustache ? 0.12 : lerp(0.085, 0.12, black)] : long ? [Column.whisker, 4.2 * Math.min(1, Math.sqrt(reach / 14))] : [Column.clipped, place.moustache ? 3 : 4.4]
-    out.push({
+    const hair: Strand = {
       points, width: (width / 2) * mm * (0.75 + random.next() * 0.5) * (alone ? 0.35 + 0.65 * (place.moustache || place.below > 0.5 ? inner : smoothstep(0.05, 0.5, place.share)) : 0.5 + 0.5 * place.share), tip: stubble ? 0.8 : alone ? 0.2 : 1,
       // A patch as bright or dark as it likes would stand out among the others by its outline.
       column, from: column === Column.clipped ? Math.max(0, 1 - (length / 40) * 1.2) : 0, random: alone ? random.next() : clamp(0.5 + 0.25 * drift(seed, root.p, 0.012, 33) + 0.3 * (random.next() - 0.5), 0, 1),
-    })
+    }
+    out.push(hair)
+    stands.set(hair, root)
   }
-  return stubble ? out : together(out, shares, at.chin[1] - 0.012)
+  const kept = stubble ? out : together(out, shares, at.chin[1] - 0.012)
+  for (const s of kept) {
+    const { triangle, shares } = stands.get(s)!, way = [0, 1, 2].map((k) => shares.reduce((sum, share, c) => { const v = at.indices[triangle * 3 + c] * 3 + k; return sum + share * (shown[v] - at.positions[v]) }, 0))
+    for (let i = 0; i < s.points.length; i++) s.points[i] += way[i % 3]
+  }
+  return kept
 }
 
 /** From this share on a place is beard and no border of it. */
