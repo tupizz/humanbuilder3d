@@ -123,8 +123,8 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   const f: Vec3 = [-d[2] * d[0], -d[2] * d[1], 1 - d[2] * d[2]], fl = Math.hypot(...f); f.forEach((v, k) => (f[k] = v / fl))
   const g: Vec3 = [f[1] * d[2] - f[2] * d[1], f[2] * d[0] - f[0] * d[2], f[0] * d[1] - f[1] * d[0]]
   const inArm = (x: number, y: number, z: number) => { const q = [Math.abs(x) - S[0], y - S[1], z - S[2]], dot = (e: Vec3) => q[0] * e[0] + q[1] * e[1] + q[2] * e[2]; return { t: dot(d), a: dot(g), b: dot(f) } }
-  const t0 = 0.1 * long, t1 = (CUTOFF.sleeve + 0.06) * long, dt = (t1 - t0) / (NY - 1)
-  const tube = round(curtain(dots(joined, (v) => armOf[v] > 0.5 && p[v * 3] > 0, (x, y, z) => { const { t, a, b } = inArm(x, y, z); return [turnOf(a, b), NY - 1 - (t - t0) / dt, Math.hypot(a, b)] }), () => snug ? 0.006 : 0.015, snug ? 0.2 : 0.04, dt))
+  const t0 = 0.1 * long, t1 = (full ? 1.05 : CUTOFF.sleeve + 0.06) * long, dt = (t1 - t0) / (NY - 1)
+  const tube = round(curtain(dots(joined, (v) => armOf[v] > 0.5 && p[v * 3] > 0, (x, y, z) => { const { t, a, b } = inArm(x, y, z); return [turnOf(a, b), NY - 1 - (t - t0) / dt, Math.hypot(a, b)] }), () => full ? 0.008 : snug ? 0.006 : 0.015, full ? 0.155 : snug ? 0.2 : 0.04, dt))
 
   const onNeck = new Set(shirt.edge.neck)
   const nape = rest[at('neck_01')], chin = rest[at('head')], collarTop = chin[1] - 0.067
@@ -139,6 +139,16 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
       const wrist = ((hand[0] - Math.abs(x)) * forearm[0] + (hand[1] - y) * forearm[1] + (hand[2] - z) * forearm[2]) / length
       const ease = 0.006 + 0.005 * smooth(0.05, 0.12, wrist) + 0.002 * Math.sin(88 * wrist) * smooth(0.06, 0.12, wrist) * smooth(0.26, 0.15, wrist)
       for (let k = 0; k < 3; k++) goal[i * 3 + k] = skin[i * 3 + k] + normal[i * 3 + k] * ease
+      // Bridge the hollow below the deltoid without reducing the clearance
+      // over the elbow. The hanging tube ends as the forearm takes over.
+      const q = inArm(x, y, z), along = q.t / long
+      const fall = smooth(0.12, 0.3, along) * smooth(1.02, 0.9, along) * smooth(0.55, 0.95, arm[i])
+      if (fall) {
+        const radius = Math.hypot(q.a, q.b)
+        const tubeRadius = read(tube, Math.atan2(q.a, q.b) / (2 * Math.PI), NY - 1 - (q.t - t0) / dt)
+        const more = fall * Math.max(0, tubeRadius - radius - ease) / Math.max(0.001, radius)
+        for (let k = 0; k < 3; k++) goal[i * 3 + k] += more * (g[k] * q.a + f[k] * q.b) * (k === 0 ? Math.sign(x) : 1)
+      }
       hold[i] = 0.32
       continue
     }
