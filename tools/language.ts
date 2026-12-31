@@ -78,9 +78,12 @@ try {
     await page.getByRole('slider', { name: 'Height', exact: true }).fill('180')
     check('a moved slider keeps lang=en in the address', await has('en', 1.8), page.url())
     await page.locator('#language').click()
+    // The studio translates the tab bar before it finishes mounting the translated panel.
+    const height = page.getByRole('slider', { name: 'Altura', exact: true })
+    await height.waitFor()
     const turned = await look(page)
     check('the button changes the words, keeps the tab and the person', turned.lang === 'pt-BR' && turned.title === 'humanbuilder3d: pessoas 3D para three.js' && turned.description.startsWith('humanbuilder3d faz') && turned.button === 'English' && turned.words.includes('Altura') && turned.words.includes('180 cm') && !turned.words.includes('Height'), turned)
-    await page.getByRole('slider', { name: 'Altura', exact: true }).fill('176')
+    await height.fill('176')
     check('a moved slider keeps lang=pt in the address', await has('pt', 1.76), page.url())
     await open('', page)
     check('remembers the button', (await look(page)).lang === 'pt-BR')
