@@ -1,17 +1,66 @@
+import { readFileSync } from 'node:fs'
 import { test, expect } from 'vitest'
 import { channels, type Request } from '../../src/motion/real/gesture.ts'
+import { readGesture, type GestureFile } from '../../src/motion/real/gestureFile.ts'
+import { planPoint } from '../../src/motion/real/point.ts'
+import { bone } from '../../src/body/skeleton.ts'
+import { distance } from '../../src/person/vec.ts'
 import { SIDES, deg } from '../../src/motion/real/legs.ts'
 import { here } from '../../src/motion/analyse.ts'
-import { move } from '../../src/motion/moves.ts'
+import { CURVE_FILES, curves, move, type CurveFile } from '../../src/motion/moves.ts'
 import { createRig } from '../../src/motion/solver.ts'
 import { measure } from '../../src/person/measure.ts'
 import { sample } from './check.ts'
 
+// Without actor tracks we have speed along a normalised hand path, not
+// seven independent angular velocities. Compare each phase in that unit.
+function peak(steps: number[]) {
+  const path = steps.reduce((a, x) => a + x, 0)
+  return Math.max(...steps) * 60 / path
+}
+
+async function checkReach(file: GestureFile) {
+  const p = sample[10], data = file.point!, plan = planPoint(data, p.seed)
+  const steps = data.curve === 'gentle' ? 0 : data.curve.length - 1
+  // The largest slope of the quintic is 1.875, halfway through its domain.
+  let slope = steps ? 0 : 1.875
+  for (let i = 0; i < steps; i++) {
+    const rate = steps * (plan.progress((i + 1) / steps) - plan.progress(i / steps))
+    slope = Math.max(slope, rate)
+  }
+  const rig = createRig(measure(p))
+  const files = Object.fromEntries(CURVE_FILES.map(n => [n, n])) as Record<CurveFile, string>
+  const from = curves(files, async n => n === 'point.json' ? file :
+    JSON.parse(readFileSync(new URL('../../src/motion/real/data/' + n, import.meta.url), 'utf8')))
+  await from.bring('walk')
+  const m = move(rig, p, from), hand = bone('hand_l')
+  let last = m.advance(1 / 60).world.position[hand]
+  await m.command({ action: 'point', to: () => [2.4, 1.8, 4] })
+  const stop = Math.ceil((plan.headLead + plan.rise + 0.2) * 60), up: number[] = [], down: number[] = []
+  for (let i = 0; i < stop + Math.ceil(plan.fall * 60); i++) {
+    if (i === stop) m.command({ action: 'stop' })
+    const at = m.advance(1 / 60).world.position[hand]
+    const part = i < stop ? up : down
+    part.push(distance(at, last))
+    last = at
+  }
+  expect(peak(up)).toBeLessThanOrEqual(1.5 * slope / plan.rise)
+  expect(peak(down)).toBeLessThanOrEqual(1.5 * 1.875 / plan.fall)
+}
+
+test('the documented aggregate example respects the peak speed of its hand path', () => {
+  const doc = readFileSync(new URL('../../docs/movement.md', import.meta.url), 'utf8')
+  const text = doc.split('#### Pointing from group measurements')[1].split('```json')[1].split('```')[0]
+  return checkReach(readGesture('point', JSON.parse(text)))
+})
+
 const orders: Request[] = [{ action: 'wave', width: 0 }, { action: 'wave', width: 1 }, { action: 'point', to: () => [2.4, 1.8, 4] }, { action: 'talk' }]
 for (const order of orders) test('entry and exit respect the measured joint speeds of ' + order.action + ('width' in order ? ' ' + order.width : ''), () => {
+  const source = here.known!.gestures[order.action]!
+  if (order.action === 'point' && !source.pieces.length) return checkReach(source)
   const limit = channels.map((_, j) => {
     let high = 0
-    for (const take of here.known!.gestures[order.action]!.pieces) if (take.kind === order.action) {
+    for (const take of source.pieces) if (take.kind === order.action) {
       for (let i = 1; i < take.rows.length; i++) for (const k of [j, j + channels.length]) high = Math.max(high, Math.abs(take.rows[i][k] - take.rows[i - 1][k]) * take.fps / 10)
     }
     return high

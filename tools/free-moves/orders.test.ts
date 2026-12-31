@@ -135,3 +135,16 @@ test('a source with no licence, a wrong gesture or an incomplete row never reach
     expect(a.gesturing).toBe(false)
   }
 })
+
+test('a conversation source with only speaking takes leaves the listener at rest', async () => {
+  const shared = curves(files, async n => {
+    const file = JSON.parse(readFileSync(new URL('../../src/motion/real/data/' + n, import.meta.url), 'utf8'))
+    if (n === 'talk.json') file.pieces = file.pieces.filter((t: { kind: string }) => t.kind === 'talk')
+    return file
+  })
+  await shared.bring('walk')
+  const listener = move(rig, p, shared), idle = move(rig, p, shared)
+  await listener.command({ action: 'talk', turn: 1 })
+  idle.command({ action: 'stop' })
+  for (let i = 0; i < 100; i++) expect(listener.advance(1 / 60).pose).toEqual(idle.advance(1 / 60).pose)
+})
