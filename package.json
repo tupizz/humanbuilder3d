@@ -12,6 +12,7 @@
     "preview": "node tools/preview/cli.ts",
     "builder:check": "node tools/builder/browser.ts",
     "shots": "node tools/shots.ts",
+    "export": "node tools/export/cli.ts",
     "library": "node tools/library/build.ts",
     "release": "node tools/release/release.ts",
     "release:rehearse": "node tools/release/rehearse.ts"

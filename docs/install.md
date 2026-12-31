@@ -14,6 +14,8 @@ With TypeScript, also run `npm install -D @types/three@0.188`.
 
 [Start in five minutes](guide/start.md) goes from an empty folder to a person who walks.
 
+[Export a character](export.md) shows how to save a GLB and use the bone maps in Blender, Godot, Unity and Unreal.
+
 ## Vite
 
 There is nothing to configure in development.
