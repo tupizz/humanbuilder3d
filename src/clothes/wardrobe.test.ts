@@ -68,3 +68,29 @@ test('a new cut reaches the rendered meshes, survives recoloring and comes off a
 test('null socks from JavaScript are rejected just as in a file', () => {
   expect(() => createCharacter({ person, clothes: { socks: null as never } })).toThrow(/clothes\.socks is null/)
 })
+
+test('direct pieces report the same problems as a file before making, reserving or changing a person', async () => {
+  const people = await unseen()
+  try {
+    const human = await people.add(person), original = human.character.clothes
+    const visitor = assortment()
+    for (const invalid of [{ ...visitor.clothes, bottom: undefined }, { ...visitor.clothes, top: { ...visitor.clothes.top, piece: 'turtle-neck' } }, null]) {
+      const clothes = { pieces: invalid as unknown as typeof visitor.clothes }
+      const expected = (() => {
+        try { readCharacter({ ...visitor, clothes: invalid }) } catch (why) { return why as CharacterError }
+        throw new Error('Expected the character reader to reject the outfit')
+      })()
+      for (const start of [
+        () => people.add(person, { clothes }),
+        () => people.prepare([person], { clothes }),
+        () => people.change(human, { age: 33 }, clothes),
+      ]) {
+        const error = await start().then(() => undefined, why => why)
+        expect.soft(error).toBeInstanceOf(CharacterError)
+        expect.soft(error?.problems).toEqual(expected.problems)
+      }
+    }
+    expect(human.character.clothes).toEqual(original)
+    expect(people.humans.size).toBe(1)
+  } finally { people.dispose() }
+}, 120_000)

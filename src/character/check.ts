@@ -1,6 +1,6 @@
 /** Reads what somebody hands in as a character, and says everything that is wrong with it at once. Nothing is mended or left out in silence. */
 import { limits, type Range } from '../person/person.ts'
-import type { Character } from './character.ts'
+import type { Character, CharacterClothes } from './character.ts'
 import { FORMAT, SHAPE, VERSION, type Fields, type Rule } from './shape.ts'
 
 /** One thing that is wrong with a character. */
@@ -62,7 +62,7 @@ export function nearest(name: string, names: readonly string[]): string | undefi
   return best && best.far <= Math.max(1, Math.floor(Math.min(own.length, best.one.length) / 3)) ? best.one : undefined
 }
 
-export function check(source: unknown): { character: Character; problems: Problem[] } {
+function reader(source?: unknown) {
   const problems: Problem[] = [], wrong = (path: string, got: unknown, why: string, more: Partial<Problem> = {}) => void problems.push({ path, got: told(got), ...more, message: `${path ? `${path} ` : ''}${why}` })
   const named = (path: string, value: string, names: readonly string[], what: string) => {
     const near = nearest(value, names)
@@ -124,6 +124,19 @@ export function check(source: unknown): { character: Character; problems: Proble
       }
     }
   }
+  return { read, wrong, problems }
+}
+
+/** Validate only the supplied garments. Body edits keep the already checked set. */
+export function checkedClothes(source: unknown): CharacterClothes {
+  const { read, problems } = reader()
+  const pieces = read(SHAPE.fields.clothes, source, 'clothes')
+  if (problems.length) throw new CharacterError(problems)
+  return pieces as CharacterClothes
+}
+
+export function check(source: unknown): { character: Character; problems: Problem[] } {
+  const { read, wrong, problems } = reader(source)
   if (!isObject(source)) wrong('', source, `A character is an object with ${list(Object.keys(SHAPE.fields))}, and this is ${source === undefined ? 'nothing' : seen(source)}.`)
   else if (Object.hasOwn(source, 'version') && Number.isInteger(source.version) && (source.version as number) > VERSION) wrong('version', source.version, `is ${String(source.version)}, and this ${FORMAT} reads up to ${VERSION}. Update ${FORMAT} to open this character.`)
   else return { character: read(SHAPE, source, '') as Character, problems }

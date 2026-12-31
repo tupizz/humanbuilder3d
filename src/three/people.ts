@@ -1,6 +1,7 @@
 /** People in a three.js scene: `People` makes and moves them, `Human` is one of them. */
 import * as THREE from 'three/webgpu'
 import { clothesOf, createCharacter, personOf, readCharacter, type Character, type CharacterClothes, type CharacterMood, type CharacterMove } from '../character/character.ts'
+import { checkedClothes } from '../character/check.ts'
 import { MOVES } from '../character/lists.ts'
 import type { Action, Actions, Doing, Flight, Held, Job, Spot, Target, Vec3 } from '../human/act.ts'
 import { changePerson, createPerson, isPerson, type PersonOptions } from '../human/fields.ts'
@@ -60,6 +61,7 @@ export interface PrepareOptions {
 }
 /** A complete outfit from a character, with optional color overrides. Omitted clothes come from the seed. */
 export interface Clothes { pieces?: CharacterClothes; shirt?: THREE.ColorRepresentation; trousers?: THREE.ColorRepresentation; shoes?: THREE.ColorRepresentation }
+const checkedOutfit = (clothes: Clothes = {}): Clothes => clothes.pieces === undefined ? clothes : { ...clothes, pieces: checkedClothes(clothes.pieces) }
 /** A complete replacement brings its own colors. A single swatch edits the current outfit. */
 const wearing = (before: Clothes, next?: Clothes): Clothes => next?.pieces ? { ...next } : { ...before, ...next }
 export interface AddOptions extends Spot {
@@ -501,9 +503,10 @@ export class People {
       if (move) { const { name, ...how } = move; human.do(name, how) }
       return human
     }
+    const clothes = checkedOutfit(options.clothes)
     const number = ++this.count, id = options.id ?? `human-${number}`
     if (this.all.has(id)) throw new Error(`There is already a human called "${id}".`)
-    const person = isPerson(who) ? who : createPerson({ seed: number, ...who }), next = await this.ready(person, options.clothes ?? {}, options.signal)
+    const person = isPerson(who) ? who : createPerson({ seed: number, ...who }), next = await this.ready(person, clothes, options.signal)
     if (this.ended || this.all.has(id)) {
       next.figure.dispose()
       this.open()
@@ -529,6 +532,7 @@ export class People {
   async prepare(who: readonly (PersonOptions | Person)[], { scene, clothes = {}, sooner = false, progress, signal }: PrepareOptions = {}): Promise<void> {
     this.open()
     signal?.throwIfAborted()
+    clothes = checkedOutfit(clothes)
     const wanted = new Map(who.map((one) => {
       if (one.seed === undefined) throw new TypeError('people.prepare needs a seed for everybody: without one nobody can tell who they will be.')
       const person = isPerson(one) ? one : createPerson(one)
@@ -595,7 +599,7 @@ export class People {
   async change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes: Clothes = {}): Promise<void> {
     this.open()
     if (this.all.get(human.id) !== human) throw new Error(`"${human.id}" is not one of these people.`)
-    const had = this.changes.get(human), from = had ?? human, wish: Wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: wearing(from.clothes, clothes), stop: new AbortController() }
+    const had = this.changes.get(human), from = had ?? human, wish: Wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: wearing(from.clothes, checkedOutfit(clothes)), stop: new AbortController() }
     const body = hidden.get(human)!
     // Colors and the weave can change in place. A different cut needs its own fit and learned movements.
     const sameCut = JSON.stringify(styleOf(wish.clothes.pieces)) === JSON.stringify(styleOf(human.clothes.pieces))
