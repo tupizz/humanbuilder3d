@@ -2,7 +2,8 @@
 import { hairSpec } from '../../hair/spec.ts'
 import type { Moves } from '../../clothes/moves.ts'
 import type { Person } from '../../person/person.ts'
-import { workshop, type Built, type Workshop } from '../../three/workshop.ts'
+import type { Placed } from '../../person/whole.ts'
+import { workshop, type Built, type Feeling, type Workshop } from '../../three/workshop.ts'
 import type { Near } from '../../worker/near.ts'
 import type { Lids } from '../../worker/people.ts'
 import { call, leave, take } from './bench.ts'
@@ -43,6 +44,9 @@ export const make = (person: Person, later: { lids(lids: Lids): void; moves(move
 
 /** Milliseconds without a new wish after which the exact person is made, and after somebody came until the next ones are made. */
 const REST = 140, LATER = 400
+
+/** What the face of somebody needs to move: asked for with the first expression. */
+export const feel = (person: Person, at: Placed): Promise<Feeling> => (shop ??= open()).feel(person, at)
 
 let next = (): Person[] => []
 /** Who may be asked for after the one on the stage: they are made ready while nobody waits. */

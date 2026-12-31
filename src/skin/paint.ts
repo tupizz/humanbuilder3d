@@ -77,7 +77,7 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
   }
   const eye: V3 = [(l.en[0] + l.ex[0]) / 2, (l.en[1] + l.ex[1]) / 2, l.en[2]]
   const cheek: V3 = [0.042, l.sn[1] + 0.011, l.sn[2] - 0.02], wing: V3 = l.al, tip: V3 = [0, l.prn[1], l.prn[2]]
-  const around = neighbours(head), { small, wide } = hollows(head, around), fade = lipFade(head, around), inNose = spread(head, around, [Region.nostril], 5)
+  const around = neighbours(head), { small, wide } = hollows(head, around), fade = lipFade(head, around), inNose = spread(head, around, [Region.nostril], 5), behind = behindLips(head, around)
 
   for (let i = 0; i < count; i++) {
     const p: V3 = [head.positions[i * 3], head.positions[i * 3 + 1], head.positions[i * 3 + 2]]
@@ -105,16 +105,20 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     blood = lerp(blood, neck.blood, throat)
     melanin = lerp(melanin, neck.melanin, throat)
     const c = colour(melanin, blood)
-    if (fade[i] > 0 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : fade[i]) * (1 - (0.1 + 0.15 * person.sex) * old))
-    // Into the nose the light dies away slowly, blue before red.
-    const dark = smoothstep(0.12, 0.95, inNose[i]), deep = zone === Region.mouth ? 0.3 : 1
-    out.color.set([c[0] * deep * lerp(1, 0.2, dark), c[1] * deep * lerp(1, 0.09, dark), c[2] * deep * lerp(1, 0.06, dark)], i * 3)
+    // The red reaches into the corner. The fold in which the lips end lies in their shade, which no map of shadows is fine enough for: when they part it would stand there as a light point.
+    const pit = near(p, [l.ch[0] - Math.sign(l.ch[0]) * 0.0025, l.ch[1], l.ch[2] - 0.0025], 0.003, 0.0022, 0.0022), shade = 1 - 0.9 * pit
+    if (fade[i] > 0 || pit > 0.02 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : Math.max(fade[i], 0.8 * pit)) * (1 - (0.1 + 0.15 * person.sex) * old))
+    // Into the nose the light dies away slowly, blue before red. Between the lips it does so too, and at once where they come together at a corner.
+    const aside = smoothstep(0.2, 0.5, ax / l.ch[0])
+    const dark = smoothstep(0.12, 0.95, inNose[i]), within = zone === Region.mouth ? smoothstep(0.0003, lerp(0.007, 0.0016, aside), behind[i]) : 0, wall = zone === Region.mouth ? lerp(0.85, 0.3, aside) : 1
+    out.color.set([shade * c[0] * lerp(wall, 0.1, within) * lerp(1, 0.2, dark), shade * c[1] * lerp(wall, 0.05, within) * lerp(1, 0.09, dark), shade * c[2] * lerp(wall, 0.045, within) * lerp(1, 0.06, dark)], i * 3)
 
     // The join with the body is ruffled by its stitching, which is not a skin crease.
     const face = smoothstep(l.gn[1] - 0.05, l.gn[1] - 0.02, p[1])
     // where the lips meet they turn inwards, and the wet edge would catch the key as a white point
     const corner = 0.7 * near(p, [l.ch[0] - 0.002, l.ch[1], l.ch[2]], 0.005, 0.004, 0.01)
-    out.cavity[i] = Math.max(0.8 * dark, corner, Math.max(small[i] * closed * (1 - 0.6 * chin), 0.85 * bowl) * face)
+    // the wall of the cheek is wet, but there is no room before it to mirror
+    out.cavity[i] = Math.max(0.8 * dark, corner, smoothstep(0, 0.35, within), Math.max(small[i] * closed * (1 - 0.6 * chin), 0.85 * bowl) * face)
     out.thin[i] = ear ? 1 : 0.6 * near(p, wing, 0.007, 0.008, 0.01)
     out.lip[i] = 0.45 * fade[i] + (red ? 0.55 : 0) * near(p, [0, l.sto[1] + (l.ch[1] - l.sto[1]) * Math.min(1, ax / l.ch[0]) ** 2, p[2]], 1, 0.0032, 1)
 
@@ -174,6 +178,19 @@ function spread(head: Head, { near, start }: Around, zones: number[], passes: nu
     ;[inside, other] = [other, inside]
   }
   return Float32Array.from({ length: head.zone.length }, (_, i) => inside[i * 3])
+}
+
+/** How far the way along the skin is from the red of the lips to each point that lines the mouth, metres; the light that comes in between the lips is lost along it. */
+function behindLips(head: Head, { near, start }: Around): Float32Array {
+  const far = new Float32Array(head.zone.length).fill(1), p = head.positions, line: number[] = []
+  head.zone.forEach((zone, i) => { if (zone === Region.lip) (far[i] = 0), line.push(i) })
+  for (const i of line) for (let e = start[i]; e < start[i + 1]; e++) {
+    const j = near[e] / 3
+    if (head.zone[j] !== Region.mouth) continue
+    const way = far[i] + Math.hypot(p[j * 3] - p[i * 3], p[j * 3 + 1] - p[i * 3 + 1], p[j * 3 + 2] - p[i * 3 + 2])
+    if (way < far[j] - 1e-6) (far[j] = way), line.push(j)
+  }
+  return far
 }
 
 /** The red of the lips, 0..1: it goes over into the skin within two millimetres and pales towards the corners. */

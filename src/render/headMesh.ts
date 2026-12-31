@@ -19,6 +19,8 @@ export interface HeadMesh {
   /** from here on the lids follow `shut`, which takes how much there is of each pose */
   learn(lids: Lidded): void
   shut(weights: number[]): void
+  /** from here on the moves of the face come on top of all that: offset and normal of these points, 6 numbers each; nothing takes them away */
+  face(points?: Uint32Array, by?: Float32Array): void
   /** the same skin in another shape */
   reshape(worn: Whole['worn']): void
 }
@@ -44,7 +46,7 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
   const moving = [...plan.cut.keys(), ...plan.neck.map((n) => n.vertex)], offset = new Float32Array(count * 3), bent = positions.slice(), turned = normals.slice()
   let all = moving
   const under = body.live.array as Float32Array, uncut = new Float32Array(joined.normals.length), read = readByNeck(plan)
-  let seen = -1, lids: Lidded | undefined, by: Float32Array | undefined
+  let seen = -1, lids: Lidded | undefined, by: Float32Array | undefined, faced: { points: Uint32Array; by: Float32Array } | undefined
   const write = (vertices: ArrayLike<number>) => {
     const out = live.array as Float32Array
     for (let i = 0; i < vertices.length; i++) for (let k = 0, v = vertices[i] * 3; k < 3; k++) {
@@ -53,8 +55,10 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
     }
     // the lids come on top of what the folds do
     if (by) for (let i = 0, { points } = lids!; i < points.length; i++) for (let k = 0; k < 6; k++) out[points[i] * 6 + k] += by[i * 6 + k]
+    if (faced) for (let i = 0, { points, by } = faced; i < points.length; i++) for (let k = 0, p = points[i] * 6; k < 6; k++) out[p + k] += by[i * 6 + k]
     live.needsUpdate = true
   }
+  const gather = () => (all = [...new Set([...moving, ...(lids?.points ?? []), ...(faced?.points ?? [])])])
   return {
     mesh, offset, show,
     reshape(next) {
@@ -78,13 +82,22 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
     },
     learn(next) {
       by = undefined
-      if (lids) write(lids.points)
+      if (lids) write(faced ? all : lids.points)
       lids = next
-      all = [...new Set([...moving, ...lids.points])]
+      gather()
     },
     shut(weights) {
       by = lids!.mix(weights)
-      write(lids!.points)
+      write(faced ? all : lids!.points)
+    },
+    face(points, by) {
+      const had = faced
+      faced = points && { points, by: by! }
+      if (had?.points !== points) {
+        gather()
+        if (had) write([...new Set([...all, ...had.points])])
+      }
+      write(all)
     },
   }
 }
