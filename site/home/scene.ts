@@ -23,7 +23,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   controls.enableZoom = false
   // a finger that goes up or down over the person moves the page, and one that goes aside turns them
   canvas.style.touchAction = 'pan-y'
-  const people = await People.create({ renderer, camera, progress: ({ share }) => progress({ part: 'files', share }) })
+  const people = await People.create({ renderer, camera, hold: true, progress: ({ share }) => progress({ part: 'files', share }) })
   scene.add(people.object)
 
   let options: PersonOptions = { ...FIRST }, person = createPerson(options), walks = false
@@ -33,6 +33,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   const upcoming = (from: Person) => { const a = createPerson(after(count, from.seed)); return [a, createPerson(after(count + 1, a.seed))] }
   await people.prepare([person], { scene, sooner: true, progress: ({ share }) => progress({ part: 'people', share }) })
   const human: Human = await people.add(person)
+  // a finger may come as soon as the picture of the wait is gone
+  people.hold(human)
   const frame = () => studio.look([0, FRAME.at * person.height, 0], FRAME.shows * person.height, FRAME.side)
   frame()
 
@@ -166,9 +168,6 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     tell()
     // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then,
     // but the one here learns to move first
-    void human.ready.then(() => {
-      people.hold(human)
-      void ahead()
-    })
+    void human.ready.then(() => void ahead())
   }
 }
