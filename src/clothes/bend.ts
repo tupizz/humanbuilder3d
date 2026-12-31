@@ -163,6 +163,11 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     const axis = normalize(sub(L, R)), up = normalize(cross(along, axis))
     const lean = dot(normalize(sub(J[at('spine_03')], J[pelvis])), along)
     const bend = smooth(-0.69, -0.51, lean)
+    // At high hip flexion the lap tangent rises above the visible waistband.
+    // Use the fit around the waistband for the last rows, keeping the
+    // rounded transition up to the chest. Bound the drop as the chest
+    // presses into the knees so the hem doesn't cover the whole fly.
+    const fold = short ? 0 : smooth(0.16, 0.38, lean)
     const contact = short ? smooth(-0.96, -0.87, lean) * (1 - bend) : 0
     if ((!bend && !contact) || !chest.length) return
     const project = (p: Float32Array, i: number, a: Vec3) => (p[i] - origin[0]) * a[0] + (p[i + 1] - origin[1]) * a[1] + (p[i + 2] - origin[2]) * a[2]
@@ -223,7 +228,9 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
         lift *= smooth(0.14, 0.174, s) * smooth(0.02, 0.052, Math.abs(x))
       }
       const spread = x + 0.021 * Math.sign(x) * smooth(0.103, -0.015, shirt.positions[i + 2])
-      for (let k = 0; k < 3; k++) high[i + k] += w * (origin[k] + axis[k] * spread + along[k] * s + up[k] * (y + lift) - high[i + k])
+      const rise = fold ? y + lift - project(high, i, up) : 0
+      const hold = fold * smooth(0.28, 0.015, h) * 0.11 / Math.max(0.11, rise)
+      for (let k = 0; k < 3; k++) high[i + k] += w * (1 - hold) * (origin[k] + axis[k] * spread + along[k] * s + up[k] * (y + lift) - high[i + k])
       // Loose shorts touch the shirt before the hem fully settles.
       if (contact && h < 0.2) {
         const a = project(high, i, axis), b = project(high, i, along), c = project(high, i, up)
