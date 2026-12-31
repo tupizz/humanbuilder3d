@@ -47,7 +47,9 @@ try {
     if (full < 10) throw new Error('The two backgrounds did not reach the screen.')
     for (let i = 0; i < low.data.length; i += 4) {
       const share = [0, 1, 2].reduce((sum, k) => sum + high.data[i + k] - low.data[i + k], 0) / 3 / full
-      const alpha = Math.min(1, Math.max(0, 1 - share))
+      let alpha = Math.min(1, Math.max(0, 1 - share))
+      // A trace of ground left everywhere would make the file eight times larger.
+      if (alpha < 4 / 255) alpha = 0
       for (let k = 0; k < 3; k++) low.data[i + k] = alpha ? low.data[i + k] / alpha : 0
       low.data[i + 3] = alpha * 255
     }
@@ -55,7 +57,7 @@ try {
     canvas.width = low.width
     canvas.height = low.height
     canvas.getContext('2d')!.putImageData(low, 0, 0)
-    return canvas.toDataURL('image/webp', 0.95).split(',')[1]
+    return canvas.toDataURL('image/webp', 0.86).split(',')[1]
   }, [dark, light])
   writeFileSync('site/demo-first.webp', Buffer.from(data, 'base64'))
 } finally {
