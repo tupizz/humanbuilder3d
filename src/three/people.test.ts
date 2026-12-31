@@ -64,6 +64,10 @@ test('a page from before the lighter versions, with a worker.js of today, gets i
 
 /** What a worker.js of an earlier version, kept by a browser, says of somebody it made, out of what the one of today says. */
 const EARLIER: Record<string, (made: Told) => Told> = {
+  'does not send the new layers'({ outfit, ...made }) {
+    const { layers: _, ...older } = outfit!
+    return { ...made, outfit: older as Told['outfit'] }
+  },
   'lays the clothes out as before'({ outfit, ...made }) {
     const lists = ({ start, vertex, share }: Anchors) => Array.from({ length: start.length - 1 }, (_, i) => Array.from(vertex.subarray(start[i], start[i + 1]), (v, k) => [v, share[start[i] + k]]))
     const before = <G extends Garment>({ from, turnedIn: { on, inward }, ...rest }: G) => ({ ...rest, from: lists(from), turnedIn: lists(on).map((on, i) => ({ on, inward: inward[i] })) })
