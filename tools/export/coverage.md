@@ -32,7 +32,7 @@ Generate the ten new sheets at that revision with `node tools/export/hair-cases.
 Then run the following on the changed exporter.
 
 ```sh
-node tools/export/verify.ts
+node tools/export/verify.ts --samples
 node tools/export/hair-cases.ts out/pr
 node tools/export/compare.ts --sweep sample-08 short-dark short-light stubble full gray
 node tools/export/compare.ts --hair sample-08 short-dark short-light stubble full gray straight wavy coily salt-pepper wavy-fringe

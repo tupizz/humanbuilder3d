@@ -118,7 +118,7 @@ test('a self-contained file keeps the measured pose, credits, textures and real 
   }
 }, 180_000)
 
-function faceIn(glb: Uint8Array) {
+function faceIn(glb: Uint8Array<ArrayBuffer>) {
   const data = parse(glb), face = data.meshes.find(m => m.name === 'face')!
   const base = glb.byteOffset + 28 + new DataView(glb.buffer, glb.byteOffset).getUint32(12, true)
   function read(index: number) {

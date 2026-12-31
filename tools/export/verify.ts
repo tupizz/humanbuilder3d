@@ -1,11 +1,12 @@
 /**
  * npm install --prefix out/validator --ignore-scripts --no-audit --no-fund --save-exact gltf-validator@2.0.0-dev.3.10
- * node tools/export/verify.ts [eight character files]
+ * node tools/export/verify.ts [--samples | eight character files]
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { coincident } from './coincident.ts'
+import { cast } from '../../src/character/cast/index.ts'
 import { createCharacter, readCharacter, writeCharacter, type Character } from '../../src/character/character.ts'
 import { exportGLB, type ExportOptions } from '../../src/export/index.ts'
 import { createRng } from '../../src/person/rng.ts'
@@ -25,19 +26,21 @@ const varied = () => [
   createCharacter({ person: { seed: seed(), sex: 'male', age: 42, hair: { style: 'curlytop', beard: 'short' } }, mood: { name: 'grin' } }),
 ]
 const files = process.argv.slice(2)
-if (files.length && files.length !== 8) throw new Error('Supply all eight cast sheets, or none for the provisional sample.')
-const first = files.length ? files.map(path => readCharacter(readFileSync(path, 'utf8'))) : varied()
+const samples = files.length === 1 && files[0] === '--samples'
+if (files.length && !samples && files.length !== 8) throw new Error('Supply eight sheets, --samples or no arguments.')
+const first = samples ? varied() : files.length ? files.map(path => readCharacter(readFileSync(path, 'utf8'))) : cast.map(c => c.character)
 const random = createRng(74, 'export.unselected')
 const next = Array.from({ length: 12 }, () => createCharacter({ person: { seed: Math.floor(random.next() * 2 ** 32) } }))
 const results: object[] = []
 const source = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
-const meta = { source, package: process.version, platform: process.platform, arch: process.arch, validator: validator.version(), cast: files.length > 0, files, expected: 'zero errors and only free clips', results }
+const meta = { source, package: process.version, platform: process.platform, arch: process.arch, validator: validator.version(), cast: cast.map(c => c.id), files, expected: 'zero errors and only free clips', results }
 const model = readCharacter(readFileSync('src/character/samples/character-1.json', 'utf8'))
 delete model.mood
-async function check(stem: string, sheet: Character, options: ExportOptions, keep: boolean) {
+async function check(stem: string, sheet: Character, options?: ExportOptions, keep = true) {
   const path = folder + '/' + stem, json = writeCharacter(sheet)
   writeFileSync(path + '.character.json', json)
-  const start = performance.now(), { glb, credits, maps } = await exportGLB(json, options)
+  const start = performance.now()
+  const { glb, credits, maps, skipped } = options ? await exportGLB(json, options) : await exportGLB(sheet)
   const ms = Math.round(performance.now() - start)
   const overlap = coincident(glb)
   if (Object.keys(overlap).length) throw new Error('Coincident faces in ' + stem + ' ' + JSON.stringify(overlap))
@@ -52,19 +55,24 @@ async function check(stem: string, sheet: Character, options: ExportOptions, kee
     for (const [key, map] of Object.entries(maps)) writeFileSync(path + '.' + key + '.json', JSON.stringify(map, null, 2))
   }
   const { numErrors, numWarnings, numInfos } = report.issues
-  const row = { stem, seed: sheet.person.seed, options, bytes: glb.length, ms, triangles: report.info.totalTriangleCount, numErrors, numWarnings, numInfos, clips, keep }
+  const row = { stem, seed: sheet.person.seed, options: options ?? null, skipped, bytes: glb.length, ms, triangles: report.info.totalTriangleCount, numErrors, numWarnings, numInfos, clips, keep }
   results.push(row)
   console.log(stem, row.bytes, ms + ' ms', row.triangles, 'triangles', numErrors, 'errors', numWarnings, 'warnings', numInfos, 'info')
   writeFileSync(folder + '/validation.json', JSON.stringify(meta, null, 2))
   if (numErrors || numWarnings) process.exitCode = 1
 }
+// The common path is the unmodified cast sheet, without even an empty options object.
+for (const { id, character } of cast) await check(id, character)
 for (const [i, sheet] of [...first, ...next].entries()) {
-  const stem = (i < 8 ? (files.length ? 'cast' : 'sample') : 'random') + '-' + String(i < 8 ? i + 1 : i - 7).padStart(2, '0')
+  const stem = (i < 8 ? (samples ? 'sample' : 'cast') : 'random') + '-' + String(i < 8 ? i + 1 : i - 7).padStart(2, '0')
   await check(stem, sheet, { expressions: true }, i < 8)
 }
 for (const size of ['close', 'medium', 'far'] as const) for (const expressions of [false, true]) {
   const stem = size === 'close' && !expressions ? 'stand' : size + (expressions ? '-editable' : '-baked')
   await check(stem, model, { size, expressions }, true)
 }
-await check('armsUp', model, { pose: 'armsUp' }, true)
-await check('laugh', { ...model, mood: { name: 'laugh', strength: 1 } }, { expressions: true }, true)
+const member = (id: string) => cast.find(c => c.id === id)!.character
+await check('armsUp', member('clara'), { pose: 'armsUp' })
+await check('medium-oscar', member('oscar'), { size: 'medium' })
+await check('laugh', { ...member('oscar'), mood: { name: 'laugh', strength: 1 } }, { expressions: true })
+if (!samples) await check('sample-01', varied()[0], { expressions: true }) // Cycles neck shadow
