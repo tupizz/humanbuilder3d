@@ -33,11 +33,11 @@ Start a new Codex session and check `/mcp` for `people`.
 ### Claude Code
 
 ```sh
-claude mcp add --transport stdio --scope user people -- node "$PWD/agent/server.ts" "$HOME/Characters"
+claude mcp add --transport stdio --scope local people -- node "$PWD/agent/server.ts" "$HOME/Characters"
 claude mcp get people
 ```
 
-Open a project you trust in Claude Code and check `/mcp` for `people`.
+Start Claude Code in this project and check `/mcp` for `people`.
 
 ### Cursor
 
