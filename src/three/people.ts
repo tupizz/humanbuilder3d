@@ -4,7 +4,7 @@ import { clothesOf, createCharacter, personOf, readCharacter, type Character, ty
 import { MOVES } from '../character/lists.ts'
 import type { Action, Actions, Doing, Flight, Held, Job, Spot, Target, Vec3 } from '../human/act.ts'
 import { changePerson, createPerson, isPerson, type PersonOptions } from '../human/fields.ts'
-import { Mind, placeOf, TICK } from '../human/mind.ts'
+import { Mind, track, TICK } from '../human/mind.ts'
 import type { Shared } from '../motion/moves.ts'
 import { liftOf } from '../body/ease.ts'
 import { forward } from '../body/pose.ts'
@@ -123,7 +123,7 @@ export class Human {
   private mind!: Mind
   private worn!: { person: Person; clothes: Clothes }
   private drawn!: Person
-  private watched?: Look
+  private watched?: () => Vec3
   private removed = false
   private taught!: Promise<void>
   private called?: string
@@ -229,7 +229,7 @@ export class Human {
           const { pose, breath } = human.mind.pose(share), { position, rotation } = forward(rest, pose), from = position[HEAD], back = inverse(rotation[HEAD])
           // the gaze thinks in the space of the resting head
           const seen = (at?: Vec3) => { if (!at) return undefined; const p = human.mind.inside(at); return rotate(back, [p[0] - from[0], p[1] - from[1], p[2] - from[2]]).map((v, k) => v + rest[HEAD][k]) as Point }
-          const target = human.mind.pointing ?? human.watched, at = target && (target instanceof THREE.Object3D ? (target.getWorldPosition(here).toArray() as Vec3) : placeOf(target)), viewer = camera && (camera.getWorldPosition(here).toArray() as Vec3)
+          const at = human.mind.pointing ?? human.watched?.(), viewer = camera && (camera.getWorldPosition(here).toArray() as Vec3)
           const look = gaze!.advance(seconds, { viewer: seen(viewer), finger: seen(at) }, feelings.advance(seconds))
           shown.pose({ ...pose, rotations: turnHead(pose.rotations, look.head) }, { belly: breath, ribs: breath })
           shown.look(look)
@@ -264,6 +264,7 @@ export class Human {
   get clothes(): Clothes { return this.worn.clothes }
   /**
    * All of them as they are now, for a file or a link: their name, body, clothes, what their face shows and what they go on doing. Where they stand, and a walk to some place, belong to the scene.
+   * A wave keeps its width. Its hand and walking speed, the turn in a conversation and a pointing target belong to the scene.
    * It throws a `CharacterError` for somebody made from a record with values that no character may have.
    * @example localStorage.setItem('ana', writeCharacter(ana.character))
    */
@@ -317,11 +318,9 @@ export class Human {
   /** Eyes and head follow a target. `null` gives them back to the person. */
   look(at: Look | null): void {
     void this.living
-    if (at && !(at instanceof THREE.Object3D)) {
-      const place = placeOf(at)
-      if (!Array.isArray(place) || place.length !== 3 || !place.every(Number.isFinite)) throw new TypeError('look needs [x, y, z] in meters, somebody with an `at`, an Object3D, or null.')
-    }
-    this.watched = at ?? undefined
+    if (!at) { this.watched = undefined; return }
+    const here = new THREE.Vector3()
+    this.watched = track(at instanceof THREE.Object3D ? { get at() { return at.getWorldPosition(here).toArray() as Vec3 } } : at, 'look')
   }
   /**
    * Shows on their face how they feel, from there on: `'calm'`, `'smile'`, `'grin'`, `'laugh'`, `'attention'`, `'doubt'`, `'worry'` or `'tired'`, from 0 to 1 strong. `null` gives the face back its rest.
@@ -468,10 +467,11 @@ export class People {
 
   /**
    * Gets the data of a movement before the first order for it. Walking and running are here from the start.
-   * Without this the first `do('crouch')` or `do('stairs')` gets it, and the person stands until it is here.
+   * Use `'gesture'` for all three gestures or load `'wave'`, `'talk'` or `'point'` separately.
+   * The first order for a movement also loads any data it needs.
    * @example await people.bring('crouch')
    */
-  bring(what: 'stairs' | 'crouch'): Promise<void> {
+  bring(what: 'stairs' | 'crouch' | 'gesture' | 'wave' | 'talk' | 'point'): Promise<void> {
     this.open()
     return this.shop.movement.bring(what)
   }
