@@ -7,6 +7,7 @@ import { rings } from '../../src/clothes/cut.ts'
 import { dressLayers } from '../../src/clothes/layers.ts'
 import type { Style } from '../../src/clothes/style.ts'
 import { outside } from '../../src/levels/thin.ts'
+import { vertexNormals } from '../../src/person/part.ts'
 import { createPerson } from '../../src/person/person.ts'
 import { shapeWhole } from '../../src/person/whole.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
@@ -15,7 +16,7 @@ import { base, cut, data, plan } from '../levels/people.ts'
 
 const design = patterns(data, cut)
 const shapes = [0, 1].flatMap((sex) => [0.16, 0.42].map((fat) => shapeWhole(data, base, plan, createPerson(17, { sex, fat, age: 36 }))))
-function collapse(name: string, positions: Float32Array[], lists: Uint32Array[], targets: number[], hems: number[][] = [], folds: number[][] = []) {
+function collapse(name: string, positions: Float32Array[], lists: Uint32Array[], targets: number[], hems: number[][] = [], folds: number[][] = [], full?: Uint32Array, band?: Uint8Array) {
   const count = positions[0].length / 3
   return targets.map((target, level) => {
     const idx = lists[level]
@@ -36,10 +37,32 @@ function collapse(name: string, positions: Float32Array[], lists: Uint32Array[],
         const { body, measures } = shapeWhole(data, base, plan, createPerson(17, { sex, age: 55, height }))
         return outfit(design({ long: true, short: false, shoe: 'plain', sock: undefined }), body, measures).shirt.positions
       })) : []
-    const { onto, left } = reduce({ tri, count, shapes: [...positions, ...extra], weight: new Float64Array(count).fill(1), chains, chainWeight: 0.8, keep, target, slim: 0.012, turn: 0.02, long: level === targets.length - 1 ? 0.16 : 0.078 })
-    console.log(name, level, left)
-    const root = (v: number): number => onto[v] === v ? v : root(onto[v])
-    return Uint16Array.from({ length: count }, (_, v) => root(v))
+    const normals: Float32Array[] = []
+    if (extra.length && full) {
+      // A tight turn can also reverse the normal within a single row.
+      // Check the full normals used by the renderer, including the lining.
+      const probes = [7, 76, 101].map(seed => {
+        const { body, measures } = shapeWhole(data, base, plan, createPerson(seed))
+        return outfit(design({ long: true, short: false, shoe: 'plain', sock: undefined }), body, measures).shirt.positions
+      })
+      for (const p of [...positions, ...extra, ...probes]) normals.push(vertexNormals(p, full))
+    }
+    // Pin opposing stitches and retry with the same triangle budget.
+    for (;;) {
+      const { onto, left } = reduce({ tri, count, shapes: [...positions, ...extra], weight: new Float64Array(count).fill(1), chains, chainWeight: 0.8, keep, target, slim: 0.012, turn: 0.02, long: level === targets.length - 1 ? 0.16 : 0.078 })
+      const root = (v: number): number => onto[v] === v ? v : root(onto[v])
+      const map = Uint16Array.from({ length: count }, (_, v) => root(v))
+      const prior = keep.size
+      if (normals.length && band) for (let v = 0; v < band.length; v++) {
+        if (!band[v] || v === map[v]) continue
+        const a = 3 * v, b = 3 * map[v]
+        if (normals.some(n => n[a] * n[b] + n[a + 1] * n[b + 1] + n[a + 2] * n[b + 2] < 0)) keep.add(v)
+      }
+      if (prior === keep.size) {
+        console.log(name, level, left)
+        return map
+      }
+    }
   })
 }
 
@@ -92,7 +115,7 @@ if (import.meta.main) {
         }
       }
     }
-    bake(name, garments.map((g) => g.positions), targets.map((_, i) => outside(g, g.indices, name === 'long' ? Math.min(1, i) : i + 1)), [...targets], name === 'long' ? g.hems : [], folds)
+    bake(name, garments.map((g) => g.positions), targets.map((_, i) => outside(g, g.indices, name === 'long' ? Math.min(1, i) : i + 1)), [...targets], name === 'long' ? g.hems : [], folds, g.indices, g.band)
   }
   for (const [name, short, shoe, sock] of [['ankles', false, 'plain', 'low'], ['calves', true, 'plain', 'high'], ['covered', false, 'plain', 'high'], ['above', true, 'boot', 'high']] as const) {
     const style: Style = { long: false, shoe, short, sock }

@@ -17,6 +17,13 @@ test('a front stitch on the folded collar still faces out on the lightest shirt'
     const maps = garmentLevels(worn, [map, map]).shirt
     const light = reducedCloth(g, g.indices, maps, true)[1]
     const N = vertexNormals(g.positions, g.indices), coarse = vertexNormals(g.positions, light)
+    const far = maps[1]
+    for (let v = 0; v < far.length; v++) {
+      if (!g.band[v] || far[v] === v) continue
+      const a = v * 3, b = far[v] * 3
+      const dot = N[a] * N[b] + N[a + 1] * N[b + 1] + N[a + 2] * N[b + 2]
+      expect.soft(dot, 'seed ' + seed + ', merge ' + v + ' into ' + far[v]).toBeGreaterThanOrEqual(0)
+    }
     const collar = [...new Set(light)].filter(v => g.band[v] && coarse[v * 3 + 2] > 0.5)
     expect(collar.length).toBeGreaterThan(0)
     for (const v of collar) {
