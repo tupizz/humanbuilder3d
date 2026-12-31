@@ -27,6 +27,8 @@ const SPEED = 'Left out, this person walks and runs at their own pace.'
 export const MOVES = {
   walk: { about: 'Walks ahead.', data: ['gait.json', 'steps.json'], options: { speed: { range: [0.2, 2.5], unit: 'm/s', about: SPEED } } },
   run: { about: 'Runs ahead.', data: ['gait.json', 'run.json', 'steps.json'], options: { speed: { range: [0.2, 7], unit: 'm/s', about: SPEED } } },
+  wave: { about: 'Greets with one hand.', data: ['wave.json'], options: { width: { range: [0, 1], unit: '', about: 'From a small wave to a broad one.' } } },
+  talk: { about: 'Gestures while speaking.', data: ['talk.json'], options: {} },
   crouch: { about: 'Goes down and stays there.', data: ['acts.json'], options: { depth: { range: [0, 1], unit: '', about: 'How far down. Left out, all the way.' } } },
 } as const satisfies Record<string, { about: string; data: readonly CurveFile[]; options: Record<string, Option> }>
 

@@ -15,7 +15,7 @@ export const notices = (onPage: boolean): string => `${partsOf(onPage).map(text)
 
 const NAMES: Record<string, string> = {
   'anton.txt': 'Anton', 'bricolage-grotesque.txt': 'Bricolage Grotesque', LICENSE: 'humanbuilder3d', NOTICE: 'Notice', 'THIRD_PARTY.md': 'Where the data comes from',
-  'cc-by-4.0.txt': 'Creative Commons Attribution 4.0', 'data.txt': 'Open data', 'gnm-head.txt': 'GNM Head', 'mhr.txt': 'MHR', 'three.txt': 'three.js', 'LICENSE-staystill.txt': 'StayStill', 'LICENSE-CMU.txt': 'CMU motion capture',
+  'cc-by-4.0.txt': 'Creative Commons Attribution 4.0', 'data.txt': 'Open data', 'gnm-head.txt': 'GNM Head', 'mhr.txt': 'MHR', 'three.txt': 'three.js', 'LICENSE-staystill.txt': 'StayStill', 'LICENSE-CMU.txt': 'CMU motion capture', 'LICENSE-Bath.txt': 'Pointing of 23 people', 'LICENSE-Rocketbox.txt': 'Microsoft Rocketbox',
 }
 const base = (file: string) => file.split('/').pop()!
 const safe = (words: string) => words.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')

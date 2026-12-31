@@ -21,6 +21,12 @@ export interface Actions {
   walk: { to?: Target; heading?: number; speed?: number }
   /** The same, running. */
   run: { to?: Target; heading?: number; speed?: number }
+  /** Waves until stopped or replaced. Width goes from 0 (small) to 1 (broad). Give a walking speed in m/s or continue an existing walk. At the destination the feet stop and the wave continues. */
+  wave: { width?: number; side?: 'left' | 'right'; speed?: number }
+  /** Points until stopped or replaced. Reads the target in world coordinates on each tick and turns to follow it. */
+  point: { to: Target }
+  /** Gestures while talking until stopped or replaced. Start two people together with turns 0 and 1 to let them take turns. */
+  talk: { turn?: number }
   /** Turns on the spot toward a direction or a place. */
   turn: { to: Target | number }
   /** Goes down and stays there until told otherwise. `depth` from 0 to 1. Not with something in their hands. */
@@ -46,7 +52,7 @@ export type Doing = 'stand' | 'walk' | 'run' | 'up' | 'down' | 'crouch'
 export interface Job {
   readonly action: Action
   readonly status: 'running' | 'done' | 'interrupted'
-  /** Resolves with how it ended, and never rejects. Walking in a direction and crouching only end when something else begins. */
+  /** Resolves with how the order ended and never rejects. Walking or running in a direction, crouching, waving, talking and pointing continue until stopped or replaced. */
   readonly done: Promise<'done' | 'interrupted'>
   /** Why it could not be done: the files it needs did not come, and asking again asks for them again, or they could not get to the place. It ended as `'interrupted'`. */
   readonly error?: Error
