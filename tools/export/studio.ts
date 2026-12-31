@@ -147,7 +147,8 @@ async function comparisons(mode: string) {
     }
   }
   const portraits = mode === 'hair' || mode === 'sweep' || mode === 'measure'
-  const views = portraits ? hair.spec.beard === 'none' ? ['face'] : ['beard', 'face', 'far'] : ['full', 'face']
+  const views = mode === 'faces' || (portraits && hair.spec.beard === 'none') ? ['face']
+    : portraits ? ['beard', 'face', 'far'] : ['full', 'face']
   const poses: Record<string, typeof reference> = {}
   for (const light of mode === 'measure' || mode === 'sweep' ? [] : ['studio', 'neutral']) {
     if (light === 'neutral') {
@@ -166,7 +167,7 @@ async function comparisons(mode: string) {
     }
     for (const view of views) {
       frame(view)
-      if (light === 'studio' && portraits) poses[view] = { ...reference, camera: {
+      if (light === 'studio' && (portraits || mode === 'faces')) poses[view] = { ...reference, camera: {
         position: camera.position.toArray(), quaternion: camera.quaternion.toArray(), fov: camera.fov,
       } }
       for (const [index, subject] of subjects.entries()) {

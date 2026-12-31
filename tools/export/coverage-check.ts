@@ -8,7 +8,7 @@ const csv = ['file,light,cm,page,before,now,absoluteGap,mustachePage,mustacheBef
 const baseline = process.argv.includes('--baseline')
 for (const [view, cm] of [['beard', 19], ['face', 40], ['far', 120]] as const) {
   const gaps = []
-  for (const name of names) {
+  for (const name of baseline ? names : [...names, 'salt-pepper']) {
     const rows: Row[] = JSON.parse(readFileSync('out/pr/' + name + (baseline ? '-sweep' : '-hair') + '.json', 'utf8'))
     const sources = rows.filter(row => row.view === view && (!baseline || row.source === 'page' || row.cutoff === 0.32))
     if (baseline) sources.push(sources[1])
@@ -19,7 +19,8 @@ for (const [view, cm] of [['beard', 19], ['face', 40], ['far', 120]] as const) {
     }
     const [page, , now] = sources
     const gap = Math.abs(page.skin - now.skin)
-    gaps.push(gap)
+    if (names.includes(name)) gaps.push(gap)
+    else if (gap > 10) process.exitCode = 1
     const numbers = [...sources.map(s => s.skin), gap, ...page.scores.flatMap((_, i) => sources.map(s => s.scores[i].skin))]
     for (const light of ['studio', 'neutral']) {
       const file = [name, light, view].join('-') + '.png'
