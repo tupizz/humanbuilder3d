@@ -1,6 +1,6 @@
 /** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
-import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionLocal, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionLocal, positionView, smoothstep, step, texture, uniform, varying, vec2, vec3 } from 'three/tsl'
 import { SHOE_VERTICES } from '../body/shoe.ts'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { closeShirt, garmentLevels, layerLevels, reducedCloth } from '../clothes/levels.ts'
@@ -8,9 +8,9 @@ import { PATTERNS, type PatternName } from '../character/lists.ts'
 import { resizeShoes, type Layer } from '../clothes/footwear.ts'
 import { legOpening, neckBones, neckFold } from '../clothes/finish.ts'
 import { separate, underShorts } from '../clothes/bend.ts'
-import { grainOf, grainPlanes } from '../clothes/grain.ts'
+import { grainOf, grainPlanes, shoulderCourse } from '../clothes/grain.ts'
 import { vertexNormals } from '../person/part.ts'
-import { everyShare, type Garment } from '../clothes/drape.ts'
+import { at as joint, everyShare, type Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, partOf, type Moves, type Part } from '../clothes/moves.ts'
 import { creased, tailoring, type Outfit } from '../clothes/outfit.ts'
 import { SHIRTS, TROUSERS } from '../clothes/colors.ts'
@@ -149,11 +149,11 @@ export function printShoe(material: THREE.MeshStandardNodeMaterial, geometry: TH
 
 function printed(material: THREE.MeshStandardNodeMaterial, style: ReturnType<typeof printIndex>, angle: F, repeats: number, y: F, grain?: THREE.Node<'vec4'>, plain: F = float(0), legs = false) {
   const ink = uniform(material.color)
-  const bars = (theta: F, n: number, v: F) => {
-    const u = theta.mul(n * 0.061 / TURN)
+  const bars = (theta: F, n: number, v: F, across?: F, along = v) => {
+    const u = across ?? theta.mul(n * 0.061 / TURN)
     const broad = stripe(v, 0.064, 0.2).mul(0.83).add(stripe(v.add(0.014), 0.064, 0.04).mul(0.64))
     const plaid = (a: F, wrap = 0) => stripe(a, 0.061, 0.32, wrap).mul(0.31).add(stripe(a.add(0.016), 0.061, 0.046, wrap).mul(0.55))
-    const checks = plaid(u, n).add(plaid(v)).min(1)
+    const checks = plaid(u, across ? 0 : n).add(plaid(along)).min(1)
     const block = stripe(v.sub(0.131 * 0.425), 0.425, 0.262).oneMinus().mul(0.66)
     return broad.mul(style.equal(1).toFloat()).add(checks.mul(style.equal(2).toFloat())).add(block.mul(style.equal(3).toFloat()))
   }
@@ -163,8 +163,16 @@ function printed(material: THREE.MeshStandardNodeMaterial, style: ReturnType<typ
     const plane = attribute<'vec4'>('course', 'vec4')
     let correction = plane.xyz.dot(positionLocal).add(plane.w).sub(length).mul(0.5).clamp(-0.002, 0.002)
     if (!legs) correction = correction.mul(smoothstep(0.06, 0.32, grain.z.sub(0.5).abs()))
-    amount = bars(angle, repeats, y.add(correction))
-    if (!legs) {
+    if (legs) amount = bars(angle, repeats, y.add(correction))
+    else {
+      // Keep columns parallel on the chest and back. Only the side
+      // panels wrap around the body, where depth replaces width.
+      const rest = attribute<'vec3'>('rest', 'vec3')
+      const along = attribute<'vec3'>('cut', 'vec3').y
+      const side = smoothstep(0.1, 0.19, rest.x.abs()).mul(smoothstep(0, 0.045, along.sub(y)).oneMinus())
+      const around = side.mul(float(0.1).sub(rest.z.abs()).max(0))
+      const across = rest.x.add(rest.x.sign().mul(around))
+      amount = bars(angle, repeats, y.add(correction), across, along.add(correction))
       // Filter each panel before crossing the armhole. Derivatives of a
       // mixed coordinate would average out the pattern along the seam.
       const sleeve = bars(atan(grain.w.add(1), grain.y), 6, grain.x.add(correction))
@@ -187,7 +195,8 @@ function woven(color: number, height: Height, turned: boolean, legs = false): Cl
   const material = new ClothMaterial({ roughness: 0.92, side: THREE.DoubleSide, sheen: 0.35, sheenRoughness: 0.55 })
   colorCloth(material, color)
   material.specularIntensity = 0.5
-  const at = attribute<'vec3'>('rest', 'vec3'), cut = attribute<'vec3'>('cut', 'vec3'), edge = cut.x, trunk = cut.y
+  const at = attribute<'vec3'>('rest', 'vec3'), cut = attribute<'vec3'>('cut', 'vec3'), edge = cut.x
+  const grain = attribute<'vec4'>('grain', 'vec4'), trunk = varying(smoothstep(0.1, 0.5, grain.z).oneMinus())
   const seam = (at: V3, edge: F, trunk: F) => {
     if (!turned) return height(at, edge, trunk)
     const roll = edge.sub(0.008).div(0.008).pow2().negate().exp().mul(0.0018)
@@ -201,7 +210,6 @@ function woven(color: number, height: Height, turned: boolean, legs = false): Cl
   const thread = at.mul(TURN / 0.0016), facing = at.dFdx().cross(at.dFdy()).normalize().abs().pow(8).toVar(), wave = thread.sin().toVar(), fast = thread.fwidth().toVar()
   const seen = (a: F, b: F) => smoothstep(TURN / 4, TURN / 2, a.add(b)).oneMinus()
   const weave = facing.x.mul(wave.y).mul(wave.z).mul(seen(fast.y, fast.z)).add(facing.y.mul(wave.x).mul(wave.z).mul(seen(fast.x, fast.z))).add(facing.z.mul(wave.x).mul(wave.y).mul(seen(fast.x, fast.y))).div(facing.x.add(facing.y).add(facing.z))
-  const grain = attribute<'vec4'>('grain', 'vec4')
   // Cuts get their own wardrobe. The plain one never needs the extra
   // seams, ribbing, band relief or turned cuff of a long sleeve or shorts.
   let plain: F = float(0), light = weave.mul(0.06).oneMinus()
@@ -250,8 +258,15 @@ function sheet(g: Garment, wornBy: Outfit, indices: Uint32Array, material: THREE
   const course = grainPlanes(g.positions, grain)
   const plane = new THREE.BufferAttribute(course.planes, 4).setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('course', plane)
-  // distance to the hem, share of the trunk, and whether it is the outer side
-  geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
+  // The arm share is already in grain.z. Reuse its old channel for plaid.
+  const shoulder = wornBy.rest[joint('upperarm_l')]
+  const cut = new Float32Array(count * 3)
+  for (let v = 0; v < count; v++) {
+    cut[3 * v] = g.fromEdge[v]
+    if (g === wornBy.shirt) cut[3 * v + 1] = shoulderCourse(g.positions[3 * v + 1], g.positions[3 * v + 2], shoulder)
+    cut[3 * v + 2] = +(v < g.outer)
+  }
+  geometry.setAttribute('cut', new THREE.BufferAttribute(cut, 3))
   boned(geometry, g.skinIndex, g.skinWeight)
   if (ontos.some((onto) => onto.length !== g.positions.length / 3)) throw new Error('The levels were made for clothes of another cut: run tools/levels/bake.ts again.')
   const cutOf = ({ positions, indices, worn }: Drawn) => { const like = { ...g, positions, indices }; return { like, lists: [g === wornBy.shirt ? closeShirt(wornBy) : worn, ...reducedCloth(like, worn, ontos, g === wornBy.shirt && wornBy.long)], face: facing(like), parts: [] as (Part | undefined)[] } }

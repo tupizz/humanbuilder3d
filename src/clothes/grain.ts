@@ -2,6 +2,13 @@
 import type { Vec3 } from '../person/vec.ts'
 import { at, smooth, type Garment } from './drape.ts'
 
+/** A horizontal course travels over the shoulder even where height hardly
+ * changes. Unfold front and back towards the shoulder joint at the ridge. */
+export function shoulderCourse(y: number, z: number, shoulder: Vec3) {
+  const turn = smooth(shoulder[1] - 0.085, shoulder[1] + 0.045, y)
+  return y + turn * 0.82 * Math.max(0, 0.104 - Math.abs(z - shoulder[2]))
+}
+
 export function grainOf(g: Garment, rest: Vec3[], full: boolean, legs: boolean) {
   const hip = rest[at('thigh_l')], knee = rest[at('calf_l')], ankle = rest[at('foot_l')]
   const shoulder = rest[at('upperarm_l')], elbow = rest[at('lowerarm_l')], wrist = rest[at('hand_l')]
