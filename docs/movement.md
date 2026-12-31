@@ -503,7 +503,7 @@ The player receives joint angles and wrist height relative to arm length.
 | --- | --- | --- | --- |
 | Small wave | Raise one forearm in about 0.6 s. Start the shoulder, elbow and wrist 50 ms apart. | The open palm faces the other person at about shoulder height. Bend the elbow about 110°, sweep the forearm 6° each way and let the wrist follow. | Lower over about 0.65 s, with a pause before the next greeting. Both feet stay down at rest. |
 | Broad wave | Lift the elbow out to the side over 0.7 s. | Hand at eye level or higher, fingers up, 12° to 20° each way near 1 Hz. The chest follows by a few degrees. | Same release. On the move, keep the other arm swinging and let the walking engine place both feet. A reference walk at 1.31 m/s takes 117 steps/min, 1.35 m per stride and about 60% of the stride on each foot. |
-| Point | Look at the world target, turn the head, start the nearer arm about 0.2 s after the eyes. | Reach in about 0.65 s, elbow 8° to 20° short of straight. Keep the index finger extended as the others close. Aim the ray along the index finger within 5° for a target ahead. | Hold while asked. Retract over about 0.7 s. Turn the feet first if the target lies behind. Stand on both feet through the reach. |
+| Point | Look at the world target, turn the head and start the nearer arm a median 0.16 s later. | Reach in about 0.74 s with the elbow typically 11° short of straight. Keep the index extended as the other fingers close. Aim the fingertip within 4.1° of the line from the eye to the target. | Hold while asked. Retract over about 0.79 s. Turn the feet first if the target lies behind. Stand on both feet through the reach. |
 | Talk | Take about 0.5 s to bring a hand forward from rest. | Alternate irregular turns, about 2 to 5 s each. Vary the active hand, the number of beats, palm direction, width and height. Bend the elbow about 55° to 105°. A listener can nod. | Give the hands time to settle before the next turn. Keep both feet down and the weight between them. |
 | Run | Accelerate through walking steps. Cross near speed squared divided by gravity and leg length of 0.5. | At 2.5, 3.5 and 4.5 m/s aim for 162, 171 and 183 steps/min, strides of 1.86, 2.46 and 2.96 m and peak knee bends of 94°, 109° and 119°. Contact at the first two speeds lasts 263 and 221 ms. Aim for 7° of forward lean at 3.4 m/s. | Brake through shorter steps, walk out and settle. Compare the whole sequence with the current run, including the first and last footfalls. |
 
@@ -553,7 +553,7 @@ The next gesture starts during the release of the last one.
 The hand has extra room beside the thigh as the walker brakes, independently of the command clock.
 In `tools/free-moves/response.ts` we interrupt the same wave at ticks 78 and 320 while standing and walking at 1.31 m/s.
 Response means the first difference above 1° at any measured arm joint against continuing the same wave or just stopping it.
-The first response to a stop came after 83 ms, the other hand started waving after 83 to 100 ms, pointing after 500 ms and a conversation after 650 ms.
+The first response to a stop came after 83 ms, the other hand started waving after 83 to 100 ms, pointing after 400 ms and a conversation after 650 ms.
 The walker came to a stop in 1.78 to 1.90 s.
 
 ### Reduced gesture files
@@ -643,7 +643,10 @@ Keep no trial or participant identifiers or individual curves.
     "clavicle": [4, 6, 9],
     "chest": [2, 4, 8],
     "headShare": [0.2, 0.3, 0.5],
-    "clearance": [0.05, 0.09, 0.12]
+    "clearance": [0.05, 0.09, 0.12],
+    "chestLine": { "min": 0, "max": 70, "intercept": -5, "slope": 0.1 },
+    "eyeError": [1, 2, 4],
+    "index": { "up": 7, "out": -4 }
   }
 }
 ```
@@ -652,7 +655,8 @@ Each triple is `[low, median, high]` in ascending order.
 Summarise valid trials within each person before taking the range and median across people.
 Document exclusions and the definition of the range with the source.
 A fixed value repeats three times.
-For each quantity, the seed selects a position in either half of its range with equal probability.
+For timing, joint angles and head share the seed selects a position in either half of the range with equal probability.
+The solver uses the median of `eyeError` as its aim and the range as a check on the resulting poses.
 All curve samples use the same percentile so progress stays monotone.
 
 | Field | Definition |
@@ -664,8 +668,11 @@ All curve samples use the same percentile so progress stays monotone.
 | `elbow` | Degrees of flexion at the hold, 0 straight to 145 bent. |
 | `clavicle` | Degrees of horizontal clavicle swing relative to the chest, positive forward on either side, from -90 to 90. Remove chest rotation first. |
 | `chest` | Degrees of yaw relative to the pelvis from rest to hold, positive towards the reaching side, from -45 to 45. Mirror right reaches before combining the trials. |
+| `chestLine` | Optional linear fit of chest yaw to target azimuth. Measure both in degrees towards the pointing side, with zero azimuth ahead of the pelvis. Clamp azimuth to `[min, max]` before multiplying by `slope` and adding `intercept`. Add the person's draw from `chest` minus its median. Without this fit the draw applies directly. |
+| `eyeError` | Optional unsigned angle in degrees between the eye-to-tip and eye-to-target rays. Its presence selects fingertip aiming. Files without it use the index axis. |
+| `index` | Median index direction relative to the target in degrees for fingertip aiming. Positive `up` raises the tip and positive `out` turns it towards the pointing side. Both default to zero. |
 | `headShare` | Fraction from 0 to 1 of the target azimuth covered by the head relative to the pelvis before the gaze overlay. Skip near-zero azimuths when estimating this ratio. |
-| `clearance` | Minimum space in metres left between fingertip and target, zero or positive. Convert millimetres to metres. For close targets the solver reserves the person's hand length beyond the wrist and increases elbow bend up to the joint limit. Distant targets keep the measured bend. |
+| `clearance` | Minimum space in metres left between fingertip and target, zero or positive. Convert millimetres to metres. For close targets the solver reserves the hand length beyond the wrist and increases elbow bend up to the joint limit. Fingertip aiming adds 10% of hand length for the pad. Distant targets keep the measured bend. |
 
 **Do not include `presentation` in a file of group measurements.**
 A file made from a single guide take uses the same ranges with fixed values and a `presentation` block to preserve the shape of that take around its final pose.
@@ -717,7 +724,7 @@ Cameras followed the body without markers at 100 Hz, and markers followed the ha
 `tools/free-moves/people.ts` reads six trials per person, 138 in all, and checks every file against its checksum.
 
 The player always points with the arm on the side of the target, so we left out 15 reaches across the body.
-For each quantity we took the median of a person's trials first and then the 10%, 50% and 90% points of the people.
+For each range we took the median of each person's trials first and then the 10%, 50% and 90% points across people.
 
 | Quantity | 10% | Median | 90% | Trials, people |
 | --- | --- | --- | --- | --- |
@@ -737,12 +744,12 @@ For each quantity we took the median of a person's trials first and then the 10%
 - In 18 of the 123 reaches the elbow stayed bent by 45° or more, with the hand near the face. A range that joined both ways of pointing would draw elbows that few people showed, so `elbow` describes the straight reach alone.
 - In 16 reaches the arm was already bent at the start. They do not count for the curve of the rise, which comes from 107.
 - We smoothed the speed of the hand along the curve, with zero speed at both ends. Between two of its 41 points the speed changes by less than 9% of its peak.
-Each person draws their own times and angles from the seed, so two people do not point in the same way.
-
-Two results do not fit in the file yet.
 
 **The chest follows the target.**
-Its turn on the pelvis, positive towards the pointing side, is close to -6.4° + 0.105 times the azimuth of the target in degrees, for targets from 0° to 75° on that side.
+The fit is `-6.38 + 0.1051 × azimuth`, in degrees towards the pointing arm.
+One pair of median angles per person and panel column gives each cell equal weight.
+At each tick the player reads the target direction relative to the pelvis, clamps the angle to -3° through 76° and adds the same seeded offset to the fitted turn.
+A target more than 76° off centre at the start prompts a turn before the reach.
 The median person turned it -5.5° for the centre column, -2.1° at 38° and 1.0° at 69°.
 The line comes from 123 reaches by 23 people.
 For people left out of the fit, half of the errors were within 1.5° and the RMS error was 2.5°, against 3.8° with one value for every target.
@@ -751,7 +758,24 @@ For people left out of the fit, half of the errors were within 1.5° and the RMS
 In the straight reaches the fingertip was 2.1° off the line from the eye to the target, with 1.0° to 4.1° for the middle 80% of the people (84 reaches, 19 people).
 The finger itself pointed 10.0° off the target (5.3° to 19.5°, 105 reaches, 22 people).
 It pointed 7.6° above it (-0.2° to 16.3°) and 4.1° towards the middle of the body (1.4° to 9.8°).
-The player aims the finger instead.
+Bath reports the eye position from the glasses (`CYCLOPS`).
+On our rig the solver uses the eye on the side of the pointing arm.
+It intersects the sight line with a sphere centred on the shoulder whose radius is the distance to the fingertip at the selected elbow bend.
+It adjusts the shoulder, turns the wrist towards the median index direction and refines the shoulder again as the collarbone moves.
+It estimates the pad beyond the last joint at 80% of the length of the preceding phalanx, as in the hand contact solver.
+The test locates the tip independently on the deformed skin.
+
+The measured miss has no sign.
+We place the fingertip below the line to leave the target visible.
+The gaze controller raises the eyes when looking up, so we fade that margin between 8° and 24° of elevation.
+The choice of eye, direction of the miss, fade and allowance for the pad on a close reach are engineering choices.
+
+To regenerate just the pointing file on the Mac, run these commands from the project root with `RECORDINGS` set to the folder containing `SHA256.txt`.
+
+```sh
+node tools/free-moves/people.ts "$RECORDINGS" out/reduced point
+cmp out/reduced/point.json src/motion/real/data/point.json
+```
 
 ### Recordings we looked at for waving and talking
 
@@ -780,14 +804,29 @@ The time is measured from the order to the highest wrist position, including the
 | Broad wave | 1.57 s | 98.6% to 107.9% | 44.1° |
 | Talk | 1.54 s | 67.4% to 78.1% | 91.5° |
 
-With six targets per person, 4 m ahead and 2.3 m to either side, the largest pointing error at 1.5 s was 0.02°.
-The elbow kept between 5.1° and 20.4° of bend, with a median of 10.2°.
-The targets were at heights of 0.6, 1.5 and 2.4 m.
-A separate test checks the order of the eye, head and shoulder responses against the same people at rest.
+We tested all 24 bodies against six targets 4 m ahead, 2.3 m to either side and 0.6, 1.5 or 2.4 m high.
+At 1.5 s we measured the angle between two rays from the same eye, one through the skinned fingertip and one to the target.
+With the gaze overlay applied, the median fell from 15.26° to 2.08°.
+The maximum fell from 19.37° to 3.09°.
+The index axis itself missed by a median 9.41°.
+Elbow bend ranged from 5.07° to 20.35°, wrist bend from -12.55° to -5.79° and wrist deviation from -8.47° to 6.60°.
+`sh tools/free-moves/pair.sh` uses the same sensor on this branch and on `d92eed7730`, which already includes the gaze delay.
+`sh tools/free-moves/aim-film.sh` then shows four clothed people at 60 Hz.
+In the rear view the white ring marks the closest point on the sight line and the gold dot marks the fingertip.
+All 24 people moved their eyes before their heads and their heads before their arms.
+We compare each with the same person at rest at 60 Hz.
+The first changes above 0.5° of eye yaw, 0.2° of head yaw and 0.003 radians of shoulder flexion appeared in that order, with no ties.
 In `tools/free-moves/tracking.ts` we lower a target 4 m ahead and 2.6 m to either side, with all 24 people.
-From 1.2 s until 4 s, the largest error of either eye after applying the gaze controller was 0.612°.
-At 1.5 s the chest had turned between 3.0° away from the target and 0.8° towards it.
-The arm player caps retargeted angular speeds at 1.45 times the fastest sample of that channel for the action.
+From 1.2 s until 4 s, the largest error of either eye after applying the gaze controller was 0.801°.
+At 1.5 s the chest faced 0.22° to 4.08° away from the pointing side relative to the pelvis.
+
+We also checked the fingertip on all 24 bodies while moving the target and at the hold for five other targets.
+The largest miss was 2.82° on the moving target, 2.37° at floor level, 3.76° overhead, 3.44° far to the side and 2.28° near the centre.
+At the near target, 0.77 m ahead and 0.32 m to one side, the miss stayed below 2.22°.
+The tip remained at least 13 mm short of the target in distance from the eye.
+
+For takes, the arm player caps angular speeds at 1.45 times the fastest sample of that channel for the action.
+For group measurements we compare the peak normalised hand speed with the slope of the progress curve.
 The test measures the result, including the release, against a limit of 1.5.
 Pronation stops at 82° and wrist flexion and extension at 60°.
 For a hanging hand, the space beside the thigh now allows 56% of the length of the hand, with a minimum of 100 mm.
@@ -800,17 +839,27 @@ The test follows both through the stop.
 The full matrix uses 920,760 frames.
 The table gives maxima across each group of 480 starts.
 
-| Action | Foot drift, mm | Into floor, mm | Largest acceleration, g |
+| Action | Foot drift, mm | Into floor, mm | Largest change in acceleration per tick, g |
 | --- | --- | --- | --- |
 | Small wave | 0.101 | 0.001 | 19.50 |
 | Broad wave | 0.101 | 0.001 | 19.91 |
 | Wave while walking | 2.94 | 0.022 | 38.14 |
-| Point | 0.101 | 0.001 | 1.50 |
+| Point | 0.101 | 0.001 | 1.40 |
 | Talk | 0.101 | 0.001 | 16.91 |
+
+The last column is the `jolt g` check in `src/motion/rules.ts`.
+For pointing we also measured linear acceleration at the wrist from the second difference of position at 60 Hz.
+The median of the 480 peaks rose from 1.44 g to 1.68 g and the maximum from 2.62 g to 2.71 g.
+The change per tick peaked at 1.40 g.
+
+We reran the pointing column alone with `POINT_ONLY=1 EVERY=1` on all 127,416 frames, from the initial rest through the release.
+Neither hand entered the skin, shirt or trousers at a sampled vertex.
+The feet and balls of the feet matched the control exactly and no joint exceeded its limit.
+Run `node tools/free-moves/survey.ts N` with those variables for each body number from 0 through 23, then use `summary` in place of `N`.
 
 The hand test uses vertices of the deformed hand and fingers against the trunk, legs and the outer surfaces of a fitted shirt and trousers.
 Depth is lateral and a crossing between vertices can escape the test.
-With `EVERY=36`, the sampling tick shifts between starts.
+In the earlier five-action survey with `EVERY=36`, the sampling tick shifts between starts.
 It checks 25,704 poses across the five actions.
 The `dense` option checks all 3,349 frames of eight selected starts, including the person whose fingers touched the trousers.
 
