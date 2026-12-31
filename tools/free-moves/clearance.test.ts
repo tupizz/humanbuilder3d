@@ -36,3 +36,14 @@ test.each([[4, 8, 160], [5, 4, 476]])('the lowering wrist clears the hem on body
     if (i >= tick - 5) for (const depths of check(frame.world)) expect(depths, 'tick ' + i).toEqual({ skin: 0, shirt: 0, trousers: 0 })
   }
 }, 30000)
+
+test('a tall person with narrow shoulders clears the trouser leg after the arms have settled', () => {
+  const index = 16, p = sample[index], body = figure(p), check = sensor(body)
+  const one = move(createRig(body.measures), p, here)
+  for (let i = 0; i < 434; i++) {
+    if (i === 63) one.command({ action: 'talk' })
+    if (i === 348) one.command({ action: 'stop' })
+    const frame = one.advance(1 / 60, { breath: { depth: 1, phase: (i / 240 + index / 24) % 1 } })
+    if (i >= 389) for (const depths of check(frame.world)) expect(depths, 'tick ' + i).toEqual({ skin: 0, shirt: 0, trousers: 0 })
+  }
+}, 30000)
