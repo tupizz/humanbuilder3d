@@ -64,7 +64,14 @@ for (const f of readdirSync(dist)) if (f.startsWith('worker') && /\bfrom\s*["']/
 // ---- types: only the files that the entries reach
 const types = join(out, 'types')
 execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'tools/library/tsconfig.json'), '--outDir', types], { stdio: 'inherit' })
-execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'src/builder/tsconfig.jsonc'), '--outDir', types], { stdio: 'inherit' })
+// Extend the public entry points for this build only. Other writers may add entries to the shared config.
+const editorConfig = join(out, 'builder.tsconfig.json')
+writeFileSync(editorConfig, JSON.stringify({
+  extends: join(root, 'tools/library/tsconfig.json'), files: [join(root, 'src/builder/index.ts')], include: [],
+  compilerOptions: { typeRoots: [join(root, 'node_modules/@types'), join(root, 'node_modules')] },
+}))
+execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', editorConfig, '--outDir', types], { stdio: 'inherit' })
+rmSync(editorConfig)
 const kept = new Set<string>(), reach = (file: string) => {
   if (kept.has(file)) return
   kept.add(file)
