@@ -364,7 +364,7 @@ const tasks: [string, () => Promise<void>][] = [
       const seen = (await page.evaluate(words)).map((w) => ({ ...w, by: contrast(w.color, w.ground) })), least = seen.reduce((a, b) => (b.by < a.by ? b : a))
       wrong.push(...seen.filter(({ by }) => by < 4.5).map(({ word, color, ground, by }) => `${width}x${height}, the code of ${id}: ${word} is ${color} on ${ground}, ${by.toFixed(2)} to 1`))
       say(`the code at ${width}`, id, `${seen.length} colors, the least ${least.by.toFixed(2)} to 1 (${least.word})`)
-      if (!to || (id !== 'alma' && id !== FIRST.id)) continue
+      if (!to || (id !== 'alma' && id !== 'iris')) continue
       // the posters above get their height as they are passed
       for (let i = 0; i < 3; i++) { await page.evaluate(`document.querySelector('.use').scrollIntoView({ behavior: 'instant' })`); await page.waitForTimeout(300) }
       await page.locator('.use').screenshot({ path: join(to, `code-${id}-${width}.png`) })
