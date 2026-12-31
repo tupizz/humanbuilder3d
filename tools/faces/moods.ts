@@ -1,6 +1,6 @@
 /**
- * node tools/faces/moods.ts <out.png> <span: face|mouth|metres> <"query" ...> [-- <mood[:force][@azimuth]> ...] : one row for each person, one picture for each expression, taken from our page -> one sheet
- * CLOSE=1 keeps the pictures as well, WIDTH and HEIGHT set their size.
+ * node tools/faces/moods.ts <out.png> <span: face|eyes|mouth|metres> <"query" ...> [-- <mood[!][:force][@azimuth]> ...] : one row for each person, one picture for each expression, taken from our page -> one sheet
+ * With ! the eyes are shut. CLOSE=1 keeps the pictures as well, WIDTH and HEIGHT set their size.
  */
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -24,20 +24,22 @@ try {
     await page.waitForFunction('window.READY === true && window.PERSON === true && window.FACE?.felt', undefined, { timeout: 60000 })
     await page.addStyleTag({ content: 'body *:not(:has(canvas)):not(canvas) { visibility: hidden !important }' })
     for (const [k, one] of asked.entries()) {
-      const [, mood, force = '1', turn = '0'] = one.match(/^(\w+)(?::([\d.]+))?(?:@(-?[\d.]+))?$/)!, path = `${folder}/${i + 1}-${k + 1}-${mood}.png`
-      await page.evaluate(async ({ mood, force, turn, span, aside }) => {
-        const { stage, figure, feel, settle, built: { whole: { head } } } = (window as any).FACE, { sto } = head.landmarks, o = head.origin, pictures = async (n: number) => { while (n--) await new Promise((done) => requestAnimationFrame(done)) }
+      const [, mood, shut, force = '1', turn = '0'] = one.match(/^(\w+)(!)?(?::([\d.]+))?(?:@(-?[\d.]+))?$/)!, path = `${folder}/${i + 1}-${k + 1}-${mood}.png`
+      await page.evaluate(async ({ mood, force, turn, span, aside, shut }) => {
+        const { stage, figure, feel, settle, life, built: { whole: { head } } } = (window as any).FACE, { sto } = head.landmarks, o = head.origin, pictures = async (n: number) => { while (n--) await new Promise((done) => requestAnimationFrame(done)) }
+        life.held = undefined
         feel(mood === 'rest' ? null : mood, force)
         // not while they glance elsewhere
         for (let i = 0; i < 12; i++) { const { head, eyes: [eye] } = settle(); if (Math.hypot(head.yaw + eye.yaw - aside.yaw * force, head.pitch + eye.pitch - aside.pitch * force) < 5) break }
+        if (shut) life.held = structuredClone({ ...settle(), shut: 1 })
         // the head moves with it
         await pictures(3)
-        const close = span !== 'face', at = figure.skull.localToWorld(stage.controls.target.clone().set(0, close ? sto[1] - 0.004 : o[1] + 0.004, close ? sto[2] - 0.004 : o[2])).toArray()
+        const [y, z] = span === 'face' ? [o[1] + 0.004, o[2]] : span === 'eyes' ? head.eyes[0].slice(1) : [sto[1] - 0.004, sto[2] - 0.004], at = figure.skull.localToWorld(stage.controls.target.clone().set(0, y, z)).toArray()
         stage.controls.minDistance = 0.01
         stage.reframe()
-        stage.look(at, span === 'face' ? 0.31 : span === 'mouth' ? 0.085 : Number(span), turn)
+        stage.look(at, span === 'face' ? 0.31 : span === 'mouth' ? 0.085 : span === 'eyes' ? 0.06 : Number(span), turn)
         await pictures(5)
-      }, { mood, force: Number(force), turn: Number(turn), span, aside: (MOODS[mood as MoodName] as Mood | undefined)?.gaze ?? { yaw: 0, pitch: 0 } })
+      }, { mood, shut, force: Number(force), turn: Number(turn), span, aside: (MOODS[mood as MoodName] as Mood | undefined)?.gaze ?? { yaw: 0, pitch: 0 } })
       await page.screenshot({ path })
       files.push(path)
     }
