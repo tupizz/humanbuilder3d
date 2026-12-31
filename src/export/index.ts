@@ -19,7 +19,7 @@ import { document } from './glb.ts'
 import { boneMaps } from './maps.ts'
 import { requested } from './licences.ts'
 import { motions } from './motion.ts'
-import { relief } from './relief.ts'
+import { relief, seamCoordinates, seamMap } from './relief.ts'
 import { complexion, hairMap, iris, linear, ribbons, skinPaint, weave } from './paint.ts'
 
 export { boneMaps, type BoneMap } from './maps.ts'
@@ -55,7 +55,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
     eye: doc.material('Eyes', 0.35, undefined, doc.texture('Iris', eyes), { specular: 0.15 }),
     hair: doc.material('Hair', 0.83, undefined, doc.texture('Strands', locks), { cutoff: 0.32, specular: hair.spec.curl === 'straight' ? 0.55 : 0.42 }),
   }
-  const fabric = doc.texture('Weave', cloth)
+  const fabric = doc.texture('Weave', cloth), normalMap = doc.texture('Hem', await seamMap(), true)
   const world = forward(rest, pose), matrices = skinMatrices(rest, world)
   const offset = fold(folds, world, scale, new Float32Array(body.positions.length))
   relax(relaxed(body.positions, body.indices, rest, scale), body.positions, body.skinIndex, body.skinWeight, matrices, offset)
@@ -83,9 +83,10 @@ export async function exportGLB(source: Character | string, options: ExportOptio
     const positions = shirt ? fitted.subarray(0, g.positions.length) : fitted.subarray(worn.shirt.positions.length)
     const normals = new Float32Array(positions.length), uv = new Float32Array(positions.length / 3 * 2)
     facing(g)(positions, matrices, normals)
-    if (!level) relief(worn, shirt, creased(world.position), normals)
+    if (level < 2) relief(worn, shirt, creased(world.position), normals)
     for (let i = 0; i < positions.length; i += 3) uv.set([(positions[i] + 0.45 * positions[i + 2]) * 39, positions[i + 1] * 39], i / 3 * 2)
-    doc.mesh(name, [{ ...g, positions, indices, normals, uv, material: doc.material(name, 0.91, linear(colors[key]), fabric, { doubleSided: true }) }])
+    const seam = seamCoordinates(positions, normals, indices, g.fromEdge)
+    doc.mesh(name, [{ ...g, positions, indices, normals, uv, ...seam, material: doc.material(name, 0.91, linear(colors[key]), fabric, { doubleSided: true, normalMap }) }])
   }
   doc.mesh('hair-head', [{ ...ribbons(hair, 'head', level), material: materials.hair }])
   const delta = new Float32Array(whole.worn.positions.length)

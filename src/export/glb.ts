@@ -8,6 +8,7 @@ import { RATE, type Clip } from './motion.ts'
 interface Finish {
   doubleSided?: boolean
   blend?: boolean
+  normalMap?: number
   cutoff?: number
   specular?: number
 }
@@ -19,6 +20,8 @@ export interface Surface {
   skinIndex: Uint16Array
   skinWeight: Float32Array
   uv?: Float32Array
+  uv1?: Float32Array
+  tangent?: Float32Array
   color?: Float32Array
   material: number
   reverseSide?: boolean
@@ -133,6 +136,8 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
       POSITION: data(take(s.positions), 3, VERTEX, true), NORMAL: data(normals, 3, VERTEX),
       JOINTS_0: data(joints, 4, VERTEX), WEIGHTS_0: data(w, 4, VERTEX, false, true),
       ...(s.uv && { TEXCOORD_0: data(take(s.uv, 2), 2, VERTEX) }),
+      ...(s.uv1 && { TEXCOORD_1: data(take(s.uv1, 2), 2, VERTEX) }),
+      ...(s.tangent && { TANGENT: data(take(s.tangent, 4), 4, VERTEX) }),
       ...(s.color && { COLOR_0: data(take(s.color), 3, VERTEX) }),
     }
     const ids = n < 65535 ? new Uint16Array(s.indices.length) : new Uint32Array(s.indices.length)
@@ -163,6 +168,7 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
       return materials.push({
         name, doubleSided,
         pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor, baseColorFactor: [...rgb, 1], baseColorTexture },
+        ...(finish.normalMap !== undefined && { normalTexture: { index: finish.normalMap, texCoord: 1 } }),
         ...(cutoff !== undefined && { alphaMode: 'MASK', alphaCutoff: cutoff }),
         ...(finish.blend && { alphaMode: 'BLEND' }),
         ...(specular !== undefined && { extensions: { KHR_materials_specular: { specularFactor: specular } } }),
