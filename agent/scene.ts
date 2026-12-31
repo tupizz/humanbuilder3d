@@ -1,4 +1,4 @@
-import { Box3, Vector3 } from 'three/webgpu'
+import { Box3, Vector3, type Object3D } from 'three/webgpu'
 import { PIECES, type Place } from '../src/character/lists.ts'
 import { clothesOf, createStudio, People, type Character, type Human } from '../src/three/index.ts'
 import type { Answer } from '../src/worker/people.ts'
@@ -68,6 +68,12 @@ function frame(human: Human, view: View) {
   studio.look(at.toArray(), span, -24)
 }
 
+// Both eyes recede together. Allow for two slow blinks in a row.
+let eye: Object3D, openZ: number
+function finishBlink() {
+  for (let i = 0; i < 60 && eye.position.z < openZ; i++) people.step(1 / 30)
+}
+
 window.take = async ({ character, view, seconds }) => {
   const { move, ...standing } = character
   if (!human || !last || !sameFigure(last, character)) {
@@ -76,6 +82,8 @@ window.take = async ({ character, view, seconds }) => {
     people.object.position.set(0, 0, 0)
     human = await people.add(standing)
     await human.ready
+    eye = human.object.getObjectByName('eye0')!
+    openZ = eye.position.z
     if (character.mood) {
       frame(human, view)
       const mouth = new Promise<void>((resolve) => { fitted = resolve })
@@ -85,12 +93,8 @@ window.take = async ({ character, view, seconds }) => {
       await mouth
       fitted = undefined
       for (let i = 0; i < 6; i++) people.step(0)
-      const eye = human.object.getObjectByName('eye0')!
-      const open = eye.position.z
       people.step(1.25)
-      // Both eyes recede together during a blink. Even the slowest blink
-      // lasts less than a second. Keep this wait off the movement clock.
-      for (let i = 0; i < 30 && eye.position.z < open; i++) people.step(1 / 30)
+      if (move) finishBlink()
     }
   } else if (!same(last.clothes, character.clothes)) {
     await people.change(human, human.person, clothesOf(character))
@@ -106,6 +110,8 @@ window.take = async ({ character, view, seconds }) => {
   }
   last = character
   people.step(seconds - elapsed)
+  // A previous pose can leave the eyes shut even on a face with no mood.
+  if (!move) finishBlink()
   elapsed = seconds
   frame(human, view)
   draw(performance.now())

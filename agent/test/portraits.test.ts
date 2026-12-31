@@ -55,3 +55,24 @@ test('a PNG can replace a file and keep its permissions', async (t) => {
   await capture('photo', { view: 'face', file }, 'replaced')
   assert.equal((await stat(path)).mode & 0o777, 0o640)
 })
+
+test('a standing portrait after a walk waits for a blink to finish, even without a mood', async (t) => {
+  const { root, ok, capture } = await session(t, true)
+  await writeFile(join(root, 'eyes'), '')
+  const seeds = [23, 32]
+  for (const seed of seeds) {
+    await ok('create', { person: { seed } })
+    await capture('photo', { view: 'body' }, 'body-' + seed)
+    await capture('photo', { view: 'pose', move: { name: 'walk' } }, 'walk-' + seed)
+    await capture('photo', { view: 'face' }, 'after-walk-' + seed)
+    await capture('photo', { view: 'face' }, 'repeat-' + seed)
+  }
+  const events = await readFile(join(root, 'browser.log'), 'utf8')
+  const eyes = events.trim().split('\n').slice(2)
+  for (const [i, seed] of seeds.entries()) {
+    const [body, pose, portrait, repeat] = eyes.slice(4 * i, 4 * i + 4)
+    t.diagnostic(JSON.stringify({ seed, body, pose, portrait, repeat }))
+    assert.notEqual(pose, 'eyes 0 0', 'the walk should catch a blink')
+  }
+  assert.deepEqual(eyes.filter((_, i) => i % 4 !== 1), seeds.flatMap(() => ['eyes 0 0', 'eyes 0 0', 'eyes 0 0']))
+})
