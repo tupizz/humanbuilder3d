@@ -50,8 +50,8 @@ function rigid(count: number, name: string) {
   return { skinIndex, skinWeight }
 }
 
-/** Transfer a face delta to the roots of the lashes and beard. */
-function attach(skin: Float32Array, hair: HairData, part: 'lashes' | 'beard') {
+/** A strand follows its root for both expressions and bone animation. */
+function attach(skin: Float32Array, hair: HairData, part: 'lashes' | 'beard', bind: Surface) {
   const { positions: p, indices } = hair.parts[part], roots = rootsOf(p.length / 3, indices)
   const cell = (v: number) => Math.floor(v / 0.006), key = (x: number, y: number, z: number) => x + y * 500 + z * 250000
   const near = new Map<number, number[]>()
@@ -65,13 +65,26 @@ function attach(skin: Float32Array, hair: HairData, part: 'lashes' | 'beard') {
     if (root !== v) { on[v] = on[root]; return }
     const i = v * 3, x = cell(p[i]), y = cell(p[i + 1]), z = cell(p[i + 2])
     let best = 0.006 ** 2
+    const consider = (q: number) => {
+      const d = (p[i] - skin[q]) ** 2 + (p[i + 1] - skin[q + 1]) ** 2 + (p[i + 2] - skin[q + 2]) ** 2
+      if (d < best) { best = d; on[v] = q }
+    }
     for (let a = x - 1; a <= x + 1; a++) for (let b = y - 1; b <= y + 1; b++) for (let c = z - 1; c <= z + 1; c++) {
-      for (const q of near.get(key(a, b, c)) ?? []) {
-        const d = (p[i] - skin[q]) ** 2 + (p[i + 1] - skin[q + 1]) ** 2 + (p[i + 2] - skin[q + 2]) ** 2
-        if (d < best) { best = d; on[v] = q }
-      }
+      for (const q of near.get(key(a, b, c)) ?? []) consider(q)
+    }
+    if (part === 'beard' && on[v] < 0) {
+      best = Infinity
+      for (let q = 0; q < skin.length; q += 3) consider(q)
     }
   })
+  if (part === 'beard') {
+    const beard = hair.parts.beard
+    on.forEach((point, v) => {
+      const from = point / 3 * 4
+      beard.skinIndex.set(bind.skinIndex.subarray(from, from + 4), v * 4)
+      beard.skinWeight.set(bind.skinWeight.subarray(from, from + 4), v * 4)
+    })
+  }
   return (delta: Float32Array) => p.map((_, i) => {
     const k = on[Math.floor(i / 3)]
     return k < 0 ? 0 : delta[k + i % 3]
@@ -202,7 +215,7 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
   add({ ...eye, ...bind, uv, material: materials.eye }, targets)
   for (const part of ['lashes', 'beard'] as const) {
     if ((omit && part === 'lashes') || !hair.parts[part].indices.length) continue
-    const targets = deltas.map(attach(worn.positions, hair, part))
+    const targets = deltas.map(attach(worn.positions, hair, part, skin))
     for (const layer of materials.hair(part)) add(layer, targets)
   }
   doc.mesh('face', partsOfFace, editable ? names : undefined, weights)

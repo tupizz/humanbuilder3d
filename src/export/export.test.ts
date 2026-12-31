@@ -152,3 +152,29 @@ test('baking a mood opens the mouth without relighting the unmoved skin', async 
     expect(relit / unchanged).toBeLessThan(0.05)
   }
 }, 90_000)
+
+test('the jaw carries whole beard strands while the mustache stays on the head', async () => {
+  const { parts, read } = faceIn((await exportGLB(oscar)).glb)
+  let fixed = 0, moving = 0, stretched = 0
+  // White whiskers share the Hair material with the lashes. Keep the ribbons below the eyes.
+  const eyes = read(parts.find(p => p.name === 'Eyes')!.attributes.POSITION)
+  const eyeY = Math.min(...eyes.filter((_, i) => i % 3 === 1))
+  for (const part of parts.filter(p => p.name.startsWith('Beard') || p.name === 'Hair')) {
+    const positions = read(part.attributes.POSITION)
+    const joints = read(part.attributes.JOINTS_0), weights = read(part.attributes.WEIGHTS_0), ids = read(part.indices)
+    const influence = (v: number) => {
+      for (let i = v * 4; i < v * 4 + 4; i++) if (joints[i] === bone('jaw')) return weights[i]
+      return 0
+    }
+    for (let i = 0; i < ids.length; i += 3) {
+      if (positions[3 * ids[i] + 1] >= eyeY) continue
+      const w = influence(ids[i])
+      if (!w) fixed++
+      if (w > 32767) moving++
+      if (w !== influence(ids[i + 1]) || w !== influence(ids[i + 2])) stretched++
+    }
+  }
+  expect(moving).toBeGreaterThan(100)
+  expect(fixed).toBeGreaterThan(100)
+  expect(stretched).toBe(0)
+}, 30_000)
