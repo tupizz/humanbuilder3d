@@ -17,7 +17,9 @@ chromium.launch = async (options) => {
     context.on('request', (request) => {
       if (new URL(request.url()).hostname !== 'studio.invalid') record('unexpected request')
     })
-    context.on('page', (page) => {
+    const newPage = context.newPage.bind(context)
+    context.newPage = async () => {
+      const page = await newPage()
       const shot = page.screenshot.bind(page)
       page.screenshot = async (args) => {
         if (existsSync('disconnect')) {
@@ -26,7 +28,8 @@ chromium.launch = async (options) => {
         }
         return shot(args)
       }
-    })
+      return page
+    }
     return context
   }
   return browser
