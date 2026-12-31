@@ -42,7 +42,7 @@ const bodies = members.map((m) => onPage(m.person)), outfits = bodies.map(outfit
 const clothes = bodies.map((b, k) => ({ put: wear(b, outfits[k]), gap: clothGap(b, outfits[k]) }))
 const moments: Moment[][] = members.map(() => []), paths = members.map(() => [[], []] as number[][][])
 /** of each hand and forearm in turn: the gap, where, when, and whether the hand rests on something */
-const seen = members.map(() => [[], []] as { hand: number; off: number; fore: number; on: string; at: number; way: string }[][])
+const seen = members.map(() => [[], []] as { hand: number; fore: number; on: string; at: number; way: string }[][])
 const lately: string[][] = members.map(() => ['', ''])
 for (let i = 0; i < 360; i++) waiting.step()
 const start = waiting.people.map((p) => p.frame.world.position[bone('pelvis')][1])
@@ -58,9 +58,8 @@ for (let i = 0; i < Number(seconds) * 60; i++) {
     if (i % 30) return
     const { hold } = life!['moment'], full = SIDES.map((s) => WAYS.find((w) => hold[s][w] > 0.99) ?? '')
     clothes[k].gap(clothes[k].put(frame.pose)).forEach((g, n) => {
-      // at rest: there for half a second already, and the other hand too where one holds the other
-      const way = full[n] === lately[k][n] && (full[n] === full[1 - n] || full[n] !== 'front') ? full[n] : ''
-      seen[k][n].push({ hand: g.hand, on: g.on, fore: g.fore, off: way === 'front' ? g.held : g.hand, at: i / 60, way })
+      // at rest: there for half a second already
+      seen[k][n].push({ hand: g.hand, on: g.on, fore: g.fore, at: i / 60, way: full[n] === lately[k][n] ? full[n] : '' })
     })
     lately[k] = full
   })
@@ -83,8 +82,8 @@ const people = members.map(({ id, person }, k) => {
     footSlides: round(slip(all) * 1000), fastestHand: round(Math.max(...paths[k].map(fastest)), 2),
     // millimetres from the nearest cloth or bare skin of trunk, legs, head and the other arm, below nothing inside; 50 stands for further away; `well` of the looks at a resting hand find it within both limits
     hands: seen[k].map((all) => {
-      const deep = all.reduce((a, b) => (b.hand < a.hand ? b : a)), resting = all.filter((m) => m.way), off = resting.reduce((a, b) => (b.off > a.off ? b : a), { off: 0, way: '', at: 0 })
-      return { into: round(deep.hand), on: deep.on, way: deep.way, at: deep.at, off: round(off.off), offWay: off.way, offAt: off.at, rests: resting.length, well: resting.filter((m) => m.hand >= -INTO && m.off <= OFF).length, fore: round(Math.min(...all.map((m) => m.fore))) }
+      const deep = all.reduce((a, b) => (b.hand < a.hand ? b : a)), resting = all.filter((m) => m.way), off = resting.reduce((a, b) => (b.hand > a.hand ? b : a), { hand: 0, way: '', at: 0 })
+      return { into: round(deep.hand), on: deep.on, way: deep.way, at: deep.at, off: round(off.hand), offWay: off.way, offAt: off.at, rests: resting.length, well: resting.filter((m) => m.hand >= -INTO && m.hand <= OFF).length, fore: round(Math.min(...all.map((m) => m.fore))) }
     }),
     hipsTurned: round(Math.max(...turn) - Math.min(...turn)),
   }

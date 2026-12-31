@@ -183,7 +183,7 @@ const poses = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((number) => {
 })
 
 test('no hand waits halfway: what takes two hands never has one alone for longer than the change itself', () => {
-  const alone = ([a, b]: string[]) => (['front', 'cross'] as const).some((w) => (a === w) !== (b === w) && !(w === 'cross' && (a === 'face' || b === 'face')))
+  const alone = ([a, b]: string[]) => (a === 'cross') !== (b === 'cross') && a !== 'face' && b !== 'face'
   for (const one of poses) for (const p of one) if (alone(p.hands)) expect(p.to - p.from).toBeLessThan(1.5)
 })
 

@@ -7,7 +7,7 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 
 | File | What it answers |
 | --- | --- |
-| `src/life/wait.ts`, `waits.json` | What somebody does while nothing happens: 97 short pieces of real people, chosen by this person's own habits. |
+| `src/life/wait.ts`, `waits.json` | What somebody does while nothing happens: 73 short pieces of real people, chosen by this person's own habits. |
 | `src/life/lay.ts` | Puts trunk, head and arms of the wait on the pose the engine made. |
 | `src/life/touch.ts`, `palm.ts`, `shape.ts`, `skin.ts` | How the hands of one body hold in each rest, solved once on its skin and the clothes over it (`fit`, in a thread of its own on the page), and in every tick the little that keeps the arms on the body and out of each other. |
 | `src/life/kept.ts`, `data/fits-1.bin` | Fits made earlier, each with a mark of the body and the clothes it is of. The file holds those of the page's own three people. |
@@ -33,11 +33,11 @@ An empty `Ask` puts everybody in the same places as no `Ask`: `src/motion/golden
 - One new thing in two seconds, and nobody begins anything or lifts a foot within 0.7 s of somebody else. A ball may break in.
 - While somebody looks at something, the head and the turn of the back are the look's; on the way round everything is the engine's and the arms come down. The learned part comes and goes in about a second.
 - The hips make up for what the learned trunk and arms weigh.
-- Two forearms that cross stay on the same side of each other until they part: in front the lower arm lies on the body first and the other passes over it, and leaves in the reverse order. Whatever is left of one arm in the other is taken out in every tick by the one on top.
+- Two forearms that cross stay on the same side of each other until they part. Whatever is left of one arm in the other is taken out in every tick by the one on top.
 - An arm takes 0.75 to 0.95 s from one place to another, 0.2 more past 65, and the trunk goes along a little.
 - Everybody has their own clock. Whoever is about to move an arm waits while somebody beside them moves, and people beside each other seldom rest the same way.
 - After 8 s without a change of leg or arms, the longer it lasts the likelier the next piece brings one; not for people over 65 (our choice).
-- Both arms are left alone for a time drawn from the recordings, longer in calm people. A change once begun ends in a rest: 13 of the 97 recorded pieces are left out because a hand stops halfway in them.
+- Both arms are left alone for a time drawn from the recordings, longer in calm people. A change once begun ends in a rest: 7 of the 73 recorded pieces are left out because a hand stops halfway in them.
 - A hand on the hip or in folded arms lies on the shirt, not on the skin 3 cm under it, by every part of it, palm, thumb and fingers. The shirt goes with arms and legs, so it is measured in each of these holds with the hips to either side, and the round forms are put right by how far the finished hand really is.
 - On the hip the fork between thumb and index sits above the hip bone, the palm lies on the shirt and each finger closes until it touches. That is solved on skin and cloth themselves (`palm.ts`), because the round forms do not know a flat hand on a curved side. Cloth comes out where a leg bends or turns under it and where the weight goes over, so for each body the fit walks legs and trunk through what people who wait do, and learns from that how far palm and fingers go out or in.
 - The hand under an elbow comes up from below, with the wrist straight sideways. A few starts are tried and judged on the real skin with the head looking to either side, by palm, by every finger and by what the two forearms press into each other; then each digit closes by itself until its end lies on that arm, because no single fist fits all five. While the person lives only shoulder and elbow of that arm move.
@@ -146,7 +146,7 @@ The scenarios are simulated: the page and a real phone are not part of them.
 - The shirt hangs free from the chest to the hip, so it turns with the chest while the hand on the hip stays with the pelvis. The cloth shears under the hand, and no hand that keeps its form can follow all of it: the best one still slides 4 to 8 mm over some part of the shirt in a second. Ours goes at most 9 mm there in any second, against 5 in the other holds. The tip of the thumb, furthest up, slides up to 34 mm. A real hand would hold the cloth in place. Ours does not pull it along.
 - In folded arms the back of the lower hand can be pressed up to 7.3 mm into the forearm over it, for as long as the hold lasts. In the 18 people of groups 2 to 7 that is one, the second of group 2, with the left arm on top; the heavy man of `life-hands.ts` comes to 6.9. From the front, from both sides and from above it looks like an arm that rests on a hand.
 - On the way to a hold a hand may brush cloth, skin or the other arm by up to 15 mm, for at most 0.35 s.
-- Nobody puts their hands behind the back, though 8 % of the recorded time is spent so. On some bodies one hand went up to 3 cm through the other wrist on the way there. The 16 recorded pieces with a hand there are left out.
+- Nobody has their hands behind the back or together in front, though people spent 8 and 7 % of the recorded time so. Behind the back one hand went up to 3 cm through the other wrist on the way there, on some bodies. In front the hand on top held nothing: it hung 2 to 22 mm off the other wrist, which slid up to 26 mm under it in a second. The 40 recorded pieces with either are left out.
 - Nothing was tried on a real phone.
 
 The page is `?view=life`.

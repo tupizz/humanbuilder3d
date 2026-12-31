@@ -109,8 +109,8 @@ if __name__ == '__main__':
     for c in kept:
         rows = [np.round(c['curves'][k][c['i']:c['j'] + 1:EVERY] * (100 if k in ('left', 'ahead') else 1)).astype(int).tolist() for k in KEYS]
         pieces.append({'from': c['from'], 'to': c['to'], 'lively': min(2, int(c['lively'] * 3)), 'holds': holds(c['names'], c['i'], c['j'], c['from'], c['to']), 'curves': rows})
-    # nobody puts their hands behind the back yet: on some bodies one goes through the other wrist on its way
-    pieces = [p for p in pieces if 'behind' not in [p['from'], p['to'], *(way for s in 'lr' for way, _ in p['holds'][s])]]
+    # nobody has their hands behind the back or together in front yet: `docs/life.md` says why
+    pieces = [p for p in pieces if not {'behind', 'front'} & {p['from'], p['to'], *(way for s in 'lr' for way, _ in p['holds'][s])}]
     json.dump({'every': EVERY / RATE, 'keys': KEYS, 'pieces': pieces}, open(sys.argv[1] if len(sys.argv) > 1 else 'src/life/waits.json', 'w'), separators=(',', ':'))
     print(len(found), 'found,', len(kept), 'cut and', len(pieces), 'kept from', len({c['who'] for c in kept}), 'people,', round(sum(c['took'] for c in kept) / RATE), 's')
     for way in sorted({(c['from'], c['to']) for c in kept}):

@@ -42,14 +42,14 @@ Standing for half an hour with nothing to act, people move much less (Duarte and
 
 ## How it is made
 
-1. `cut.py` cuts 113 short pieces of 40 people, 3 to 14 s each, that start and end in a quiet moment with both feet in place, and keeps the 97 without a hand behind the back: `docs/life.md` says why. They form a net between six rests: hanging, crossed, in front, both hands or one on the hips.
+1. `cut.py` cuts 113 short pieces of 40 people, 3 to 14 s each, that start and end in a quiet moment with both feet in place, and keeps the 73 without a hand behind the back or held in front: `docs/life.md` says why. They form a net between five rests: hanging, crossed, both hands or one on the hips.
 2. `wait.ts` walks that net for one person, from their own seed: how lively they are, which rests they like, left and right swapped at will, never a piece again while it is fresh. What is left of the pose before dies away like a spring.
 3. The engine stands on its own feet, carries the weight where the piece says and moves the free foot only when the weight stays away for two seconds.
 4. `cut.py` also writes when each hand reaches and leaves a hold. `touch.ts` has every hold solved for each body, and brings the arms there and back. `lay.ts` puts trunk, head and arms on the pose.
    The capture cannot tell which of two folded forearms is on top (they come as close as nothing), so each person has a habit.
 
 **The grips are ours, by rule, not learned: the recordings have no fingers.**
-In front the hand on top holds the other wrist; under a raised elbow the palm is its seat; with folded arms one hand lies on the other upper arm and the other goes between arm and ribs.
+Under a raised elbow the palm is its seat; with folded arms one hand lies on the other upper arm and the other goes between arm and ribs.
 All fingers close by one number, so the middle ones stay up to 2 cm off a thin wrist.
 
 ## What the recordings say about a change
