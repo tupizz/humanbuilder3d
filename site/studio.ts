@@ -288,8 +288,8 @@ Object.assign(window, { STUDIO: {
   feel(mood: Mood, amount: number) { feels!.feel(mood, amount) },
   reel,
   async at(ms: number) { time = ms; await before?.(ms / 1000); await drawn() },
-  /** Two pictures of the same on a dark and a light ground, into one without ground. */
-  async cut(dark: string, light: string) {
+  /** Two pictures of the same on a dark and a light ground, into one without ground. What is almost nothing or almost everything becomes that with `few`, which leaves less to download. */
+  async cut(dark: string, light: string, few = false) {
     const read = async (png: string) => {
       const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), canvas = new OffscreenCanvas(image.width, image.height), to = canvas.getContext('2d')!
       to.drawImage(image, 0, 0)
@@ -297,7 +297,7 @@ Object.assign(window, { STUDIO: {
     }
     const [low, high] = [await read(dark), await read(light)], made = new ImageData(low.width, low.height), full = high.data[0] - low.data[0]
     for (let i = 0; i < made.data.length; i += 4) {
-      const share = [0, 1, 2].reduce((sum, k) => sum + high.data[i + k] - low.data[i + k], 0) / 3 / full, alpha = Math.min(1, Math.max(0, (1 - share - 0.012) / 0.97))
+      const share = [0, 1, 2].reduce((sum, k) => sum + high.data[i + k] - low.data[i + k], 0) / 3 / full, alpha = Math.min(1, Math.max(0, (1 - share - (few ? 0.075 : 0.012)) / (few ? 0.85 : 0.97)))
       for (let k = 0; k < 3; k++) made.data[i + k] = alpha ? low.data[i + k] / alpha : 0
       made.data[i + 3] = alpha * 255
     }

@@ -28,7 +28,7 @@ const open = async (width: number, height: number, scale = 2): Promise<Page> => 
   return page
 }
 /** What stands before the ground, cut out of it: what differs between a dark and a light ground is ground. */
-async function cut(page: Page): Promise<Buffer> {
+async function cut(page: Page, few = false): Promise<Buffer> {
   const on = async (level: number) => {
     await page.evaluate(`STUDIO.ground(${level})`)
     await page.waitForTimeout(500)
@@ -36,14 +36,14 @@ async function cut(page: Page): Promise<Buffer> {
   }
   const dark = await on(0), light = await on(0.25)
   await page.evaluate('STUDIO.ground()')
-  return Buffer.from(await page.evaluate(`STUDIO.cut(${JSON.stringify(dark)}, ${JSON.stringify(light)})`) as string, 'base64')
+  return Buffer.from(await page.evaluate(`STUDIO.cut(${JSON.stringify(dark)}, ${JSON.stringify(light)}, ${few})`) as string, 'base64')
 }
-const webp = (name: string, png: Buffer, quality = 82, finer = 1) => {
+const webp = (name: string, png: Buffer, quality = 82, finer = 1, edges = 95) => {
   const dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), from = join(dir, 'a.png')
   writeFileSync(from, png)
   // a PNG says its size in its first bytes
   const smaller = finer > 1 ? ['-resize', ...[16, 20].map((at) => String(png.readUInt32BE(at) / finer))] : []
-  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', ...smaller, '-alpha_q', '95', from, '-o', join(out, name)])
+  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', ...smaller, '-alpha_q', String(edges), '-alpha_filter', 'best', from, '-o', join(out, name)])
   rmSync(dir, { recursive: true })
 }
 /** Pictures of one width, one under the other. */
@@ -98,7 +98,7 @@ const POSTERS: Record<string, { people: Stand[]; look: [at: [number, number, num
   skin: { people: row([[0.03, 'europe', 'sidepart', 'straight'], [0.2, 'eastAsia', 'bob', 'straight'], [0.42, 'americas', 'crop', 'straight'], [0.68, 'westAsia', 'pixie', 'wavy'], [0.95, 'africa', 'coilfade', 'coily']].map(([melanin, origin, style, type], i) => ({ seed: 80 + i, age: 30, height: 1.72, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style, type, loss: 'none', beard: 'none' } })), 0.45, 1), look: [null, 0.82, 0], mood: ['smile', 0.8] },
 }
 /** Without these a browser guesses how the colors are written, and the film does not match its first picture and the page around it. */
-const COLOURS = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-color_range', 'tv']
+const COLOURS = 'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
 /** Seconds of each film, how tall its word is and where it begins. */
 const FILM: Record<string, { seconds: number; tall: number; top: number; moods?: [string, number][] }> = {
   walk: { seconds: 6.6, tall: 0.62, top: 0.1 },
@@ -113,10 +113,10 @@ try {
     for (const [i, star] of CAST.entries()) {
       const id = idOf(star), figure = await whole.evaluate(`STUDIO.star(${i})`) as object
       await whole.waitForTimeout(500)
-      webp(`cast-${id}.webp`, await cut(whole), 80, FINER)
+      webp(`cast-${id}.webp`, await cut(whole, true), 72, FINER, 100)
       if (!i) writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
       await face.evaluate(`STUDIO.face(${i})`)
-      webp(`face-${id}.webp`, await cut(face), 78, FINER)
+      webp(`face-${id}.webp`, await cut(face, true), 70, FINER, 100)
     }
     await whole.close()
     await face.close()
@@ -188,7 +188,7 @@ try {
       await page.evaluate(`STUDIO.at(${(i * 1000) / FPS})`)
       writeFileSync(join(dir, `${String(i).padStart(4, '0')}.png`), await page.screenshot())
     }
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-vf', `scale=iw/${FINER}:-1:flags=area:out_color_matrix=bt709:out_range=tv`, '-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-pix_fmt', 'yuv420p', ...COLOURS, '-movflags', '+faststart', join(out, `${id}-${lang}.mp4`)])
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-vf', `scale=iw/${FINER}:-1:flags=area:out_color_matrix=bt709:out_range=tv,${COLOURS}`, '-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(out, `${id}-${lang}.mp4`)])
     webp(`${id}-${lang}.webp`, readFileSync(join(dir, '0000.png')), 82, FINER)
     rmSync(dir, { recursive: true })
     await page.close()
