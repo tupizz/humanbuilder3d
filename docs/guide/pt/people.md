@@ -144,7 +144,7 @@ const human = await people.add(saved ? fromQuery(saved) : { seed: 7 })
 ```
 
 O texto guarda a pessoa, e não as cores da roupa, o lugar ou o que ela estava fazendo.
-Se você pediu cores, salve `ana.clothes` por conta própria.
+Para guardar também a roupa, um nome, o humor e o que ela faz, salve um [personagem](../../character.md), em arquivo ou em link.
 
 `fromQuery` ignora o que não entende e mantém idade, altura, gordura e músculo dentro das suas faixas.
 Ele não confere os números da pele e das proporções.

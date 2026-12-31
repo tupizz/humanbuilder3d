@@ -22,6 +22,7 @@ export const DOCS: { group: string; pt: string; pages: Doc[] }[] = [
   ] },
   { group: 'Reference', pt: 'Referência', pages: [
     { path: '/docs/parameters', file: 'docs/parameters.md', name: 'Options of a person' },
+    { path: '/docs/character', file: 'docs/character.md', name: 'Characters' },
     { path: '/docs/api', file: 'docs/api.md', name: 'Classes and functions' },
   ] },
 ]

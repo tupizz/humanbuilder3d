@@ -5,9 +5,9 @@
 `humanbuilder3d/three` has everything on this page but `early` and the crowd.
 `humanbuilder3d/early` has only that, and does not load three.js.
 `humanbuilder3d/crowd` has the crowd and its lists, and `humanbuilder3d/crowd/lists` the lists alone, without three.js.
-`humanbuilder3d` has only the record of a person. It draws nothing and also runs in a worker or in Node.
+`humanbuilder3d` has only characters and the record of a person. It draws nothing and also runs in a worker or in Node.
 
-The options of a person, with their ranges, are in [parameters.md](parameters.md).
+The options of a person, with their ranges, are in [parameters.md](parameters.md), and what a character holds is in [character.md](character.md).
 
 ## People in a scene
 
@@ -59,9 +59,10 @@ get humans(): ReadonlyMap<string, Human>;
 #### people.add
 
 Makes somebody and puts them in the scene. Without a `seed` everybody added is somebody else, in the same order every time.
+A character comes dressed, with their mood on their face, and begins what they do. `clothes` in the options goes before theirs.
 
 ```ts signature
-add(who?: PersonOptions | Person, options?: AddOptions): Promise<Human>;
+add(who?: PersonOptions | Person | Character, options?: AddOptions): Promise<Human>;
 ```
 
 ```ts
@@ -185,6 +186,19 @@ The colors that were asked for.
 
 ```ts signature
 get clothes(): Clothes;
+```
+
+#### human.character
+
+All of them as they are now, for a file or a link: their name, body, clothes, what their face shows and what they go on doing. Where they stand, and a walk to some place, belong to the scene.
+It throws a `CharacterError` for somebody made from a record with values that no character may have.
+
+```ts signature
+get character(): Character;
+```
+
+```ts
+localStorage.setItem('ana', writeCharacter(ana.character))
 ```
 
 #### human.ready
@@ -396,6 +410,7 @@ Colors of the clothes. What you leave out is drawn from the seed.
 interface Clothes {
   shirt?: THREE.ColorRepresentation;
   trousers?: THREE.ColorRepresentation;
+  shoes?: THREE.ColorRepresentation;
 }
 ```
 
@@ -413,6 +428,250 @@ What a face can show, from ease to tiredness.
 
 ```ts signature
 type Mood = 'calm' | 'smile' | 'grin' | 'laugh' | 'attention' | 'doubt' | 'worry' | 'tired';
+```
+
+## A character
+
+### createCharacter
+
+Makes a character. Whatever the seed draws is written out, so that this stays the same person in later versions of the library.
+
+```ts
+const ana = createCharacter({ name: 'Ana', person: { seed: 7, sex: 'female', height: 1.68 }, clothes: { top: { color: '#7a2e2e' } }, mood: { name: 'smile', strength: 0.6 } })
+```
+
+```ts signature
+function createCharacter(options: CharacterOptions): Character;
+```
+
+### readCharacter
+
+Reads a character from the text of its file, or from an object that came from somewhere. It gives back a new object, and throws a `CharacterError` with every problem when something in it is not known.
+
+```ts
+const ana = readCharacter(await (await fetch('/ana.json')).text())
+```
+
+```ts signature
+const readCharacter: (source: string | object) => Character;
+```
+
+### writeCharacter
+
+The text of the file of a character.
+
+```ts signature
+const writeCharacter: (character: Character) => string;
+```
+
+### toLink
+
+A whole character as the text of a web address, about 300 letters.
+
+```ts
+const address = `https://example.com/play?${toLink(createCharacter({ person: { seed: 7 } }))}`
+```
+
+```ts signature
+const toLink: (character: Character) => string;
+```
+
+### fromLink
+
+Reads the character in an address, in what `toLink` wrote or in an older link of the demo. The rest of the address does not matter.
+
+```ts
+const { name, person } = fromLink('?s=7&hr.style=bob')
+```
+
+```ts signature
+function fromLink(address: string): Character;
+```
+
+### personOf
+
+The record of the person of a character, for whatever takes a `Person`.
+
+```ts
+const eva = createCharacter({ person: { seed: 8 } }), older = createCharacter({ ...eva, person: changePerson(personOf(eva), { age: 70 }) })
+```
+
+```ts signature
+function personOf({ person }: Character): Person;
+```
+
+### clothesOf
+
+The colors of the clothes of a character, as `people.prepare` and `people.change` take them.
+
+```ts signature
+const clothesOf: ({ clothes: { top, bottom, shoes } }: Character) => {
+  shirt: string;
+  trousers: string;
+  shoes: string;
+};
+```
+
+### characterSchema
+
+The JSON Schema of a character file, as it also lies in the package at `humanbuilder3d/schema/character-1.json`.
+
+```ts signature
+const characterSchema: () => Record<string, unknown>;
+```
+
+### CharacterError
+
+Says why a character cannot be read. `message` names every problem, and `problems` has them one by one.
+
+#### why.problems
+
+```ts signature
+readonly problems: readonly Problem[];
+```
+
+### Problem
+
+One thing that is wrong with a character.
+
+```ts signature
+interface Problem {
+  // Where it is, such as `clothes.top.piece`; empty for the whole.
+  path: string;
+  // What stands there, cut short; undefined when nothing does.
+  got?: string | number | boolean | null;
+  // The names that are taken there, when there is a list of them.
+  accepts?: readonly string[];
+  // The name of that list which is written most alike, if one is near.
+  nearest?: string;
+  // All of it in one sentence for people. It holds what was handed in, so a page shows it as text and never as HTML.
+  message: string;
+}
+```
+
+### Character
+
+A character as its file holds it. Make one with `createCharacter`, or read one with `readCharacter`.
+
+```ts signature
+interface Character {
+  format: 'humanbuilder3d';
+  version: 1;
+  name?: string;
+  person: CharacterPerson;
+  clothes: CharacterClothes;
+  mood?: CharacterMood;
+  move?: CharacterMove;
+}
+```
+
+### CharacterOptions
+
+What `createCharacter` takes: a person and what is known about the rest.
+
+```ts signature
+interface CharacterOptions {
+  name?: string;
+  // options as `people.add` takes them, the record of somebody, or the person of another character
+  person: PersonOptions | Person | CharacterPerson;
+  // What you leave out, a garment or only its color, is as the seed draws it.
+  clothes?: {
+      [At in Place]?: Partial<Garment<At>>;
+  };
+  // `strength` is 1 when left out.
+  mood?: {
+      name: MoodName;
+      strength?: number;
+  };
+  move?: CharacterMove;
+}
+```
+
+### CharacterPerson
+
+The person of a character, with every value written out. docs/character.md has the ranges.
+
+```ts signature
+interface CharacterPerson {
+  seed: number;
+  sex: number;
+  age: number;
+  height: number;
+  fat: number;
+  muscle: number;
+  fatPattern: number;
+  proportions: Proportions;
+  posture: Posture;
+  skin: Skin;
+  origins: Origins;
+  hair: CharacterHair;
+  // set by hand; kept, but not drawn yet
+  face?: Partial<Record<'width' | 'jaw' | 'cheeks' | 'forehead' | 'noseWidth' | 'noseProfile' | 'eyes' | 'mouth', number>>;
+}
+```
+
+### CharacterHair
+
+The hair of a character. `bald` is a style here, and nothing but `loss` may be left to the seed.
+
+```ts signature
+interface CharacterHair {
+  type: NonNullable<HairOptions['type']>;
+  style: NonNullable<HairOptions['style']> | 'bald';
+  color: NonNullable<HairOptions['color']>;
+  beard: NonNullable<HairOptions['beard']>;
+  loss?: HairOptions['loss'];
+}
+```
+
+### CharacterClothes
+
+One garment for each place of the body. Trunk, legs and feet are always dressed.
+
+```ts signature
+interface CharacterClothes {
+  top: Garment<'top'>;
+  over?: Garment<'over'>;
+  bottom: Garment<'bottom'>;
+  socks?: Garment<'socks'>;
+  shoes: Garment<'shoes'>;
+}
+```
+
+### Garment
+
+One garment: which piece, and its color as `#rrggbb`.
+
+```ts signature
+type Garment<Place> =
+  // top
+  | { piece: 'tshirt'; color: string }
+  // bottom
+  | { piece: 'trousers'; color: string }
+  // shoes
+  | { piece: 'shoes'; color: string };
+```
+
+### CharacterMood
+
+What a face shows, and how strongly, from 0 to 1.
+
+```ts signature
+interface CharacterMood {
+  name: MoodName;
+  strength: number;
+}
+```
+
+### CharacterMove
+
+What somebody goes on doing, such as `{ name: 'walk', speed: 1.3 }`.
+
+```ts signature
+type CharacterMove =
+  | { name: 'walk'; speed?: number }
+  | { name: 'run'; speed?: number }
+  | { name: 'crouch'; depth?: number };
 ```
 
 ## What people do
