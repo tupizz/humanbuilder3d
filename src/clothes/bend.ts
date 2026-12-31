@@ -68,10 +68,21 @@ export function lapFit(shirt: Tee, trousers: Legs, hem: number, rest: Vec3[]) {
 export function separate(legs: Legs) {
   const { positions, skinIndex, skinWeight, fork, leg } = legs, near: number[] = []
   for (let i = 0; i < positions.length; i += 3) {
-    const side = leg[i / 3] ?? Math.sign(positions[i])
+    // Turned-in stitches can lie over the centre line even at rest.
+    const side = leg[i / 3] ?? (BONES[skinIndex[i / 3 * 4]].endsWith('_l') ? 1 : -1)
     if (!side || Math.abs(positions[i]) > 0.13 || positions[i + 1] > fork + 0.012) continue
     near.push(i, side, smooth(fork + 0.012, fork - 0.024, positions[i + 1]))
   }
+  // A fitted stitch can catch the opposite thigh while its neighbours move
+  // together. Limit that isolated displacement, keeping the rest curvature.
+  const adjacent = new Map<number, number[]>()
+  for (let t = 0; t < legs.outerIndices; t++) {
+    const v = legs.indices[t] * 3
+    if (Math.abs(positions[v]) > 0.09 || positions[v + 1] > fork - 0.028) continue
+    if (!adjacent.has(v)) adjacent.set(v, [])
+    adjacent.get(v)!.push(legs.indices[t % 3 === 2 ? t - 2 : t + 1] * 3)
+  }
+  const interior = [...adjacent].filter(([, neighbours]) => neighbours.length >= 5)
   const knees = [at('calf_l'), at('calf_r')]
   return (cloth: Float32Array, J: Vec3[], matrices: Float64Array) => {
     const L = J[left], R = J[right], K = J[knees[0]], Q = J[knees[1]]
@@ -79,6 +90,18 @@ export function separate(legs: Legs) {
     const tilt = along.reduce((s, a, k) => s + a * (L[k] - R[k]), 0)
     const axis = unit(L[0] - R[0] - along[0] * tilt, L[1] - R[1] - along[1] * tilt, L[2] - R[2] - along[2] * tilt)
     const offset = axis.reduce((s, a, k) => s - a * (L[k] + R[k]) / 2, 0)
+    for (const [v, neighbours] of interior) {
+      let x = cloth[v] - positions[v], y = cloth[v + 1] - positions[v + 1], z = cloth[v + 2] - positions[v + 2]
+      for (const u of neighbours) {
+        x -= (cloth[u] - positions[u]) / neighbours.length
+        y -= (cloth[u + 1] - positions[u + 1]) / neighbours.length
+        z -= (cloth[u + 2] - positions[u + 2]) / neighbours.length
+      }
+      const tension = smooth(0.008 ** 2, 0.022 ** 2, x * x + y * y + z * z)
+      cloth[v] -= x * tension
+      cloth[v + 1] -= y * tension
+      cloth[v + 2] -= z * tension
+    }
     for (let i = 0; i < near.length; i += 3) {
       const v = near[i], side = near[i + 1], b = v / 3 * 4
       let x = 0, y = 0, z = 0, d = offset

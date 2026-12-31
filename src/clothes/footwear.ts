@@ -104,6 +104,12 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
           cream.push(0)
         }
       }
+      // A bare heel turns outwards when the ankle bends on stairs.
+      // Extend the padding up the counter and blend it into the sides.
+      for (let j = 6; j < rows.length; j++) {
+        const rear = smooth(0.35, 0.04, t) * smooth(5, 8, j)
+        rows[j][2] -= rear * size * (boot ? 0.0025 : 0.0038)
+      }
       const end = rows.at(-1)!, last = rows[rows.length - 2]
       last[1] = mix(last[1], end[1] - 0.006 * size, boot ? 1 : 0.65)
       const midX = boot ? cx : ankle[0], midZ = boot ? cz : ankle[2]
