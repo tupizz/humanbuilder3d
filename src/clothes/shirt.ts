@@ -127,6 +127,8 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   const tube = round(curtain(dots(joined, (v) => armOf[v] > 0.5 && p[v * 3] > 0, (x, y, z) => { const { t, a, b } = inArm(x, y, z); return [turnOf(a, b), NY - 1 - (t - t0) / dt, Math.hypot(a, b)] }), () => snug ? 0.006 : 0.015, snug ? 0.2 : 0.04, dt))
 
   const onNeck = new Set(shirt.edge.neck)
+  const nape = rest[at('neck_01')], chin = rest[at('head')], collarTop = chin[1] - 0.067
+  const turn = shirt.edge.neck.map((v) => skin.subarray(v * 3, v * 3 + 3))
   const hand = rest[at('hand_l')], forearm = hand.map((c, k) => c - E[k]), length = Math.hypot(...forearm)
   const goal = new Float32Array(n * 3), hold = new Float32Array(n)
   for (let i = 0; i < n; i++) {
@@ -140,7 +142,23 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
       hold[i] = 0.32
       continue
     }
-    if (isBand[i]) { hold[i] = full ? 0.12 : onNeck.has(i) || shirt.seam[i] ? 0.006 : 0.02; continue }
+    if (full && isBand[i]) {
+      // Stand the folded band up on the neck. Its base has the outline of the neck, not the shoulder.
+      const cz = nape[2] + (chin[2] - nape[2]) * 0.33, angle = Math.atan2(x, z - cz)
+      let nearest = turn[0], best = -2
+      for (const a of turn) {
+        const cosine = Math.cos(angle - Math.atan2(a[0], a[2] - cz))
+        if (cosine > best) { nearest = a; best = cosine }
+      }
+      const depth = Math.min(1, Math.hypot(x - nearest[0], y - nearest[1], z - nearest[2]) / 0.045)
+      const r = Math.hypot(nearest[0], nearest[2] - cz) + 0.004 + 0.004 * depth
+      goal[i * 3] = Math.sin(angle) * r
+      goal[i * 3 + 1] = collarTop + 0.032 * smooth(0.08, -0.05, z - cz) - depth * 0.041
+      goal[i * 3 + 2] = cz + Math.cos(angle) * r
+      hold[i] = 0.11
+      continue
+    }
+    if (isBand[i]) { hold[i] = onNeck.has(i) || shirt.seam[i] ? 0.006 : 0.02; continue }
     const hang = (1 - smooth(pit - 0.07, pit + 0.08, y)) * (1 - smooth(0.02, 0.3, arm[i])), r = Math.hypot(x, z - zc), R = Math.max(r + GAP, read(trunk, Math.atan2(x, z - zc) / (2 * Math.PI), (y - y0) / dy))
     const q = inArm(x, y, z), sleeve = +!full * smooth(0.55, 0.95, arm[i]) * smooth(0.12, 0.3, q.t / long), ra = Math.hypot(q.a, q.b), Ra = Math.max(ra + GAP, read(tube, Math.atan2(q.a, q.b) / (2 * Math.PI), NY - 1 - (q.t - t0) / dt)), k = Ra / ra
     const out = [(Math.sign(x) || 1) * (S[0] + d[0] * q.t + g[0] * q.a * k + f[0] * q.b * k), S[1] + d[1] * q.t + g[1] * q.a * k + f[1] * q.b * k, S[2] + d[2] * q.t + g[2] * q.a * k + f[2] * q.b * k], away = [(x * R) / r, y, zc + ((z - zc) * R) / r]
@@ -151,13 +169,13 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   const { hem, neck, sleeves } = shirt.edge, low = hem.reduce((s, v) => s + goal[v * 3 + 1], 0) / hem.length
   const lift = new Float32Array(NT).fill(0), hits = new Float32Array(NT); for (const v of hem) { const i = Math.round(((Math.atan2(goal[v * 3], goal[v * 3 + 2] - zc) / (2 * Math.PI) + 1) % 1) * NT) % NT; lift[i] += low - goal[v * 3 + 1]; hits[i]++ }
   const known = [...lift.keys()].filter((i) => hits[i]), liftAt = (turn: number) => { let s = 0, w = 0; for (const i of known) { const a = Math.abs(((turn * NT - i + NT * 1.5) % NT) - NT / 2), q = Math.exp(-a * a / 3); s += (q * lift[i]) / hits[i]; w += q } return w ? s / w : 0 }
-  for (let i = 0; i < n; i++) { const w = 1 - smooth(low, low + 0.12, goal[i * 3 + 1]); if (w > 0) goal[i * 3 + 1] += w * liftAt((Math.atan2(goal[i * 3], goal[i * 3 + 2] - zc) / (2 * Math.PI) + 1) % 1) }
+  for (let i = 0; i < n; i++) { const w = 1 - smooth(low, low + 0.12, goal[i * 3 + 1]); if (w > 0 && !(full && arm[i] > 0.5)) goal[i * 3 + 1] += w * liftAt((Math.atan2(goal[i * 3], goal[i * 3 + 2] - zc) / (2 * Math.PI) + 1) % 1) }
   for (const v of hem) goal[v * 3 + 1] = low
 
   const PELVIS = at('pelvis')
   // no thigh ever pulls the shirt
   const all = corners.filter((_, i) => part[(i / 3) | 0] === Part.band)
-  const garment = sew(shirt.pattern, body, goal, hold, skin, normal, [{ ring: hem, rows: HEM, seamed: true }, ...sleeves.map((ring) => ({ ring, rows: full ? HEM.slice(0, 3) : HEM, seamed: true }))], isBand, (b) => (LEG.has(b) ? PELVIS : b), undefined, [neck, shirt.edge.seam], { triangles: all, seam: shirt.edge.seam, edge: neck, proud: full ? 0.005 : CUTOFF.proud })
+  const garment = sew(shirt.pattern, body, goal, hold, skin, normal, [{ ring: hem, rows: HEM, seamed: true }, ...sleeves.map((ring) => ({ ring, rows: full ? [[0.002, 0.001], [0.002, 0.004], [-0.01, 0.005]] as [number, number][] : HEM, seamed: true }))], isBand, (b) => (LEG.has(b) ? PELVIS : b), undefined, [neck, shirt.edge.seam], { triangles: all, seam: shirt.edge.seam, edge: neck, proud: full ? 0.005 : CUTOFF.proud })
   // the skin of the armpit stretches as the arm goes up, the hem of the sleeve does not
   const { positions, from, skinIndex, skinWeight } = garment, spot = (v: number) => positions.subarray(v * 3, v * 3 + 3)
   const onArm = new Float64Array(positions.length / 3)

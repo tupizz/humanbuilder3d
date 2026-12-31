@@ -1,5 +1,7 @@
 /** Additional collapse maps baked from the garment nets, in the same vertex order on every wearer. */
-import type { Onto } from '../levels/thin.ts'
+import { thinned, upright, type Onto } from '../levels/thin.ts'
+import { vertexNormals } from '../person/part.ts'
+import type { Layer } from './footwear.ts'
 import type { Outfit } from './outfit.ts'
 import { maps } from './maps.ts'
 
@@ -27,7 +29,17 @@ function collapse(name: keyof typeof maps, level: number, count: number) {
 
 export function garmentLevels(worn: Outfit, levels: Onto[]) {
   return {
-    shirt: levels.map((map, i) => worn.long ? collapse('long', i, worn.shirt.positions.length / 3) : map.shirt),
+    shirt: levels.map((map, i) => worn.long ? collapse('long', i + 1, worn.shirt.positions.length / 3) : map.shirt),
     trousers: levels.map((_, i) => collapse(worn.ankle[0] < 0 ? 'short' : 'legs', i, worn.trousers.positions.length / 3)),
   }
+}
+
+export function closeShirt({ shirt, long }: Outfit) {
+  return long ? thinned(shirt.indices, collapse('long', 0, shirt.positions.length / 3)) : shirt.indices
+}
+
+export function layerLevels({ lists, positions, reduction }: Layer) {
+  if (!reduction) return lists
+  const normals = vertexNormals(positions, lists[0])
+  return lists.map((list, i) => upright(thinned(list, collapse(reduction, i, positions.length / 3)), positions, normals))
 }

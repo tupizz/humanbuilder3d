@@ -5,6 +5,7 @@ import type { Vec3 } from '../person/vec.ts'
 import { at, smooth, type Anchors } from './drape.ts'
 
 export interface Layer {
+  reduction?: 'ankles' | 'calves' | 'covered' | 'above'
   slot: 'socks' | 'shoes' | 'over'
   positions: Float32Array
   skinIndex: Uint16Array

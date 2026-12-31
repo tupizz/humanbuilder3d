@@ -1,12 +1,16 @@
+import { BACKDROP } from '../../src/render/light.ts'
 import type { Character } from '../../src/character/character.ts'
 import { People } from '../../src/three/people.ts'
 import { createStudio } from '../../src/three/studio.ts'
 import type { OnStage } from '../../src/viewer/person/figure.ts'
 
 export interface Shot { who: Character[]; aim: [number, number, number]; wide: number; angle?: number; level?: 0 | 1 | 2; space?: number }
+BACKDROP.middle = '#e7eaed'
+BACKDROP.corner = '#b7c3cc'
 const canvas = document.querySelector('canvas')!, studio = await createStudio(canvas, { forceWebGL: location.search === '?gl' })
 const { renderer, scene } = studio, draw = renderer.getAnimationLoop()!
 await renderer.setAnimationLoop(null)
+scene.environmentIntensity *= 1.65
 const people = await People.create({ renderer })
 scene.add(people.object)
 const stage = (globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE

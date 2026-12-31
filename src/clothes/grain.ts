@@ -19,7 +19,7 @@ export function grainOf(g: Garment, rest: Vec3[], full: boolean) {
     out[v * 4] = shoulder[1] - length
     out[v * 4 + 1] = z - (shoulder[2] + (elbow[2] - shoulder[2]) * t / span + blend * away * (wrist[2] - elbow[2]) / lower(...wrist))
     out[v * 4 + 2] = arm
-    out[v * 4 + 3] = g.band[v] || (full && arm > 0.7 && g.fromEdge[v] < 0.046) ? 1 : 0
+    out[v * 4 + 3] = full ? (arm > 0.7 ? -1 : g.band[v]) : 0
   }
   return out
 }

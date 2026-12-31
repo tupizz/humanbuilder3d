@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
-import { garmentLevels } from '../clothes/levels.ts'
+import { closeShirt, garmentLevels, layerLevels } from '../clothes/levels.ts'
 import { PATTERNS, type PatternName } from '../character/lists.ts'
 import type { Layer } from '../clothes/footwear.ts'
 import { grainOf } from '../clothes/grain.ts'
@@ -107,8 +107,25 @@ function stripe(coordinate: F, repeat: number, width: number) {
   return mix(smoothstep(float(width / 2).sub(half), half.add(width / 2), distance).oneMinus(), width, smoothstep(0.18, 0.5, half))
 }
 
-function printed(material: ClothMaterial, x: F, y: F, sleeve?: THREE.Node<'vec4'>) {
-  const ink = uniform(material.color), style = material.print
+const printIndex = () => uniform(0)
+const shoePrints = new WeakMap<THREE.MeshStandardNodeMaterial, ReturnType<typeof printIndex>>()
+
+/** The original shoe shares the body's position attribute. It needs no extra skin attribute. */
+export function printShoe(material: THREE.MeshStandardNodeMaterial, color: THREE.ColorRepresentation, pattern?: PatternName) {
+  material.color.set(color)
+  let index = shoePrints.get(material)
+  if (!index && pattern) {
+    index = printIndex()
+    shoePrints.set(material, index)
+    const p = attribute<'vec3'>('position', 'vec3')
+    material.colorNode = printed(material, index, p.x, p.z.mul(2.4))
+    material.needsUpdate = true
+  }
+  if (index) index.value = pattern ? PATTERNS.indexOf(pattern) + 1 : 0
+}
+
+function printed(material: THREE.MeshStandardNodeMaterial, style: ReturnType<typeof printIndex>, x: F, y: F, sleeve?: THREE.Node<'vec4'>, plain: F = float(0)) {
+  const ink = uniform(material.color)
   const bars = (u: F, v: F) => {
     const broad = stripe(v, 0.064, 0.2).mul(0.83).add(stripe(v.add(0.014), 0.064, 0.04).mul(0.64))
     const plaid = (a: F) => stripe(a, 0.061, 0.32).mul(0.31).add(stripe(a.add(0.016), 0.061, 0.046).mul(0.55))
@@ -117,7 +134,7 @@ function printed(material: ClothMaterial, x: F, y: F, sleeve?: THREE.Node<'vec4'
     return broad.mul(style.equal(1).toFloat()).add(checks.mul(style.equal(2).toFloat())).add(block.mul(style.equal(3).toFloat()))
   }
   const inked = bars(x, y)
-  const amount = sleeve ? mix(inked, bars(sleeve.y, sleeve.x), smoothstep(0.42, 0.58, sleeve.z)).mul(smoothstep(0.32, 0.6, sleeve.w).oneMinus()) : inked
+  const amount = sleeve ? mix(inked, bars(sleeve.y, sleeve.x), smoothstep(0.42, 0.58, sleeve.z)).mul(plain.oneMinus()) : inked
   const bright = ink.rgb.dot(vec3(0.2126, 0.7152, 0.0722))
   const second = mix(ink.mul(0.48).add(vec3(0.53, 0.48, 0.4)), ink.mul(0.27), smoothstep(0.16, 0.42, bright))
   return mix(ink, second, amount)
@@ -143,8 +160,11 @@ function woven(color: number, height: Height): ClothMaterial {
   const seen = (a: F, b: F) => smoothstep(TURN / 4, TURN / 2, a.add(b)).oneMinus()
   const weave = facing.x.mul(wave.y).mul(wave.z).mul(seen(fast.y, fast.z)).add(facing.y.mul(wave.x).mul(wave.z).mul(seen(fast.x, fast.z))).add(facing.z.mul(wave.x).mul(wave.y).mul(seen(fast.x, fast.y))).div(facing.x.add(facing.y).add(facing.z))
   const grain = attribute<'vec4'>('grain', 'vec4')
-  const ribs = stripe(at.x.add(at.z), 0.0045, 0.44).mul(grain.w)
-  material.colorNode = printed(material, at.x, at.y, grain).mul(float(1).sub(weave.mul(0.06)).sub(ribs.mul(0.16)))
+  const cuff = smoothstep(0.044, 0.046, edge).oneMinus().mul(smoothstep(0.4, 0.6, grain.w.negate()))
+  const collar = smoothstep(0.4, 0.6, grain.w), band = cuff.add(collar)
+  const ribs = stripe(atan(at.x, at.z).mul(0.07), 0.0042, 0.44).mul(collar).add(stripe(grain.y, 0.0037, 0.48).mul(cuff))
+  const ridge = smoothstep(0.037, 0.045, edge).mul(cuff).mul(0.29)
+  material.colorNode = printed(material, material.print, at.x, at.y, grain, band).mul(float(1).sub(weave.mul(0.06)).sub(ribs.mul(0.21)).sub(ridge))
   material.receivedShadowPositionNode = offSurface()
   // from inside, the cloth sees little but itself and the body
   material.aoNode = mix(INSIDE, 1, outside)
@@ -167,7 +187,7 @@ function sheet(g: Garment, wornBy: Outfit, indices: Uint32Array, material: THREE
   geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
   boned(geometry, g.skinIndex, g.skinWeight)
   if (ontos.some((onto) => onto.length !== g.positions.length / 3)) throw new Error('The levels were made for clothes of another cut: run tools/levels/bake.ts again.')
-  const cutOf = ({ positions, indices, worn }: Drawn) => { const like = { ...g, positions, indices }; return { like, lists: [worn, ...reduced(like, worn, ontos)], face: facing(like), parts: [] as (Part | undefined)[] } }
+  const cutOf = ({ positions, indices, worn }: Drawn) => { const like = { ...g, positions, indices }; return { like, lists: [g === wornBy.shirt ? closeShirt(wornBy) : worn, ...reduced(like, worn, ontos)], face: facing(like), parts: [] as (Part | undefined)[] } }
   const own = cutOf({ ...g, worn: indices }), others = new Map<Uint32Array, typeof own>(), stack = stacked(geometry, own.lists.map((list) => [list]), Math.ceil(own.lists.length * (g.indices.length * (1 + ROOM) - indices.length)))
   let now = own, level: Level = 0, part: Part | undefined
   const show = (next: Level) => {
@@ -208,12 +228,12 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton) {
   geometry.setAttribute('rest', new THREE.BufferAttribute(rest, 3))
   geometry.setAttribute('trim', new THREE.BufferAttribute(layer.trim, 3))
   boned(geometry, layer.skinIndex, layer.skinWeight)
-  const stack = stacked(geometry, layer.lists.map((list) => [list]))
+  const stack = stacked(geometry, layerLevels(layer).map((list) => [list]))
   const normal = new THREE.BufferAttribute(vertexNormals(rest, layer.lists[0]), 3)
   geometry.setAttribute('normal', normal)
   const here = attribute<'vec3'>('rest', 'vec3'), trim = attribute<'vec3'>('trim', 'vec3')
   const sock = layer.slot === 'socks'
-  const color = printed(material, here.x, sock ? here.y.mul(1.6) : here.z.mul(2.4))
+  const color = printed(material, material.print, here.x, sock ? here.y.mul(1.6) : here.z.mul(2.4))
   const thread = stripe(here.x.add(here.z), 0.004, 0.36)
   const seam = sock ? smoothstep(0.03, 0.032, trim.z).oneMinus().mul(thread).mul(0.24) :
     smoothstep(0.0004, 0.0016, trim.z.sub(0.006).abs()).oneMinus().mul(0.18)

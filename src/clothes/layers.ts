@@ -1,5 +1,5 @@
 /** What each layer covers is decided once on the reference body, before any skin or fabric is sent to the renderer. */
-import { SHOE_VERTICES } from '../body/shoe.ts'
+import { LAST_SHAPE, level, SHOE_VERTICES } from '../body/shoe.ts'
 import { cut, rings, whole, type Pattern } from './cut.ts'
 import { at, sew, smooth, under, type Body } from './drape.ts'
 import { footwear, type Layer } from './footwear.ts'
@@ -30,15 +30,26 @@ export function layers({ joined, rest }: Body, style: Style): Layers {
   return { style, sock: pattern, hidden }
 }
 
-function stockings(pattern: Pattern, body: Body): Layer {
+function stockings(pattern: Pattern, body: Body, style: Style): Layer {
   const { skin, normal } = under(pattern, body.joined)
-  const edge = rings(pattern.corners).sort((a, b) => skin[b[0] * 3 + 1] - skin[a[0] * 3 + 1]).slice(0, 2)
+  // Collapse maps reuse vertex numbers. Keep the two hems in the same order even if one knee is higher.
+  const edge = rings(pattern.corners).sort((a, b) => skin[b[0] * 3 + 1] - skin[a[0] * 3 + 1]).slice(0, 2).sort((a, b) => a[0] - b[0])
   const end = new Set(edge.flat()), n = skin.length / 3, hold = new Float32Array(n).fill(1)
   const top = edge.flat().reduce((s, v) => s + skin[v * 3 + 1], 0) / end.size
+  const { ring, collar } = LAST_SHAPE, p = body.joined.positions, boot = style.shoe === 'boot'
+  const feet = [0, 1].map((f) => {
+    const base = p.length / 3 - (2 - f) * SHOE_VERTICES + collar * ring
+    const lip = Array.from({ length: ring }, (_, i) => p.slice((base + i) * 3, (base + i + 1) * 3))
+    const floor = level(lip.map(([x, y, z]) => [x, y, z]))
+    return { floor, center: body.rest[at(f ? 'foot_r' : 'foot_l')] }
+  })
   const goal = skin.map((p, i) => {
-    const y = skin[i - i % 3 + 1]
-    const ease = 0.0022 + smooth(top - 0.028, top - 0.02, y) * 0.0017
-    return i % 3 === 1 && end.has((i / 3) | 0) ? top : p + normal[i] * ease
+    const k = i % 3, y = skin[i - k + 1], { center, floor } = feet[+(skin[i - k] < 0)]
+    const lip = boot ? center[1] + 0.11 : floor(skin[i - k + 2])
+    const tuck = smooth(lip + 0.013, lip - 0.004, y)
+    const ease = 0.0028 + smooth(top - 0.031, top - 0.018, y) * 0.002
+    if (k === 1) return end.has((i / 3) | 0) ? top : Math.min(y + normal[i] * ease, top - 0.0002)
+    return p + normal[i] * ease + tuck * (center[k] - p) * 0.32
   })
   const g = sew(pattern, body, goal, hold, skin, normal, edge.map((ring) => ({ ring, rows: [[0, 0.004]], seamed: true })), new Uint8Array(n), (b) => b)
   const trim = Float32Array.from(g.positions, (_, i) => i % 3 === 0 ? 1 : i % 3 === 1 ? 0 : g.fromEdge[(i / 3) | 0])
@@ -48,7 +59,10 @@ function stockings(pattern: Pattern, body: Body): Layer {
 
 export function dressLayers({ sock, style }: Layers, body: Body): Layer[] {
   const out: Layer[] = []
-  if (sock) out.push(stockings(sock, body))
+  if (sock) {
+    const reduction = style.shoe === 'boot' ? 'above' : style.sock === 'low' ? 'ankles' : style.short ? 'calves' : 'covered'
+    out.push({ ...stockings(sock, body, style), reduction })
+  }
   if (style.shoe !== 'plain') out.push(footwear(body.joined, body.rest, style.shoe === 'boot', style.short))
   return out
 }
