@@ -3,7 +3,7 @@ import { chmod, copyFile, link, readFile, readdir, rename, stat, symlink, writeF
 import { join } from 'node:path'
 import test from 'node:test'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { createCharacter, personOf, readCharacter, weigh, writeCharacter } from '../../src/index.ts'
+import { changePerson, createCharacter, personOf, readCharacter, weigh, writeCharacter } from '../../src/index.ts'
 import { session, teacher } from './client.ts'
 
 test('the tool list and options work before creating a character', async (t) => {
@@ -181,4 +181,28 @@ test('volumes without hard links can save new sheets while protecting a competin
   await error(/save/i, 'save', { file: 'failed.json' })
   const names = await readdir(root)
   assert(!names.includes('failed.json') && !names.some((file) => file.startsWith('.save-')))
+})
+
+test('changing sex adapts body composition and preserves unrelated fields', async (t) => {
+  const { ok, error } = await session(t)
+  for (const sex of [1, 0]) {
+    const before = character(await ok('create', { ...teacher, person: { ...teacher.person, sex: 1 - sex, height: 1.7 } }))
+    const { fat, muscle, fatPattern } = changePerson(personOf(before), { sex })
+    const after = character(await ok('change', { person: { sex } }))
+    assert.deepEqual(after, { ...before, person: { ...before.person, sex, fat, muscle, fatPattern } })
+  }
+  await error(/sex/i, 'change', { person: { sex: null } })
+  await error(/fatPattern/i, 'change', { person: { sex: 1, fatPattern: 2 } })
+})
+
+test('changing sex and weight together honors both the new and explicit fat patterns', async (t) => {
+  const { ok } = await session(t)
+  const before = character(await ok('create', { person: { sex: 0, height: 1.7, fatPattern: 0.2 } }))
+  const expected = changePerson(personOf(before), { sex: 1, weight: 75 })
+  const changed = character(await ok('change', { person: { sex: 1, weight: 75 } }))
+  assert.equal(changed.person.fatPattern, expected.fatPattern)
+  assert(Math.abs(weigh(personOf(changed)) - 75) < 1e-6)
+  const custom = character(await ok('change', { person: { sex: 0, weight: 65, fatPattern: 0 } }))
+  assert.equal(custom.person.fatPattern, 0)
+  assert(Math.abs(weigh(personOf(custom)) - 65) < 1e-6)
 })

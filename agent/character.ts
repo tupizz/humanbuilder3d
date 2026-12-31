@@ -17,13 +17,14 @@ function merge(base: Args, patch: Args): Args {
 export function edit(current: Character, args: Args): Character {
   const base = { ...current }
   if (object(args.move) && args.move.name !== undefined && args.move.name !== base.move?.name) delete base.move
-  if (object(args.person) && args.person.weight !== undefined) {
-    // The sheet stores fat and muscle. Only constraints in this request
-    // should count toward the two values changePerson accepts.
-    const { weight, ...patch } = args.person
+  const person = args.person
+  if (object(person) && (person.weight !== undefined || (person.sex !== undefined && person.sex !== current.person.sex))) {
+    // Let the library adapt body composition to the new sex or weight.
+    // Only values in this request constrain the calculation.
+    const { weight, ...patch } = person
     const constraints = Object.fromEntries(Object.entries(patch).filter(([key]) => ['sex', 'height', 'fat', 'muscle'].includes(key)))
-    const { fat, muscle } = changePerson(personOf(current), { ...constraints, weight } as PersonOptions)
-    args = { ...args, person: { ...patch, fat, muscle } }
+    const { fat, muscle, fatPattern } = changePerson(personOf(current), { ...constraints, weight } as PersonOptions)
+    args = { ...args, person: { fatPattern, ...patch, fat, muscle } }
   }
   const next = merge(base, args)
   if (!base.mood && object(args.mood)) next.mood = { strength: 1, ...args.mood }
