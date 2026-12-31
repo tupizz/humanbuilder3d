@@ -131,5 +131,5 @@ export function ribbons(hair: HairData, part: Part, level: number) {
     }
     uv.set([(h[b + 1] + side * 0.49 + 0.5) / ATLAS_COLUMNS, h[b + 2]], i * 2)
   }
-  return { positions, normals, uv, color, skinIndex, skinWeight, indices: r.indices.subarray(0, drawnAt(r, share)) }
+  return { positions, normals, uv, color, skinIndex, skinWeight, reverseSide: true, indices: r.indices.subarray(0, drawnAt(r, share)) }
 }

@@ -14,6 +14,7 @@ export interface Surface {
   uv?: Float32Array
   color?: Float32Array
   material: number
+  reverseSide?: boolean
   targets?: Float32Array[]
 }
 
@@ -128,7 +129,15 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
     }
     const ids = n < 65535 ? new Uint16Array(s.indices.length) : new Uint32Array(s.indices.length)
     s.indices.forEach((v, i) => { ids[i] = remap.get(v)! })
-    return { attributes, indices: data(ids, 1, ELEMENT), material: s.material, targets: s.targets?.map(a => ({ POSITION: morph(take(a)) })) }
+    const front = { attributes, indices: data(ids, 1, ELEMENT), material: s.material, targets: s.targets?.map(a => ({ POSITION: morph(take(a)) })) }
+    if (!s.reverseSide) return [front]
+    // The other side must retain the same outward normals. Blender merges duplicate faces in one primitive.
+    const back = ids.slice()
+    for (let i = 0; i < ids.length; i += 3) {
+      back[i + 1] = ids[i + 2]
+      back[i + 2] = ids[i + 1]
+    }
+    return [front, { ...front, indices: data(back, 1, ELEMENT) }]
   }
   return {
     texture(name: string, png: Uint8Array) {
@@ -140,7 +149,7 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
       return materials.push({ name, doubleSided, pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor, baseColorFactor: [...rgb, 1], baseColorTexture }, ...(mask && { alphaMode: 'MASK', alphaCutoff: 0.32 }) }) - 1
     },
     mesh(name: string, parts: Surface[], targetNames?: string[], weights?: number[]) {
-      const primitives = parts.filter(s => s.indices.length).map(primitive)
+      const primitives = parts.filter(s => s.indices.length).flatMap(primitive)
       if (!primitives.length) return
       const mesh = meshes.push({ name, primitives, ...(targetNames && { extras: { targetNames }, weights }) }) - 1
       scene.nodes.push(nodes.push({ name, mesh, skin: 0 }) - 1)
