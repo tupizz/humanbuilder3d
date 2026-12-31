@@ -3,7 +3,7 @@ point.json contains group measurements that we took from the data set named belo
 Dataset for "Understanding Freehand Cursorless Pointing Variability and Its Impact on Selection Performance", 2025.
 University of Bath Research Data Archive. https://doi.org/10.15125/BATH-01594
 By James Whiffing, Tobias Langlotz, Christof Lutteroth, Adwait Sharma and Christopher Clarke.
-Changed: we measured times, angles and the course of the hand in 123 reaches by 23 people, took the median of each person, and kept the 10%, 50% and 90% points of the group, rounded.
+Changed: we measured timing, hand travel and angles in 123 reaches by 23 people, summarised each person before taking group percentiles and fitted chest turn to target azimuth.
 
 Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 The full text of that license is in cc-by-4.0.txt. It comes without any warranty from the authors, who do not endorse humanbuilder3d.
