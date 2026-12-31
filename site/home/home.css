@@ -98,6 +98,8 @@ html:not(.moves) .panel { display: none; }
 .home h2 svg { display: block; width: 100%; height: auto; max-height: 62svh; overflow: visible; fill: var(--ink); }
 /* their pictures are not asked for while the person is on their way: that takes the line for itself */
 :is(.film, .range) { content-visibility: auto; contain-intrinsic-size: auto 100vw auto 50vw; }
+/* while the person is on their way, they are asked for only by whoever goes down to them */
+.making:not(.down) :is(.film, .range) { content-visibility: hidden; }
 /* the picture is there first, and the film comes over it where it can play */
 .film { position: relative; overflow: hidden; background: var(--field); }
 .film :is(img, video) { width: 100%; }

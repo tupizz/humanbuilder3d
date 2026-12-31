@@ -12,6 +12,7 @@ const making = createMaking(hero), panel = hero.querySelector<HTMLElement>('.pan
 const LIMIT = 12_000
 const settle = () => root.classList.remove('making')
 
+addEventListener('scroll', () => root.classList.add('down'), { once: true, passive: true })
 // what the browser paints around the page goes along with the person
 const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!
 hero.addEventListener('change', () => (theme.content = getComputedStyle(root).getPropertyValue('--field')))
