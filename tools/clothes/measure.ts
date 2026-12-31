@@ -124,7 +124,7 @@ function measure(id: number) {
         ...(fork && { fork }),
         top: over(skin, (v) => !!shirt.under[v], [face, trim]),
         neck: over(face, (v) => shape.worn.positions[v * 3 + 1] < rest[at('neck_01')][1] + (worn.long ? 0.074 : 0.03), [skin, trim]),
-        bottom: below(skin, (v) => !!trousers.under[v] || (worn.ankle[0] < 0 && body.positions[v * 3 + 1] > knee && body.positions[v * 3 + 1] < worn.hips)),
+        bottom: below(skin, (v) => !!trousers.under[v] || (worn.ankle[0] < 0 && body.positions[v * 3 + 1] > knee && body.positions[v * 3 + 1] < worn.hips), [trim]),
         waist: over(legs, (v) => legs.rest[v * 3 + 1] > worn.relief.low, [skin, trim]),
       }
       if (process.env.HEAD_TEST) {
