@@ -144,15 +144,18 @@ Each half of the mouth is judged from the front and from its own side, for from 
 | in how many mouths, and how far at the worst | 48 women, before | 48 women, now | 48 men, before | 48 men, now |
 | --- | --- | --- | --- | --- |
 | smile, half | 1, 0.2 mm | 0 | 0 | 0 |
-| smile, full | 7, 1.0 mm | 0 | 0 | 0 |
+| smile, full | 12, 1.8 mm | 0 | 4, 1.1 mm | 0 |
 | grin, half | 6, 1.5 mm | 0 | 0 | 0 |
 | grin, full | 27, 4.0 mm | 0 | 9, 2.9 mm | 0 |
 | laugh, half | 10, 2.5 mm | 0 | 0 | 0 |
 | laugh, full | 24, 4.0 mm | 0 | 10, 4.0 mm | 0 |
-| doubt, full | 5, 0.8 mm | 0 | 0 | 0 |
-| any two at full strength | 48, 4.0 mm | 0 | 48, 4.0 mm | 0 |
+| any two at full strength | 47, 4.0 mm | 3, 2.6 mm | 37, 4.0 mm | 0 |
 
-In all the others (calm, attention, worry, tired) nothing came through before either.
+In all the others (calm, attention, doubt, worry, tired) nothing came through before either.
+Two at full strength is more than a face ever does, for one goes down while the other comes up.
+In the three women who are left it is a strip of 0.5 to 2 mm² at the edge of a lip.
+Followed through the real change from one expression to the other, both ways, no tooth shows in them, and of the wall of the mouth at most 0.31 mm² in one, for a moment.
+Setting the rows farther back for it moved the teeth of nearly everybody by up to 2.8 mm, so the fit stays as it is.
 
 ### On the page
 
