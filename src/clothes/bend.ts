@@ -33,9 +33,9 @@ export function sliding(shirt: Tee, hem: number, plain: boolean, hips: number) {
   // widens below the ribs and the side panels have room to swing.
   const looseHem = smooth(0.04, 0.047, hips - hem) * (0.18 + 0.8 * smooth(0.01, 0.021, width - chest))
   let knee: Vec3 | undefined, hanging = true, angle = 0
-  return (cloth: Float32Array, loose: Float32Array, J: Vec3[], weight: number, carried?: Float32Array) => {
+  return (cloth: Float32Array, loose: Float32Array, J: Vec3[], weight: number, carried?: Float32Array, reset = false) => {
     const root = J[pelvis], leg = normalize(sub(J[at('calf_l')], J[left]))
-    const next = knee && dot(knee, leg) > 0.985 && (weight || !hanging || !plain)
+    const next = !reset && knee && dot(knee, leg) > 0.985 && (weight || !hanging || !plain)
     const other = normalize(sub(J[at('calf_r')], J[right]))
     const rise = Math.acos(-Math.min(leg[1], other[1]))
     const trunk = normalize(sub(J[at('spine_03')], root))

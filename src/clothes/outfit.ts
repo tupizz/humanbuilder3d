@@ -210,7 +210,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
     }
     return posed
   }
-  return (skinned: Float32Array, normals: Float32Array, offset: Float32Array, matrices: Float64Array, { position: J }: World, previous?: Float32Array) => {
+  return (skinned: Float32Array, normals: Float32Array, offset: Float32Array, matrices: Float64Array, { position: J }: World, previous?: Float32Array, reset = false) => {
     const down: [number, number, number] = [J[pelvis][0] - J[chest][0], J[pelvis][1] - J[chest][1], J[pelvis][2] - J[chest][2]], [l, r] = legs.map(([hip, knee]) => bent(J[hip], J[knee], down)), knees = legs.map(([hip, knee, ankle]) => flexed(J[hip] as Vec3, J[knee] as Vec3, J[ankle] as Vec3))
     const ankles = ['l', 'r'].map((s) => smooth(0.17, 0.72, closed(J as Vec3[], s)))
     const thighs = legs.map(([hip, knee]) => [0, 1, 2].map((k) => J[knee][k] - J[hip][k])), apart = smooth(short ? 0.02 : 0.1, short ? 0.09 : 0.4, Math.hypot(...thighs[0].map((c, k) => c - thighs[1][k])) / Math.hypot(...thighs[0]))
@@ -266,7 +266,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
     // Carry the previous fit to this pose before sliding the panel.
     const carried = previous && freeFront && weight
       ? skin(previous, shirt.skinIndex, shirt.skinWeight, matrices, folded[0]) : undefined
-    follow?.(high, weight && freeFront ? freeFront : high, J as Vec3[], weight, carried)
+    follow?.(high, weight && freeFront ? freeFront : high, J as Vec3[], weight, carried, reset)
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
   }
 }

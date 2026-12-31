@@ -28,7 +28,7 @@ export const actions = ['up', 'down', 'run', '0.25', '0.5', '1', 'box'] as const
 type Action = typeof actions[number]
 export const box = { size: [0.34, 0.28, 0.28], mass: 8 } as const
 
-function panel(human: Human) {
+export function panel(human: Human) {
   const { body, built } = (globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE[human.person.seed]
   const shirt = built.outfit!.shirt
   const vertices = Array.from({ length: shirt.outer }, (_, v) => v)
@@ -53,7 +53,7 @@ function panel(human: Human) {
     }
   }
   measure()
-  return { vertices, measure }
+  return { vertices, measure, positions: previous, origin }
 }
 
 export interface Steps { name: string; frame: number; peak: number; vertex: number; extra: number; where: number }
