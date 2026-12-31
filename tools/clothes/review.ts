@@ -6,6 +6,9 @@ import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { BOOT, HIGH, LONG, SHORT, TRAINER } from '../../src/character/lists.ts'
 import { createCharacter, fromLink, personOf, toLink } from '../../src/character/character.ts'
+import { forward } from '../../src/body/pose.ts'
+import { at } from '../../src/clothes/drape.ts'
+import type { Vec3 } from '../../src/person/vec.ts'
 import { shapeWhole } from '../../src/person/whole.ts'
 import { base, data, plan } from '../levels/people.ts'
 import { bodies, sample } from './cases.ts'
@@ -41,6 +44,18 @@ for (const [name, n] of [['trainer', 1], ['boot', 2]] as const) {
   const pair = { who: ids.map((i) => sample(i, n, true)), aim: [0, 0.51, 0] as Shot['aim'], wide: 1.2, angle: 0, space: 0.82 }
   cases[name + '-stand'] = pair
   cases[name + '-run'] = { ...pair, pose: ids.map((i) => actions(bodies[i]).find((p) => p.name === 'run' && p.frame === 30)!.pose) }
+}
+if (!asked.length || asked.some((q) => q === 'shorts' || q.startsWith('shorts-'))) {
+  for (const i of [8, 13, 15, 16]) {
+    const { measures } = shapeWhole(data, base, plan, bodies[i]), film = poses(bodies[i], measures)
+    for (const action of ['stop', 'walk', 'crouch']) {
+      const { pose } = film.filter((f) => f.name === action && (action !== 'walk' || f.frame === 28)).at(-1)!
+      const J = forward(measures.rest as Vec3[], pose).position
+      const hip = J[at('thigh_l')], knee = J[at('calf_l')]
+      const y = hip[1] + 0.35 * (knee[1] - hip[1]), z = hip[2] + 0.35 * (knee[2] - hip[2])
+      cases['shorts-' + i + '-' + action] = { who: [sample(i, 9, true)], pose, aim: [0, y, z], wide: 0.86, angle: 90 }
+    }
+  }
 }
 mkdirSync(dir, { recursive: true })
 const server = await createServer({ root, optimizeDeps: { entries: [], include: ['three', 'three/webgpu', 'three/tsl'], noDiscovery: true }, server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })

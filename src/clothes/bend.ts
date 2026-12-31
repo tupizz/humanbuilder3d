@@ -83,7 +83,7 @@ export function separate(legs: Legs) {
   const adjacent = new Map<number, number[]>()
   for (let t = 0; t < legs.outerIndices; t++) {
     const v = legs.indices[t] * 3
-    if (Math.abs(positions[v]) > 0.09 || positions[v + 1] > fork - 0.028) continue
+    if (Math.abs(positions[v]) > 0.09 || Math.abs(positions[v + 2]) > 0.055 || positions[v + 1] > fork - 0.028) continue
     if (!adjacent.has(v)) adjacent.set(v, [])
     adjacent.get(v)!.push(legs.indices[t % 3 === 2 ? t - 2 : t + 1] * 3)
   }
@@ -148,7 +148,7 @@ export function underShorts({ positions, skinIndex }: JoinedPerson, legs: Legs, 
 
 /** In a two-legged squat the lower panel follows a tangent to the lap.
  * A quadratic turns from that tangent back to the shirt at the chest. */
-export function restOnLap(shirt: Tee, trousers: Legs, hem: number) {
+export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolean) {
   const panel: number[] = [], chest: number[] = []
   for (let v = 0; v < shirt.outer; v++) {
     const i = v * 3, x = shirt.positions[i], h = shirt.positions[i + 1] - hem, z = shirt.positions[i + 2]
@@ -163,7 +163,8 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number) {
     const axis = normalize(sub(L, R)), up = normalize(cross(along, axis))
     const lean = dot(normalize(sub(J[at('spine_03')], J[pelvis])), along)
     const bend = smooth(-0.69, -0.51, lean)
-    if (!bend || !chest.length) return
+    const contact = short ? smooth(-0.96, -0.87, lean) * (1 - bend) : 0
+    if ((!bend && !contact) || !chest.length) return
     const project = (p: Float32Array, i: number, a: Vec3) => (p[i] - origin[0]) * a[0] + (p[i + 1] - origin[1]) * a[1] + (p[i + 2] - origin[2]) * a[2]
     const height = chest.reduce((sum, i) => sum + project(high, i, up), 0) / chest.length
     const depth = chest.reduce((sum, i) => sum + project(high, i, along), 0) / chest.length
@@ -223,6 +224,67 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number) {
       }
       const spread = x + 0.021 * Math.sign(x) * smooth(0.103, -0.015, shirt.positions[i + 2])
       for (let k = 0; k < 3; k++) high[i + k] += w * (origin[k] + axis[k] * spread + along[k] * s + up[k] * (y + lift) - high[i + k])
+      // Loose shorts touch the shirt before the hem fully settles.
+      if (contact && h < 0.2) {
+        const a = project(high, i, axis), b = project(high, i, along), c = project(high, i, up)
+        if (b < 0.125 || c < 0.04) continue
+        let push = 0
+        for (let k = 0; k < surface.length; k += 3) {
+          const d = surface[k + 2] + 0.008 - c - 17 * ((surface[k] - a) ** 2 + (surface[k + 1] - b) ** 2)
+          push = Math.max(push, d)
+        }
+        const by = Math.min(0.025, push) * contact * smooth(0.125, 0.18, b) * smooth(0.04, 0.09, c)
+        for (let k = 0; k < 3; k++) high[i + k] += by * up[k]
+      }
+    }
+  }
+}
+
+/** Carry the depth at the seat down each leg with a small taper. Measure
+ * after skinning, along the moving thigh, so bending a knee cannot pinch
+ * the opening back onto the skin. */
+export function shortsFall(g: Legs) {
+  const axis = new Float32Array(g.outer), depth = new Float32Array(g.outer)
+  const step = 0.005, last = 120, rows = [new Float32Array(last + 1), new Float32Array(last + 1)]
+  return (p: Float32Array, J: Vec3[]) => {
+    const across = sub(J[left], J[right])
+    for (const side of [-1, 1]) {
+      const hip = J[side > 0 ? left : right], leg = sub(J[at(side > 0 ? 'calf_l' : 'calf_r')], hip)
+      const down = normalize(leg), forward = normalize(cross(down, across)), size = Math.hypot(...leg)
+      const peaks = [0, 0]
+      rows[0].fill(0)
+      rows[1].fill(0)
+      for (let v = 0; v < g.outer; v++) {
+        if (g.leg[v] * side < 0) continue
+        const i = v * 3, x = p[i] - hip[0], y = p[i + 1] - hip[1], z = p[i + 2] - hip[2]
+        axis[v] = x * down[0] + y * down[1] + z * down[2]
+        const d = depth[v] = x * forward[0] + y * forward[1] + z * forward[2]
+        const k = d > 0 ? 0 : 1
+        peaks[k] = Math.max(peaks[k], Math.abs(d))
+      }
+      // Intersect edges, not just vertices. Otherwise a row with fewer
+      // stitches than its neighbours would become wider than both.
+      for (let i = 0; i < g.outerIndices; i++) {
+        const a = g.indices[i], b = g.indices[i % 3 === 2 ? i - 2 : i + 1]
+        if (side * g.leg[a] < 0 || side * g.leg[b] < 0 || axis[a] >= axis[b]) continue
+        for (let j = Math.max(0, Math.ceil(axis[a] / step)); j <= Math.min(last, axis[b] / step); j++) {
+          const t = (j * step - axis[a]) / (axis[b] - axis[a])
+          const d = depth[a] + t * (depth[b] - depth[a]), row = rows[d > 0 ? 0 : 1]
+          row[j] = Math.max(row[j], Math.abs(d))
+        }
+      }
+      // The back of a hem can ride higher than the front.
+      for (const row of rows) for (let j = 1; j <= last; j++) if (row[j] < 0.05) row[j] = row[j - 1]
+      for (let v = 0; v < g.outer; v++) {
+        if (g.leg[v] * side <= 0 || axis[v] <= 0) continue
+        const h = axis[v], d = depth[v], k = d > 0 ? 0 : 1, row = rows[k], j = Math.min(last - 1, Math.floor(h / step))
+        const r = Math.max(Math.abs(d), row[j] + (row[j + 1] - row[j]) * (h / step - j))
+        if (!r) continue
+        const t = h / size
+        const desired = peaks[k] * (1 - (k ? 0.115 : 0.23) * t)
+        const by = Math.sign(d) * Math.max(0, desired - r) * Math.min(1, 1.25 * Math.abs(d) / r) * smooth(0, 0.07, h)
+        for (let j = 0; j < 3; j++) p[v * 3 + j] += by * forward[j]
+      }
     }
   }
 }

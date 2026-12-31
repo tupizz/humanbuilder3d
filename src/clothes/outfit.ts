@@ -7,7 +7,7 @@ import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { ARM, at, everyShare, smooth, type Body, type Garment } from './drape.ts'
 import type { Layer } from './footwear.ts'
-import { lapFit, restOnLap } from './bend.ts'
+import { lapFit, restOnLap, shortsFall } from './bend.ts'
 import { dressLayers, type Layers } from './layers.ts'
 import { unroll, type Live, type Relief } from './relief.ts'
 import { balls, bent, clear, flexed, gathered, hung, lifted, onLap, raised, resting, rider, taut, tucked, yielding, atOnce, type Ball } from './ride.ts'
@@ -158,7 +158,8 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
   // knees that touch are bare below short legs: at the hem the cloth goes round each of them
   const knee = Float32Array.from({ length: trousers.outer }, (_, v) => (short ? smooth(bottom + 0.1, bottom + 0.05, Q[v * 3 + 1]) : 0))
   const across = lapFit(shirt, trousers, relief.low, rest, short)
-  const restFront = restOnLap(shirt, trousers, relief.low)
+  const restFront = restOnLap(shirt, trousers, relief.low, short)
+  const fall = short ? shortsFall(trousers) : undefined
   const makeRoom = yield* clear(shirt, trousers, worn, (v) => !!trunk(v) && P[v * 3 + 1] < hips + 0.22)
   yield
   const folded = [shirt, trousers].map((g) => new Float32Array(g.positions.length)), posed = folded.map((f) => new Float32Array(f.length))
@@ -236,6 +237,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
     seat(high, () => both)
     level(high, matrices.subarray(pelvis * 12), 1 - both)
     if (short || both) across(high, low, J as Vec3[], down, thighs, both)
+    fall?.(low, J as Vec3[])
     // above the waistband the shirt finds its way back to the body, and a lap lifts it off only in front
     const clears = (v: number) => 1 - (short || both ? 0.85 : 1) * side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])
     makeRoom(high, low, down, (v) => clears(v) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]), (v) => both * smooth(-0.07, -0.13, P[v * 3 + 2]) * smooth(hem + 0.12, hem + 0.02, P[v * 3 + 1]), (v) => Math.max(smooth(0, 0.6, clears(v)), smooth(hem + 0.03, hem + 0.08, P[v * 3 + 1])))
@@ -243,7 +245,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
     // Lifting both shoulders squeezes the skin beneath the folded collar.
     const lift = Math.max(...lifts)
     if (lift) overSkin.lay(high, (v) => collarRoom[v] && overSkin.room(high, v) < collarRoom[v] ? (long ? lift : smooth(0, 0.45, lift)) : 0, collarRoom)
-    if (both) restFront(high, low, J as Vec3[])
+    if (both || short) restFront(high, low, J as Vec3[])
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
   }
 }
