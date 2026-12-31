@@ -1,38 +1,25 @@
 /** A face that moves on somebody who changes meanwhile: the mouth comes some tenths of a second after it was asked for, and by then a finger may have made them taller. */
-import type { Mesh } from 'three/webgpu'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { base, data, folds, mark, plan } from '../../../tools/levels/people.ts'
-import { breaths } from '../../body/breath.ts'
+import { base, data, plan } from '../../../tools/levels/people.ts'
 import type { Pose } from '../../body/pose.ts'
-import { restJoints } from '../../body/rig.ts'
 import { BONES } from '../../body/skeleton.ts'
-import type { Mips } from '../../hair/atlas.ts'
-import { buildHair } from '../../hair/build.ts'
 import { hairSpec } from '../../hair/spec.ts'
-import { muscles } from '../../head/base/muscles.ts'
 import { expressionOf } from '../../head/moods.ts'
-import { createPerson, type Person } from '../../person/person.ts'
-import { lidMoves, mouthOf, painted, rootOn, shapeWhole, underHair } from '../../person/whole.ts'
+import { createPerson } from '../../person/person.ts'
+import { lidMoves } from '../../person/whole.ts'
 import type { Built, Feeling } from '../../three/workshop.ts'
 import { hold, nearby, type Near } from '../../worker/near.ts'
 import type { Lids } from '../../worker/people.ts'
 import { leave } from './bench.ts'
 import { figure, type Figure } from './figure.ts'
+import { built, mouth, points } from './testing.ts'
 
-const table = muscles(base, plan), atlas = { width: 1, height: 1, levels: [{ data: new Uint8Array(4), width: 1, height: 1 }] } as unknown as Mips
 const STILL = { pose: { rotations: BONES.map(() => [0, 0, 0, 1]), translation: [0, 0, 0] } as Pose, look: { eyes: [{ yaw: 0, pitch: 0 }, { yaw: 0, pitch: 0 }] as [{ yaw: number; pitch: number }, { yaw: number; pitch: number }], shut: 0, head: { yaw: 0, pitch: 0, roll: 0 } } }
 
-/** What the worker sends of somebody without clothes. A figure writes into it, so each has one of its own. */
-function built(person: Person): Built {
-  const shape = shapeWhole(data, base, plan, person), { strands, ...hair } = buildHair(person, shape.head, underHair(plan, shape, undefined)), whole = painted(data, plan, person, shape, strands.head)
-  return { id: 0, person, whole, breaths: breaths(shape.body, restJoints(shape.measures), person), hair, roots: { beard: rootOn({ ...plan, positions: whole.worn.positions }, hair.parts.beard) }, buildMs: 0, hairMs: 0, clothesMs: 0, plan, mark, folds, atlas, levels: [] } as Built
-}
-const mouth = (person: Person): Feeling => { const { head, size } = shapeWhole(data, base, plan, person); return { muscles: table, mouth: mouthOf(base, plan, person, { origin: head.origin, size }) } }
 const PARTS = ['upper', 'lower', 'gums', 'tongue', 'hair-brows', 'hair-beard', 'hair-lashes', 'tear']
-const points = (who: Figure, name: string) => Float32Array.from((who.object.getObjectByName(name) as Mesh).geometry.getAttribute('position').array)
 /** the farthest any point of a part lies from where it is in the other, millimetres */
 const apart = (a: Float32Array, b: Float32Array) => { expect(a.length).toBe(b.length); let far = 0; for (let i = 0; i < a.length; i += 3) far = Math.max(far, Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2])); return far * 1000 }
-const shows = (who: Figure, mood?: 'laugh') => { who.express(mood ? expressionOf(mood) : {}, 0); who.pose(STILL.pose); who.look(STILL.look) }
+const shows = (who: Figure, mood?: 'laugh', shut = 0) => { who.express(mood ? expressionOf(mood) : {}, 0); who.pose(STILL.pose); who.look({ ...STILL.look, shut }) }
 const through = (steps: Generator) => { while (!steps.next().done); }
 
 describe('the mouth comes while a finger makes somebody taller', () => {
@@ -97,6 +84,27 @@ describe('the mouth comes while a finger makes somebody taller', () => {
     shows(who, 'laugh')
     like(who)
   }, 30_000)
+  it('and lids that learn at any moment while the mouth is put in take the lashes along when they shut', () => {
+    const teach = () => who.learn(structuredClone(lids)), ways: [string, () => void][] = [['first lids', () => {}], ['lids after others', () => teach()]]
+    let who = stands()
+    const count = [...who.feeling(came())].length, laughs = stands()
+    through(laughs.feeling(came()))
+    shows(laughs, 'laugh', 0.5)
+    shows(laughs, 'laugh', 1)
+    for (const [name, before] of ways) for (let stop = 0; stop <= count; stop++) {
+      who = fresh()
+      before()
+      shows(who)
+      const steps = who.feeling(came())
+      for (let i = 0; i < stop; i++) steps.next()
+      teach()
+      shows(who)
+      through(steps)
+      shows(who, 'laugh', 0.5)
+      shows(who, 'laugh', 1)
+      for (const part of ['hair-lashes', 'tear', 'caruncle']) expect(apart(points(who, part), points(laughs, part)), `${name}, after piece ${stop}: ${part}`).toBeLessThan(0.05)
+    }
+  }, 60_000)
   it('and the exact person laughs in the first picture', () => {
     const who = stands()
     through(who.feeling(came()))

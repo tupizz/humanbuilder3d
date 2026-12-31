@@ -240,7 +240,8 @@ export function figure(built: Built, before?: Left): Figure {
     face?.release([...moving.keys()].map(({ name }) => name))
     head.learn(skin)
     for (const [mesh, moves] of parts) moving.set(mesh, lidMesh(mesh, moves))
-    for (const [mesh] of parts) onLid(mesh)
+    // the face that is on its way may have looked for them already
+    for (const [mesh] of parts) for (const to of [face, coming]) onLid(mesh, to)
     shutBy = undefined
   }
   /** Brows, beard, lashes and what lies on the lids are held by the skin of the face. */
