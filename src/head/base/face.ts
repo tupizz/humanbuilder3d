@@ -14,7 +14,7 @@ const surfaces = { skin: [0, 1, 2, 3, 4, 5, 6], cornea: [7], upper: [9], lower: 
 type Surface = { vertices: Uint32Array; indices: Uint32Array }
 
 /** Where the lips of the average head touch: pairs of an upper and a lower vertex with the step between them, and how each vertex around goes with them. */
-type Seal = { pairs: { upper: number; lower: number; step: V3; home: [V3, V3] }[]; around: { vertex: number; side: number; inside: boolean; home: V3; near: [pair: number, share: number][] }[]; /** skin of the lower lip */ below: number[]; /** the red and the lining at the corners of the mouth: the skin each lies behind, how much it listens to each of it, how far it stands out of that on the average head, and how near the corner it is */ corners: { vertex: number; on: [vertex: number, share: number][]; home: number; much: number }[] }
+type Seal = { pairs: { upper: number; lower: number; step: V3; home: [V3, V3] }[]; around: { vertex: number; side: number; inside: boolean; home: V3; near: [pair: number, share: number][] }[]; /** skin of the lower lip */ below: number[]; /** the red and the lining at the corners of the mouth: the skin each lies behind, how much it listens to each of it, how far it stands out of that on the average head, and how near the corner it is */ corners: { vertex: number; on: [vertex: number, share: number][]; home: number; much: number }[]; /** the triangles around that skin, 3 of its points each */ faces: Uint32Array }
 export type Base = { seal: Seal; tables: Tables; surfaces: Record<keyof typeof surfaces, Surface>; zone: Uint8Array; expressions: string[]; ears: number[]; earSides: Ear[] }
 
 export function prepareBase(tables: Tables): Base {
@@ -39,12 +39,14 @@ export function prepareBase(tables: Tables): Base {
 }
 
 function sealOf({ template: { data, scale }, marks }: Tables, { vertices, indices }: Surface, zone: Uint8Array): Seal {
-  const at = (i: number): V3 => [0, 1, 2].map((k) => data[vertices[i] * 3 + k] * scale![0]) as V3
-  const normals = vertexNormals(Float32Array.from([...vertices.keys()].flatMap(at)), indices)
+  // read once: the searches below ask for the same few points hundreds of thousands of times
+  const points = Array.from(vertices, (v) => [0, 1, 2].map((k) => data[v * 3 + k] * scale![0]) as V3), at = (i: number) => points[i]
+  const normals = vertexNormals(Float32Array.from(points.flat()), indices)
   const lips = [...vertices.keys()].filter((i) => zone[i] === Region.lip), lower = lips.filter((i) => normals[i * 3 + 1] > 0.3)
   const pairs = lips.filter((i) => normals[i * 3 + 1] < -0.3).flatMap((upper) => {
-    const best = lower.reduce((a, b) => (distance(at(upper), at(a)) < distance(at(upper), at(b)) ? a : b))
-    return distance(at(upper), at(best)) < 0.0007 ? [{ upper, lower: best, step: sub(at(upper), at(best)), home: [at(upper), at(best)] as [V3, V3] }] : []
+    let best = -1, least = Infinity
+    for (const i of lower) { const far = distance(at(upper), at(i)); if (far <= least) (best = i), (least = far) }
+    return least < 0.0007 ? [{ upper, lower: best, step: sub(at(upper), at(best)), home: [at(upper), at(best)] as [V3, V3] }] : []
   })
   // One for the upper lip, minus one for the lower, fading over the skin around both and into the mouth.
   const near = Array.from(vertices, () => new Set<number>())
@@ -52,14 +54,30 @@ function sealOf({ template: { data, scale }, marks }: Tables, { vertices, indice
   // Every part of the red belongs to the lip whose edge is fewer steps away.
   const lip = new Map(pairs.flatMap(({ upper, lower }) => [[lower, true], [upper, false]] as [number, boolean][])), line = [...lip.keys()]
   for (const i of line) for (const j of near[i]) if (zone[j] === Region.lip && !lip.has(j)) lip.set(j, lip.get(i)!), line.push(j)
-  let side = new Float32Array(vertices.length)
+  let side = new Float32Array(vertices.length), next = new Float32Array(vertices.length)
+  const beside = near.map((all) => Uint32Array.from(all))
   for (let pass = 0; pass <= 24; pass++) {
-    if (pass) side = side.map((_, i) => ([...near[i]].reduce((sum, j) => sum + side[j], 0) / near[i].size) * 0.97)
+    if (pass) {
+      for (let i = 0; i < next.length; i++) {
+        let sum = 0
+        for (const j of beside[i]) sum += side[j]
+        next[i] = (sum / beside[i].length) * 0.97
+      }
+      ;[side, next] = [next, side]
+    }
     for (const { upper, lower } of pairs) (side[upper] = 1), (side[lower] = -1)
   }
+  const across = pairs.map(({ upper }) => at(upper)[0])
   const around = [...vertices.keys()].filter((i) => Math.abs(side[i]) > 0.01).map((i) => {
-    const x = at(i)[0], shares = pairs.map(({ upper }, p): [number, number] => [p, Math.exp(-(((x - at(upper)[0]) / 0.0015) ** 2)) + 1e-9 / (1e-6 + Math.abs(x - at(upper)[0]))])
-    const best = shares.sort((a, b) => b[1] - a[1]).slice(0, 5), sum = best.reduce((s, b) => s + b[1], 0)
+    const x = at(i)[0], shares = across.map((from) => Math.exp(-(((x - from) / 0.0015) ** 2)) + 1e-9 / (1e-6 + Math.abs(x - from))), best: [number, number][] = []
+    // the five largest, the first of them where two are alike
+    shares.forEach((w, p) => {
+      if (best.length === 5 && best[4][1] >= w) return
+      let to = Math.min(best.length, 4)
+      for (; to && best[to - 1][1] < w; to--) best[to] = best[to - 1]
+      best[to] = [p, w]
+    })
+    const sum = best.reduce((s, b) => s + b[1], 0)
     return { vertex: vertices[i], side: side[i], inside: zone[i] === Region.mouth, home: at(i), near: best.map(([p, w]): [number, number] => [p, w / sum]) }
   })
   const corner = [54, 48].map((m) => [0, 1, 2].map((k) => data[marks.data[m * 3] * 3 + k] * scale![0]) as V3), sideOf = (i: number) => (at(i)[0] > 0 ? 0 : 1), far = (i: number) => distance(at(i), corner[sideOf(i)])
@@ -68,20 +86,20 @@ function sealOf({ template: { data, scale }, marks }: Tables, { vertices, indice
     const near = border.filter((j) => sideOf(j) === sideOf(i)).map((j): [number, number] => [j, distance(at(i), at(j))]).sort((a, b) => a[1] - b[1]).slice(0, 4).map(([j, d]): [number, number] => [j, 1 / (d + 1e-4) ** 2]), sum = near.reduce((sum, [, w]) => sum + w, 0), on = near.map(([j, w]): [number, number] => [j, w / sum])
     return { vertex: i, on, home: on.reduce((sum, [j, w]) => sum + w * dot(sub(at(i), at(j)), [normals[j * 3], normals[j * 3 + 1], normals[j * 3 + 2]]), 0), much: smoothstep(CORNER, 0.6 * CORNER, far(i)) }
   })
-  return { corners, pairs: pairs.map((p) => ({ ...p, upper: vertices[p.upper], lower: vertices[p.lower] })), around, below: line.filter((i) => lip.get(i)) }
+  const held = new Set(corners.flatMap(({ on }) => on.map(([i]) => i))), faces: number[] = []
+  for (let t = 0; t < indices.length; t += 3) if (held.has(indices[t]) || held.has(indices[t + 1]) || held.has(indices[t + 2])) faces.push(indices[t], indices[t + 1], indices[t + 2])
+  return { corners, faces: Uint32Array.from(faces), pairs: pairs.map((p) => ({ ...p, upper: vertices[p.upper], lower: vertices[p.lower] })), around, below: line.filter((i) => lip.get(i)) }
 }
 
 /** How far from the corner of the mouth the red may turn over, and how far it may stand out more than on the average head; metres. */
 const CORNER = 0.019, PROUD = 0.0004
 
 /** The red of an old thin lip can turn inside out at the corner, so that its wet edge and the dark lining lie before the skin. It goes back behind the skin there. */
-function tuck(all: Float32Array, { surfaces: { skin: { vertices, indices } }, seal: { corners } }: Base) {
+function tuck(all: Float32Array, { surfaces: { skin: { vertices } }, seal: { corners, faces } }: Base) {
   const normals = new Map<number, V3>(corners.flatMap(({ on }) => on.map(([i]): [number, V3] => [i, [0, 0, 0]]))), at = (i: number): V3 => [0, 1, 2].map((k) => all[vertices[i] * 3 + k]) as V3
-  for (let t = 0; t < indices.length; t += 3) {
-    const own = [normals.get(indices[t]), normals.get(indices[t + 1]), normals.get(indices[t + 2])]
-    if (!own.some((n) => n)) continue
-    const [a, b, c] = [at(indices[t]), at(indices[t + 1]), at(indices[t + 2])], n = cross(sub(b, a), sub(c, a))
-    for (const sum of own) if (sum) for (let k = 0; k < 3; k++) sum[k] += n[k]
+  for (let t = 0; t < faces.length; t += 3) {
+    const [a, b, c] = [at(faces[t]), at(faces[t + 1]), at(faces[t + 2])], n = cross(sub(b, a), sub(c, a))
+    for (const sum of [normals.get(faces[t]), normals.get(faces[t + 1]), normals.get(faces[t + 2])]) if (sum) for (let k = 0; k < 3; k++) sum[k] += n[k]
   }
   for (const [i, n] of normals) normals.set(i, normalize(n))
   const moves = corners.map(({ vertex, on, home, much }) => {
