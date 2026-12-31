@@ -1,0 +1,169 @@
+import { createCharacter, readCharacter, type Character } from '../index.ts'
+import { controls } from './controls.ts'
+import { catalog, historyOf, parts, randomize, type Part } from './edit.ts'
+import { button, element } from './elements.ts'
+import { files } from './files.ts'
+import { preview } from './preview.ts'
+import { style } from './style.ts'
+import { words, type Language } from './words.ts'
+
+export type { Part, Language }
+
+export interface BuilderOptions {
+  character?: Character
+  /** Called for every edit, including each step of a drag, undo, redo and open. */
+  onChange?(character: Character): void
+  language?: Language
+  /** Only the listed tabs are shown, in this order. */
+  parts?: readonly Part[]
+  initialPart?: Part
+  onReady?(): void
+  /** Key for the explicit save and open actions on this device. */
+  storageKey?: string
+  forceWebGL?: boolean
+}
+export interface Builder {
+  /** A copy. Pass it to open to apply any changes you make. */
+  readonly character: Character
+  /** Shows file errors as text, returns false and keeps the last valid character. */
+  open(character: Character | string): boolean
+  dispose(): void
+}
+
+/** Mount in an element with a width and height. Removing the builder leaves the element and its other children alone. */
+export function createBuilder(element: HTMLElement, options: BuilderOptions = {}): Builder {
+  let mounted: Builder | undefined = mount(element, options)
+  let last: Character | undefined
+  return {
+    get character() { return mounted?.character ?? structuredClone(last!) },
+    open: (next) => mounted?.open(next) ?? false,
+    dispose() {
+      if (!mounted) return
+      last = mounted.character
+      mounted.dispose()
+      mounted = undefined
+    },
+  }
+}
+
+function mount(parent: HTMLElement, options: BuilderOptions): Builder {
+  const language = options.language ?? 'en', say = words(language)
+  const available = [...new Set(options.parts ?? parts)]
+  if (!available.length || available.some((key) => !parts.includes(key))) throw new RangeError(`Choose one or more parts from ${parts.join(', ')}.`)
+  let part = options.initialPart && available.includes(options.initialPart) ? options.initialPart : available[0]
+  const edits = historyOf(options.character ?? createCharacter({ person: { seed: 7 } }))
+  const current = () => edits.current
+  const host = element('div')
+  const shadow = host.attachShadow({ mode: 'open' })
+  const root = element('div', 'builder'), header = element('div', 'bar'), stage = element('div', 'stage')
+  root.lang = language === 'en' ? 'en' : 'pt-BR'
+  root.dir = 'ltr'
+  const canvas = element('canvas')
+  canvas.setAttribute('aria-label', say('3D preview'))
+  canvas.setAttribute('role', 'img')
+  const loading = element('div', 'loading', say('Loading'))
+  stage.append(canvas, loading)
+  const sheet = element('div', 'sheet'), editor = element('div', 'editor'), tabs = element('div', 'tabs')
+  const heading = element('div', 'heading'), title = element('h2'), panel = element('div', 'panel')
+  const name = element('input', 'name')
+  name.placeholder = say('New character')
+  name.setAttribute('aria-label', say('Name'))
+  name.autocomplete = 'off'
+  name.value = current().name ?? ''
+  const undo = button(say('Undo'), () => step(false), 'undo', false)
+  const redo = button(say('Redo'), () => step(true), 'redo', false)
+  const all = button(say('Randomize all'), () => set(randomize(current(), available)), 'dice', false)
+  const roll = button(say('Randomize'), () => set(randomize(current(), [part])), 'random')
+  heading.append(title, roll)
+  editor.append(tabs, heading, panel)
+  sheet.append(editor)
+  root.append(header, stage, sheet)
+  const actions = files(root, editor, { current, say, open, key: options.storageKey ?? 'humanbuilder3d:character' })
+  header.append(name, undo, redo, all, actions.trigger)
+  shadow.append(element('style', '', style), root)
+  parent.append(host)
+
+  function start(): ReturnType<typeof preview> {
+    return preview(canvas, current(), part, !!options.forceWebGL, (why) => {
+      loading.replaceChildren(button(say('Try again'), () => {
+        view.dispose()
+        actions.close()
+        loading.textContent = say('Loading')
+        view = start()
+      }))
+      actions.error(why)
+    }, options.onReady)
+  }
+  let view = start()
+  const panelEditor = { current, say, set, end }
+  let fields: ReturnType<typeof controls>
+  function select(next: Part) {
+    end()
+    part = next
+    for (const [i, tab] of [...tabs.children].entries()) tab.setAttribute('aria-pressed', String(available[i] === part))
+    title.textContent = say(part)
+    panel.replaceChildren()
+    panel.scrollTop = 0
+    fields = controls(panel, part, panelEditor)
+    view.focus(part)
+  }
+  for (const key of available) tabs.append(button(say(key), () => select(key), key))
+  tabs.hidden = available.length === 1
+  select(part)
+
+  function end() {
+    edits.end()
+    undo.disabled = !edits.canUndo
+    redo.disabled = !edits.canRedo
+  }
+  function publish(before: Character, group?: string) {
+    const next = current()
+    if (before === next) return
+    if (group !== 'name') name.value = next.name ?? ''
+    if (group) fields.update()
+    else fields.refresh()
+    undo.disabled = !edits.canUndo
+    redo.disabled = !edits.canRedo
+    view.change(before, next)
+    options.onChange?.(structuredClone(next))
+  }
+  function set(next: Character, group?: string) {
+    const before = current()
+    try { edits.set(next, group) } catch (why) { actions.error(why); return false }
+    publish(before, group)
+    return true
+  }
+  function open(value: Character | string) {
+    let next: Character
+    try { next = readCharacter(value) } catch (why) { actions.error(why); return false }
+    actions.close()
+    return set(next)
+  }
+  function step(forward: boolean) {
+    const before = current()
+    if (forward) edits.redo()
+    else edits.undo()
+    publish(before)
+  }
+  name.oninput = () => {
+    if ([...name.value].length > catalog.nameLength) name.value = [...name.value].slice(0, catalog.nameLength).join('')
+    if (!set({ ...current(), name: name.value.trim() ? name.value : undefined }, 'name')) name.value = current().name ?? ''
+  }
+  name.onblur = () => { end(); name.value = current().name ?? '' }
+  root.onkeydown = (event) => {
+    if (event.key === 'Escape') { actions.close(); return }
+    if (event.target === name && event.key === 'Enter') name.blur()
+    if (event.defaultPrevented || event.isComposing || !(event.metaKey || event.ctrlKey) || event.altKey) return
+    const key = event.key.toLowerCase()
+    if (key !== 'z' && key !== 'y') return
+    event.preventDefault()
+    event.stopPropagation()
+    actions.close()
+    step(key === 'y' || event.shiftKey)
+  }
+  return {
+    get character() { return structuredClone(current()) },
+    open,
+    dispose() { actions.dispose(); view.dispose(); host.remove() },
+  }
+}

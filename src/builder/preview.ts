@@ -1,0 +1,121 @@
+import { clothesOf, createStudio, People, personOf, type Character, type Human, type Studio } from '../three/index.ts'
+import type { Part } from './edit.ts'
+
+const close = (part: Part) => part === 'face' || part === 'hair' || part === 'mood'
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** One studio and one worker pair per mount. The editor can already change while they start. */
+export function preview(canvas: HTMLCanvasElement, first: Character, initial: Part, forceWebGL: boolean, error: (why: unknown) => void, ready?: () => void) {
+  let studio: Studio | undefined, people: People | undefined, human: Human | undefined
+  let part = initial, current = first, revision = 0, pending = true, frames = 0
+  const stop = new AbortController()
+  const busy = () => { canvas.setAttribute('aria-busy', 'true'); frames = 0 }
+  busy()
+
+  function frame() {
+    if (!studio || !human || !people) return
+    const h = human.shown.height
+    // The head bone follows a crouch too. Center the preview on it without changing the character's pose.
+    people.object.position.set(0, 0, 0)
+    const [x, , z] = human.at
+    if (close(part)) {
+      const head = human.object.getObjectByName('head')
+      if (head) {
+        const point = head.getWorldPosition(head.position.clone())
+        people.object.position.set(-point.x, h - 0.15 - point.y, -point.z)
+      }
+    } else people.object.position.set(-x, 0, -z)
+  }
+
+  function look() {
+    if (!studio || !human) return
+    const h = human.shown.height
+    if (close(part)) {
+      const wide = part === 'hair'
+      const height = Math.max(wide ? 0.56 : 0.4, (wide ? 0.48 : 0.32) / studio.camera.aspect)
+      studio.look([0, h - (wide ? 0.1 : 0.13), 0.035], height, wide ? 24 : 3)
+    } else studio.look([0, h * 0.52, 0], h * 1.16, part === 'move' ? 52 : 22)
+  }
+
+  const resize = new ResizeObserver(() => {
+    if (!canvas.clientWidth || !canvas.clientHeight) return
+    if (starting) { starting = false; void start().catch(failed) }
+    else if (human) look()
+  })
+  let starting = true
+  resize.observe(canvas)
+
+  function release() {
+    people?.dispose()
+    studio?.dispose()
+    human = people = studio = undefined
+  }
+  function failed(why: unknown) {
+    if (stop.signal.aborted) return
+    release()
+    error(why)
+  }
+
+  async function start() {
+    const room = await createStudio(canvas, { forceWebGL })
+    if (stop.signal.aborted) return room.dispose()
+    studio = room
+    const group = await People.create({ renderer: room.renderer, camera: room.camera })
+    if (stop.signal.aborted) return group.dispose()
+    people = group
+    room.scene.add(group.object)
+    const first = current
+    const person = await group.add(first, { signal: stop.signal })
+    if (stop.signal.aborted) return
+    human = person
+    group.hold(person)
+    look()
+    let shown = person.shown
+    room.onFrame((ms) => {
+      group.update(ms)
+      if (shown !== person.shown) { shown = person.shown; look() }
+      frame()
+      if (!pending && ++frames === 3) {
+        canvas.setAttribute('aria-busy', 'false')
+        canvas.parentElement?.classList.add('seen')
+        ready?.()
+        ready = undefined
+      }
+    })
+    pending = false
+    if (first !== current) change(first, current)
+  }
+
+  function act(character: Character) {
+    if (!human) return
+    if (!character.move) { human.stop(); return }
+    const { name, ...how } = character.move
+    human.do(name, how)
+  }
+  function change(previous: Character, next: Character) {
+    current = next
+    if (!people || !human) return
+    if (!same(previous.mood, next.mood)) human.feel(next.mood?.name ?? null, next.mood?.strength)
+    if (!same(previous.move, next.move)) act(next)
+    busy()
+    if (same(previous.person, next.person) && same(previous.clothes, next.clothes)) return
+    const id = ++revision
+    pending = true
+    // A color change may supersede a body that is still being made. Send the whole latest wish every time.
+    void people.change(human, personOf(next), clothesOf(next)).then(() => {
+      if (!human || id !== revision) return
+      pending = false
+      if (!same(human.character.move, current.move)) act(current)
+      look()
+    }).catch((why) => {
+      if (stop.signal.aborted || id !== revision) return
+      pending = false
+      error(why)
+    })
+  }
+  return {
+    change,
+    focus(next: Part) { part = next; busy(); look() },
+    dispose() { resize.disconnect(); stop.abort(); release() },
+  }
+}
