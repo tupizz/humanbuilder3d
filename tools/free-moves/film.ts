@@ -23,8 +23,8 @@ export async function film(name: string, count: number, frame: (i: number) => Pi
   }
 }
 
-export function views(meshes: PreviewMesh[], height: number, z: number, title: string, width = 284, pixels = 416) {
-  const pair = [0, -90].map(azimuth => render(meshes, { azimuth, elevation: 4, target: [0, height * 0.52, z], span: height * 1.22 }, { width, height: pixels, supersample: 1 }))
+export function views(meshes: PreviewMesh[], height: number, z: number, title: string, width = 284, pixels = 416, close = false) {
+  const pair = [0, -90].map(azimuth => render(meshes, { azimuth, elevation: 4, target: [0, height * (close ? 0.746 : 0.52), z], span: height * (close ? 0.66 : 1.22) }, { width, height: pixels, supersample: 1 }))
   label(pair[0], title, 8, 8, 2)
   return pair
 }

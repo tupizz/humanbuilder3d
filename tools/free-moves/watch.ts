@@ -15,7 +15,8 @@ import { clay, DATA, figure } from '../preview/subjects/learned.ts'
 import { sample, subject as runner } from './check.ts'
 import { film, views } from './film.ts'
 
-const action = process.argv[2], still = process.argv[3] === 'sheet'
+const name = process.argv[2], close = name === 'close'
+const action = close ? 'talk' : name, still = process.argv[3] === 'sheet'
 const audit = process.argv[3] === 'contacts' ? (await import('./clothing.ts')).sensor : undefined
 const traces: { seed: number; count: number; hits: { tick: number; hand: number; skin: number; shirt: number; trousers: number }[] }[] = []
 const live = action === 'talk' ? 30 : action === 'wave' ? 4 : action === 'walk' ? 7 : 4
@@ -55,7 +56,8 @@ const actors = (action === 'talk' ? [sample[4], sample[13]] : action === 'wave' 
     const at = { rotations: turnHead(pose.rotations, look.head), translation: [x, y, z - mind.at[2]] as Vec3 }
     const title = action === 'wave' ? i ? 'broad' : 'small' : action === 'talk' ? i ? 'b' : 'a' : action
     const { positions } = body.pose(at), normals = vertexNormals(positions, DATA.worn.indices)
-    const viewsOf = views(materials.map(m => ({ ...m, positions, normals })), p.height * (action === 'wave' ? 1.09 : 1), 0, title, action === 'walk' ? 308 : 252, 332)
+    const viewsOf = views(materials.map(m => ({ ...m, positions, normals })), p.height * (action === 'wave' ? 1.09 : 1),
+      close ? 0.08 : 0, title, close ? 360 : action === 'walk' ? 308 : 252, close ? 360 : 332, close)
     label(viewsOf[1], (tick / 60).toFixed(2), 8, 8, 2)
     return viewsOf
   }
@@ -77,5 +79,5 @@ if (audit) {
 } else {
   const start = Number(process.argv[3] ?? 0), count = Math.min(frames - start, Number(process.argv[4] ?? frames))
   for (let i = 0; i < start; i++) frame(i, false)
-  await film(action + (process.argv[3] ? '-' + start : ''), count, i => sheet([frame(i + start)]))
+  await film(name + (process.argv[3] ? '-' + start : ''), count, i => sheet([frame(i + start)]))
 }
