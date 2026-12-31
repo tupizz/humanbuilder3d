@@ -117,6 +117,9 @@ function measure(id: number) {
         if (process.env.FORK) console.log('fork', id, name, frame, fork.mm, fork.where)
       }
       const over = ruler(top), below = ruler(legs)
+      // In a squat even the lower thigh can reach the shirt. Include it
+      // despite the large vertical separation of these stitches at rest.
+      const lap = name === 'crouch' ? ruler(top, 0.48) : over
       const padded = start % 18 === 0 ? ruler({ ...legs, paired: true, positions: points(opening(buffer.slice(first), world.position as Vec3[]), trousers.skinIndex, trousers.skinWeight) }) : below
       const pantsLeg = start % 18 === 0 ? ruler({ ...legs, paired: true }) : below
       const face = { positions: head, rest: shape.worn.positions, indices: neckIndex }
@@ -126,7 +129,7 @@ function measure(id: number) {
         top: over(skin, (v) => !!shirt.under[v], [face, trim]),
         neck: over(face, (v) => shape.worn.positions[v * 3 + 1] < rest[at('neck_01')][1] + (worn.long ? 0.074 : 0.03), [skin, trim]),
         bottom: below(skin, (v) => !!trousers.under[v] || (worn.ankle[0] < 0 && body.positions[v * 3 + 1] > knee && body.positions[v * 3 + 1] < worn.hips), [trim]),
-        waist: over(legs, (v) => legs.rest[v * 3 + 1] > worn.relief.low, [skin, trim]),
+        waist: lap(legs, (v) => legs.rest[v * 3 + 1] > (name === 'crouch' ? knee : worn.relief.low), [skin, trim]),
       }
       if (process.env.HEAD_TEST) {
         const nape = (p: Float32Array) => (v: number) => p[v * 3 + 2] < 0.02 && p[v * 3 + 1] > rest[at('neck_01')][1] - 0.05 && p[v * 3 + 1] < rest[at('head')][1] - 0.023

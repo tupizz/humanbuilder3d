@@ -30,7 +30,7 @@ function blocks({ positions: p, indices: ids }: Surface, x: number, y: number, z
 }
 
 /** A spatial hash on the posed triangles. */
-export function ruler({ positions: p, indices: I, rest, paired }: Surface) {
+export function ruler({ positions: p, indices: I, rest, paired }: Surface, along = 0.21) {
   const grid = new Map<number, number[]>()
   for (let t = 0; t < I.length; t += 3) {
     const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3
@@ -59,7 +59,7 @@ export function ruler({ positions: p, indices: I, rest, paired }: Surface) {
       for (const t of list) {
         const i = I[t] * 3, j = I[t + 1] * 3, k = I[t + 2] * 3
         if (paired && rx * rest[i] < 0) continue
-        if (Math.abs(rx - rest[i]) > 0.12 || Math.abs(ry - rest[i + 1]) > 0.21 || Math.abs(rz - rest[i + 2]) > 0.13) continue
+        if (Math.abs(rx - rest[i]) > 0.12 || Math.abs(ry - rest[i + 1]) > along || Math.abs(rz - rest[i + 2]) > 0.13) continue
         const ux = p[j] - p[i], uy = p[j + 1] - p[i + 1], uz = p[j + 2] - p[i + 2]
         const vx = p[k] - p[i], vy = p[k + 1] - p[i + 1], vz = p[k + 2] - p[i + 2]
         const ax = uy * vz - uz * vy, ay = uz * vx - ux * vz, az = ux * vy - uy * vx

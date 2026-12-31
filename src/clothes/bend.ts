@@ -2,6 +2,7 @@
 import { BONES } from '../body/skeleton.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Vec3 } from '../person/vec.ts'
+import { cross, dot, lerp, normalize, sub } from '../person/vec.ts'
 import { at, smooth } from './drape.ts'
 import type { Tee } from './shirt.ts'
 import type { Legs } from './trousers.ts'
@@ -143,4 +144,85 @@ export function underShorts({ positions, skinIndex }: JoinedPerson, legs: Legs, 
     target[v] += side * pressure * (Math.max(0, d) + Math.max(0, 0.016 - Math.abs(d)) ** 2 / 0.064)
   }
   return target
+}
+
+/** In a two-legged squat the lower panel follows a tangent to the lap.
+ * A quadratic turns from that tangent back to the shirt at the chest. */
+export function restOnLap(shirt: Tee, trousers: Legs, hem: number) {
+  const panel: number[] = [], chest: number[] = []
+  for (let v = 0; v < shirt.outer; v++) {
+    const i = v * 3, x = shirt.positions[i], h = shirt.positions[i + 1] - hem, z = shirt.positions[i + 2]
+    if (Math.abs(h - 0.435) < 0.03 && z > 0 && Math.abs(x) < 0.06) chest.push(i)
+    const w = smooth(0.46, 0.33, h) * smooth(-0.068, 0.085, z) * smooth(0.4, 0.1, shirt.arm[v])
+    const underArm = smooth(0.21, 0.34, h) * smooth(0.065, 0.14, Math.abs(x))
+    if (w) panel.push(i, w, x, h, underArm)
+  }
+  return (high: Float32Array, low: Float32Array, J: Vec3[]) => {
+    const L = J[left], R = J[right], K = J[at('calf_l')], Q = J[at('calf_r')]
+    const origin = lerp(L, R, 0.5), along = normalize(sub(lerp(K, Q, 0.5), origin))
+    const axis = normalize(sub(L, R)), up = normalize(cross(along, axis))
+    const lean = dot(normalize(sub(J[at('spine_03')], J[pelvis])), along)
+    const bend = smooth(-0.69, -0.51, lean)
+    if (!bend || !chest.length) return
+    const project = (p: Float32Array, i: number, a: Vec3) => (p[i] - origin[0]) * a[0] + (p[i + 1] - origin[1]) * a[1] + (p[i + 2] - origin[2]) * a[2]
+    const height = chest.reduce((sum, i) => sum + project(high, i, up), 0) / chest.length
+    const depth = chest.reduce((sum, i) => sum + project(high, i, along), 0) / chest.length
+    // The top of the waistband is sometimes farther forward than the
+    // chest, especially halfway down. Measure its leading diagonal.
+    let waist = 0
+    for (let i = 0; i < 3 * trousers.outer; i += 3) {
+      if (trousers.positions[i + 1] < hem - 0.025) continue
+      waist = Math.max(waist, project(low, i, along) + project(low, i, up))
+    }
+    const tangent = depth - 0.12 * lean
+    const extra = Math.min(0.055, Math.max(0, waist - 0.23 - 1.5 * (tangent - 0.084)))
+    const turn = Math.max(tangent + extra, Math.min(0.135, waist - 0.16))
+    const reach = Math.max(0.191, 0.16 + (tangent + extra) * 0.255) + 0.006 * smooth(-0.2, -0.48, lean)
+    const side = dot(sub(lerp(L, K, 1 / 3), origin), axis)
+    // Estimate the thigh surface at the inner edge and at its crown.
+    const support = new Float64Array(4), surface: number[] = []
+    for (let i = 0; i < trousers.outer * 3; i += 3) {
+      const x = Math.abs(project(low, i, axis)), s = project(low, i, along)
+      if (s < 0.155) continue
+      if (s < 0.38) surface.push(project(low, i, axis), s, project(low, i, up))
+      if (x < side - 0.05) continue
+      const y = project(low, i, up), offset = 30 * (x - side) ** 2
+      for (let end = 0; end < 2; end++) {
+        const z = y - 42 * (s - reach - 0.1 * end) ** 2
+        support[end] = Math.max(support[end], z - offset)
+        support[2 + end] = Math.max(support[2 + end], z)
+      }
+    }
+    // Preserve the arm clearance already fitted beside the chest when
+    // the elbow hangs directly below the shoulder.
+    const leftArm = smooth(0.09, 0.055, dot(sub(J[at('lowerarm_l')], J[at('upperarm_l')]), axis))
+    const rightArm = smooth(0.09, 0.055, dot(sub(J[at('upperarm_r')], J[at('lowerarm_r')]), axis))
+    for (let j = 0; j < panel.length; j += 5) {
+      const i = panel[j], x = panel[j + 2], h = panel[j + 3]
+      const w = bend * panel[j + 1] * (1 - panel[j + 4] * (x > 0 ? leftArm : rightArm))
+      // The last 13 cm of the pattern cover about 10 cm of the lap.
+      // The rest rises from the lap to the chest.
+      const t = Math.max(0, (h - 0.13) / 0.305), u = 1 - t
+      const out = smooth(side, side + 0.037, Math.abs(x))
+      const near = support[0] + (support[2] + 0.007 - support[0]) * out
+      const far = support[1] - 0.008 + (support[3] - support[1] + 0.011) * out
+      const slope = (far - near) / 0.1
+      const dip = 0.012 * smooth(0.86 * side, 0, Math.abs(x))
+      const d = Math.max(0, 0.13 - h) * 0.78
+      const s = u * u * reach + 2 * t * u * turn + t * t * depth + d - dip * smooth(0.19, 0, h)
+      const y = (1 - t * t) * (near + 0.006 - dip) + 2 * t * u * ((turn - reach) * slope + 0.34 * extra) + t * t * height + d * (slope + 0.9 * (0.1 - d))
+      // At the splayed knees the crown moves outward. Support the cloth
+      // on nearby stitches too, with a rounded contact patch.
+      let lift = 0
+      if (s > 0.14 && Math.abs(x) > 0.02) {
+        for (let k = 0; k < surface.length; k += 3) {
+          const d = surface[k + 2] + 0.0066 - y - 30 * ((surface[k] - x) ** 2 + (surface[k + 1] - s) ** 2)
+          lift = Math.max(lift, d)
+        }
+        lift *= smooth(0.14, 0.174, s) * smooth(0.02, 0.052, Math.abs(x))
+      }
+      const spread = x + 0.021 * Math.sign(x) * smooth(0.103, -0.015, shirt.positions[i + 2])
+      for (let k = 0; k < 3; k++) high[i + k] += w * (origin[k] + axis[k] * spread + along[k] * s + up[k] * (y + lift) - high[i + k])
+    }
+  }
 }

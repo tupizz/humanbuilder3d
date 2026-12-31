@@ -6,7 +6,7 @@ import { People } from '../../src/three/people.ts'
 import { createStudio } from '../../src/three/studio.ts'
 import type { OnStage } from '../../src/viewer/person/figure.ts'
 
-export interface Shot { reverse?: number; who: Character[]; aim: [number, number, number]; wide: number; angle?: number; level?: 0 | 1 | 2; space?: number; distance?: number; pose?: Pose | Pose[] | 'nod' | 'turn' }
+export interface Shot { side?: number; reverse?: number; who: Character[]; aim: [number, number, number]; wide: number; angle?: number; level?: 0 | 1 | 2; space?: number; distance?: number; pose?: Pose | Pose[] | 'nod' | 'turn' }
 BACKDROP.middle = '#e7eaed'
 BACKDROP.corner = '#b7c3cc'
 const canvas = document.querySelector('canvas')!, studio = await createStudio(canvas, { forceWebGL: location.search === '?gl' })
@@ -17,7 +17,7 @@ const people = await People.create({ renderer })
 scene.add(people.object)
 const stage = (globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE
 let last = '', posed = false
-async function show({ reverse, who, aim, wide, angle = 8, level, space = 0.74, pose, distance }: Shot) {
+async function show({ side, reverse, who, aim, wide, angle = 8, level, space = 0.74, pose, distance }: Shot) {
   const key = JSON.stringify([who, space])
   if (last !== key || (posed && !pose)) {
     for (const human of people.humans.values()) people.remove(human)
@@ -41,6 +41,7 @@ async function show({ reverse, who, aim, wide, angle = 8, level, space = 0.74, p
     people.step(1 / 60)
   }
   if (reverse) for (const [i, actor] of [...people.humans.values()].entries()) actor.object.rotation.y = i < reverse ? 0 : Math.PI
+  if (side) for (const [i, actor] of [...people.humans.values()].entries()) actor.object.rotation.y = i < side ? 0 : -Math.PI / 2
   posed = !!pose
   studio.look(aim, wide, angle)
   const { camera, controls } = studio
