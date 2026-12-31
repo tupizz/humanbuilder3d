@@ -6,9 +6,8 @@ import type { Command } from '../../motion/mover.ts'
 import type { Person } from '../../person/person.ts'
 import type { Stage } from '../../render/stage.ts'
 import { waits } from '../shell/ready.ts'
-import { MOODS, type MoodName } from '../../head/moods.ts'
 import { feel, wholeBuilder } from './builder.ts'
-import { createFeelings } from './feelings.ts'
+import { choice, createFeelings, wishOf } from './feelings.ts'
 import { figure, replace, type Figure } from './figure.ts'
 import { createPace, type Pace } from './pace.ts'
 import { turnHead } from './presence.ts'
@@ -27,9 +26,9 @@ interface Options {
 export function createActor({ stage, finger = false, command, enter, failed }: Options) {
   // For pictures: ?turn=degrees of the head, ?t= a still moment.
   const query = new URLSearchParams(location.search), turn = Number(query.get('turn') ?? 0), still = query.has('t')
-  // ?mood=laugh&force=0.5 is there from the start.
-  const asked = query.get('mood') as MoodName | null, photo = still || query.get('ui') === '0', feelings = createFeelings(feel, (why) => console.error('This face stays at rest:', why))
-  if (asked && asked in MOODS) feelings.feel(asked, Number(query.get('force') ?? 1))
+  // ?mood=laugh&force=0.5 is there from the start, until the visitor has chosen something else.
+  const { mood, amount } = choice() ? { mood: null, amount: 1 } : wishOf(query), photo = still || query.get('ui') === '0', feelings = createFeelings(feel, (why) => console.error('This face stays at rest:', why))
+  feelings.feel(mood, amount)
   const world = new THREE.Group(), sight = createSight(stage, finger), report: Record<string, unknown> & { person?: Person; firstMs: number } = { stats: stage.stats, buildMs: 0, hairMs: 0, clothesMs: 0, changeMs: 0, nearMs: 0, firstMs: 0 }
   stage.scene.add(world)
   // asked for now, so that they come while the first body is made

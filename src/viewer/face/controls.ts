@@ -1,10 +1,11 @@
 // The controls of a face: eight sliders and the button.
 import type { Person } from '../../person/person.ts'
-import { MOODS, type MoodName } from '../../head/moods.ts'
+import type { MoodName } from '../../head/moods.ts'
 import { choices, slider } from '../shell/controls.ts'
 import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { hairControls } from '../hair/controls.ts'
+import { choice, choose, wishOf } from '../person/feelings.ts'
 
 // Only age reads as a number; the rest is judged by looking at the face.
 const silent = () => ''
@@ -20,10 +21,11 @@ export function faceControls({ store, panel, feel }: Pick<Parameters<View['mount
   bar.className = 'choices'
   bar.append(button)
   panel.append(bar)
-  const query = new URLSearchParams(location.search), asked = query.get('mood') as MoodName | null
-  let mood = asked && asked in MOODS ? asked : null, force = Number(query.get('force') ?? 1)
+  let { mood, amount: force } = choice() ?? wishOf(new URLSearchParams(location.search))
+  feel(mood, force)
   const tell = () => {
     strength.hidden = !mood
+    choose({ mood, amount: force })
     feel(mood, force)
   }
   choices(panel, [{ id: '', label: 'Repouso' }, ...Object.entries(NAMES).map(([id, label]) => ({ id, label }))], mood ?? '', (id) => {

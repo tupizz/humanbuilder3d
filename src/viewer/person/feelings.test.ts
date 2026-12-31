@@ -9,7 +9,7 @@ import { createPerson } from '../../person/person.ts'
 import type { Placed } from '../../person/whole.ts'
 import { threaded, type Made } from '../../three/testing.ts'
 import { workshop, type Feeling } from '../../three/workshop.ts'
-import { createFeelings } from './feelings.ts'
+import { createFeelings, wishOf } from './feelings.ts'
 import type { Figure } from './figure.ts'
 
 const [ana, bia, eva] = [101, 102, 103].map((seed) => createPerson(seed)), head = { head: { origin: [0, 1.6, 0] }, size: 1 } as never, at: Placed = { origin: [0, 1.6, 0], size: 1 }
@@ -142,6 +142,11 @@ it('makes whom somebody waits for, then the last mouth when the ones before it w
   shop.dispose()
   globalThis.fetch = real
 }, 60_000)
+
+it('takes mood and force from the address, and all of the force for what is no number', () => {
+  const of = (address: string) => { const { mood, amount } = wishOf(new URLSearchParams(address)); return [mood, amount] }
+  expect(['', '?mood=laugh', '?mood=toString&force=0.5', '?mood=smile&force=abc', '?mood=smile&force=7', '?mood=smile&force=-1'].map(of)).toEqual([[null, 1], ['laugh', 1], [null, 0.5], ['smile', 1], ['smile', 1], ['smile', 0]])
+})
 
 it('asks for a mouth for a picture as well, in which time stands still', () => {
   const { orders, feelings } = bench()

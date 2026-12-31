@@ -1,12 +1,21 @@
 /** What somebody feels, from the wish to the face that shows it. Nothing is worked out for whoever was never asked to feel anything. */
 import { createActing, type Acting, type Felt } from '../../head/acting.ts'
-import type { MoodName } from '../../head/moods.ts'
+import { MOODS, type MoodName } from '../../head/moods.ts'
 import type { Person } from '../../person/person.ts'
 import type { Placed, Shape } from '../../person/whole.ts'
 import type { Feeling } from '../../three/workshop.ts'
 import type { Figure } from './figure.ts'
 
-interface Wish { mood: MoodName | null; amount: number }
+export interface Wish { mood: MoodName | null; amount: number }
+let chosen: Wish | undefined
+/** What the visitor chose, which counts for more than the address and outlives its tab and the language of the page. */
+export const choose = (wish: Wish): void => void (chosen = wish)
+export const choice = (): Wish | undefined => chosen
+/** What the address asks for, ?mood=laugh&force=0.5: all of it where the force is no number, and rest for a mood that nobody knows. */
+export function wishOf(query: URLSearchParams): Wish {
+  const mood = query.get('mood'), force = Number(query.get('force') ?? 1)
+  return { mood: mood && Object.hasOwn(MOODS, mood) ? (mood as MoodName) : null, amount: Number.isNaN(force) ? 1 : Math.min(1, Math.max(0, force)) }
+}
 
 /** After so many pictures a new figure knows whether it is near: it comes with the first, is drawn in the second, and says so with the pose of the third. Time may stand still meanwhile. */
 const KNOWN = 3
