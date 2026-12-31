@@ -8,7 +8,7 @@ import { session, teacher } from './client.ts'
 test('the tool list and options work before creating a character', async (t) => {
   const { client, ok, error } = await session(t)
   const { tools } = await client.listTools()
-  assert.deepEqual(tools.map((tool) => tool.name).sort(), ['change', 'create', 'open', 'options', 'save'])
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), ['change', 'create', 'open', 'options', 'photo', 'play', 'save'])
   const options = JSON.stringify(await ok('options'))
   for (const choice of ['gray', 'bun', 'height', 'grin', 'color', 'walk', 'depth']) assert(options.includes(choice))
   await error(/create.*open/i, 'change', { name: 'Someone' })
