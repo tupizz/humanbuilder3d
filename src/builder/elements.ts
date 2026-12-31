@@ -6,7 +6,8 @@ export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className
 }
 
 const paths = {
-  body: 'M9 5a3 3 0 1 0 6 0 3 3 0 0 0-6 0M7 15l-3-4 6-1 2 1 2-1 6 1-3 4M9 13l-1 9m7-9 1 9m-4-6v6',
+  body: 'M10 4a2 2 0 1 0 4 0 2 2 0 1 0-4 0M3 8l6 1v5l-2 8m10 0-2-8V9l6-1m-9 7v7',
+  edit: 'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',
   face: 'M5 10c0-5 3-8 7-8s7 3 7 8v3c0 4-4 9-7 9s-7-5-7-9zM9 11v1m6-1v1m-5 4q2 1 4 0',
   hair: 'M4 14C1 7 6 2 12 2c6 0 10 5 8 12l1 6-5 1M8 21l-5-1zM4 14c5-1 8-4 10-9 0 5 3 7 6 9M7 14q1 6 5 6t5-6',
   clothes: 'M8 3 2 7l3 5 2-1v10h10V11l2 1 3-5-6-4q-4 6-8 0Z',
@@ -57,7 +58,7 @@ export function select(panel: HTMLElement, say: (key: string) => string, key: st
 }
 
 export function choices(panel: HTMLElement, say: (key: string) => string, values: string[], value: string, pick: (choice: string) => void) {
-  const group = element('div', 'choices')
+  const group = element('div', values.length === 4 ? 'choices four' : 'choices')
   for (const name of values) {
     const option = button(say(name), () => pick(name))
     option.setAttribute('aria-pressed', String(name === value))

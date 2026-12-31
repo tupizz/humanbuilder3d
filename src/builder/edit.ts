@@ -4,7 +4,7 @@ import { changePerson, characterSchema, createCharacter, describe, personOf, rea
 export const parts = ['body', 'face', 'hair', 'clothes', 'mood', 'move'] as const
 export type Part = typeof parts[number]
 
-// Read only the public description and schema. The package can share both with the page's copy of the engine.
+// Character menus share the schema with the engine. MOVES supplies option units directly.
 interface Field {
   properties: Record<string, Field>
   required: string[]
@@ -54,7 +54,7 @@ export function editBody(character: Character, key: string, value: number): Char
   return { ...character, person: { ...person, [key]: value } }
 }
 
-export const palette = ['#f2ece0', '#d79966', '#b34e53', '#336b65', '#5278ab', '#403753', '#25282e']
+export const palette = ['#f2ece0', '#d79966', '#b34e53', '#336b65', '#5278ab', '#25282e']
 const another = <T>(values: T[], old?: T) => {
   const rest = values.filter((value) => value !== old)
   return rest.length ? rest[Math.floor(Math.random() * rest.length)] : values[0]

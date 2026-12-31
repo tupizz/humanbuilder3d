@@ -1,7 +1,7 @@
 import { createCharacter, readCharacter, type Character } from '../index.ts'
 import { controls } from './controls.ts'
 import { catalog, historyOf, parts, randomize, type Part } from './edit.ts'
-import { button, element } from './elements.ts'
+import { button, element, icon } from './elements.ts'
 import { files } from './files.ts'
 import { preview } from './preview.ts'
 import { style } from './style.ts'
@@ -62,6 +62,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   canvas.setAttribute('aria-label', say('3D preview'))
   canvas.setAttribute('role', 'img')
   const loading = element('div', 'loading', say('Loading'))
+  loading.setAttribute('role', 'status')
   stage.append(canvas, loading)
   const sheet = element('div', 'sheet'), editor = element('div', 'editor'), tabs = element('div', 'tabs')
   const heading = element('div', 'heading'), title = element('h2'), panel = element('div', 'panel')
@@ -79,7 +80,9 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   sheet.append(editor)
   root.append(header, stage, sheet)
   const actions = files(root, editor, { current, say, open, key: options.storageKey ?? 'humanbuilder3d:character' })
-  header.append(name, undo, redo, all, actions.trigger)
+  const label = element('label', 'identity')
+  label.append(icon('edit'), name)
+  header.append(label, undo, redo, all, actions.trigger)
   shadow.append(element('style', '', style), root)
   parent.append(host)
 

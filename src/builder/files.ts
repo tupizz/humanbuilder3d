@@ -3,7 +3,9 @@ import { button, element, type Icon } from './elements.ts'
 
 const program = (link: string) => `import { createStudio, fromLink, People } from 'humanbuilder3d/three'
 
-const studio = await createStudio(document.querySelector('canvas'))
+const canvas = document.querySelector('canvas')
+if (!canvas) throw new Error('Add a canvas to the page.')
+const studio = await createStudio(canvas)
 const people = await People.create({ renderer: studio.renderer, camera: studio.camera })
 studio.scene.add(people.object)
 studio.onFrame((ms) => people.update(ms))
@@ -129,7 +131,7 @@ export function files(root: HTMLElement, editor: HTMLElement, { key, current, sa
   title.append(element('h2', '', say('File')), cancel)
   sheet.append(title, body)
   editor.after(sheet, input)
-  root.append(status)
+  editor.querySelector('.heading')!.append(status)
   return {
     trigger, error, close: () => { if (!sheet.hidden) close() },
     dispose() { gone = true; clearTimeout(timer); reader?.abort() },

@@ -1,7 +1,7 @@
 export type Language = 'en' | 'pt' | 'pt-BR'
 
 const english: Record<string, string> = {
-  'skin.melanin': 'Skin tone', 'skin.blood': 'Blush', 'skin.tan': 'Tan', fat: 'Body fat', fatPattern: 'Fat distribution',
+  years: 'years', 'skin.melanin': 'Skin tone', 'skin.blood': 'Blush', 'skin.tan': 'Tan', fat: 'Body fat', fatPattern: 'Fat distribution',
   darkbrown: 'Dark brown', lightbrown: 'Light brown', crewcut: 'Crew cut', sidepart: 'Side part', slickback: 'Slicked back',
   curlytop: 'Curly top', coilfade: 'Coily fade', curlycrop: 'Short curls', frenchbob: 'French bob', bigafro: 'Big afro',
   longbangs: 'Long with bangs', hightail: 'High ponytail', boxbraids: 'Box braids', over: 'Outerwear',

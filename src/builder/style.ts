@@ -38,7 +38,7 @@ export const style = `
 svg { width: 21px; height: 21px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round }
 h2,h3 { margin: 0; line-height: 1.2 }
 h2 { font-size: 22px; letter-spacing: -.8px }
-h3 { font-size: 14px; padding-block: 12px 6px }
+h3 { font-size: 14px; padding-block: 6px 3px }
 button,input,select { min-height: 44px; min-width: 44px; margin: 0; color: inherit; font: inherit; border: none; border-radius: var(--radius) }
 button,select,input:is([type=color],[type=range]) { cursor: pointer; touch-action: manipulation }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; font-weight: 600; background: var(--mist) }
@@ -49,6 +49,8 @@ button:enabled:active { transform: scale(.96) }
 .bar { padding: 6px 10px 6px var(--pad); display: flex; align-items: center; gap: 2px; color: white; overflow: auto; scrollbar-width: none }
 .bar :focus-visible { outline-color: currentColor }
 .bar button { background: transparent; flex-shrink: 0 }
+.identity { display: flex; flex: 1; min-width: 44px; gap: 4px; align-items: center }
+.identity svg { width: 16px; height: 16px; color: #d8d1c7 }
 .name { background: transparent; font-size: 17px; font-weight: 650; letter-spacing: -.4px; width: 0; flex: 1; padding: 0 3px; text-overflow: ellipsis }
 .name::placeholder { opacity: 1; color: #f5f2ec }
 .name:focus { background: #fff1 }
@@ -63,13 +65,13 @@ canvas[aria-busy=false] ~ .loading, .stage.seen .loading:not(:has(button)) { dis
 .sheet { background: var(--paper); border-radius: calc(var(--radius) * 1.6) calc(var(--radius) * 1.6) 0 0; overflow: hidden }
 .editor,.files { display: flex; flex-direction: column; height: 100% }
 .tabs { display: flex; flex: none; gap: 2px; padding: 8px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none }
-.tabs button { flex: 1; flex-direction: column; gap: 4px; height: 58px; background: transparent; font-size: 12px; font-weight: 600; color: var(--quiet); padding: 0 2px }
+.tabs button { flex: 1; flex-direction: column; gap: 4px; height: 58px; flex-basis: max-content; flex-shrink: 0; background: transparent; font-size: 12px; font-weight: 600; color: var(--quiet); padding: 0 2px }
 .tabs button[aria-pressed=true],.choices button[aria-pressed=true] { background: var(--accent); color: var(--on) }
-.heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px var(--pad) 2px }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px var(--pad) 2px }
 .heading button { font-size: 13px; background: transparent; color: var(--accent); padding: 0 4px }
 .heading button svg { width: 18px }
 .panel,.options { min-height: 0; padding: 2px var(--pad) max(var(--pad),env(safe-area-inset-bottom)); overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; flex: 1 }
-.slider,.select { min-height: 56px; display: grid; grid-template-columns: minmax(65px,25%) minmax(44px,1fr) minmax(62px,auto); align-items: center; gap: 10px; border-bottom: 1px solid var(--line) }
+.slider,.select { min-height: 54px; display: grid; grid-template-columns: minmax(65px,25%) minmax(44px,1fr) minmax(62px,auto); align-items: center; gap: 10px; border-bottom: 1px solid var(--line) }
 .slider:last-child,.select:last-child { border: none }
 .value { justify-self: end; color: var(--quiet); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap }
 input[type=range] {
@@ -82,14 +84,16 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 select { width: 100%; background: var(--mist); padding-inline: 12px; font-size: 16px }
 .panel > button { margin-top: 12px }
 .choices,.options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-content: start; gap: 8px; padding-top: 10px }
+.choices.four { grid-template-columns: repeat(2,minmax(0,1fr)) }
 .choices button { padding: 4px; overflow-wrap: anywhere }
 .options { grid-template-columns: repeat(2,minmax(0,1fr)) }
 .options button { min-height: 56px; justify-content: flex-start; padding: 6px 12px; text-align: left; font-size: 13px }
 .options button svg { color: var(--accent) }
 .message,textarea { grid-column: 1/-1; white-space: pre-wrap; overflow-wrap: anywhere }
 textarea { min-height: 144px; width: 100%; font-size: 16px }
-.status { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 9px 14px; border-radius: var(--radius); pointer-events: none }
-.colors { display: flex; flex-wrap: wrap }
+.status { font-size: 13px; color: var(--accent) }
+.heading:has(.status:not([hidden])) button { display: none }
+.colors { display: flex; justify-content: space-between; overflow-x: auto; scrollbar-width: thin; margin: 0 -4px }
 .colors button { background: transparent; padding: 0; flex: 1 }
 .colors span { width: 32px; height: 32px; border-radius: 50%; display: grid; place-content: center; box-shadow: inset 0 0 0 1px #0001 }
 .colors [aria-pressed=true] span { outline: 2px solid var(--accent); outline-offset: 2px }
@@ -111,13 +115,13 @@ input[type=color] { width: 44px; padding: 5px; background: transparent; border: 
   .heading { padding-top: 18px }
   h2 { font-size: 26px }
   .slider,.select { min-height: 62px }
-  .status { bottom: 28px; left: 30% }
 }
 @container (max-width: 370px) {
   .bar { padding-inline: 6px }
   .file span { display: none }
   .bar .file { padding: 0; margin-left: 0 }
   .name { font-size: 16px }
+  .identity svg { display: none }
   .slider { font-size: 13px; grid-template-columns: minmax(56px,24%) minmax(44px,1fr) auto; gap: 6px }
   .options { grid-template-columns: 1fr }
   .choices { grid-template-columns: repeat(2,minmax(0,1fr)) }
