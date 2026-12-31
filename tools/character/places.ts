@@ -23,10 +23,19 @@ const people = await People.create({ renderer: studio.renderer, camera: studio.c
 studio.scene.add(people.object)
 const human = await people.add(character)
 await human.ready
-// one moment for every picture, two seconds after they came
-for (let i = 0; i <= 120; i++) people.update((i * 1000) / 60)
-const { height } = human.person, [x, , z] = human.at
-studio.look([x, height * 0.535, z], height * 1.24, 35)
+let now = 0
+const pass = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) people.update((now += 1000 / 60)) }
+const { height } = human.person
+if (asked.has('near')) {
+  studio.look([0, height - 0.135, -0.03], 0.4, 35)
+  // from near a face shows its mood; a worker makes the mouth meanwhile, by its own clock
+  for (let i = 0; i < 6; i++) { pass(0.5); await new Promise((ok) => setTimeout(ok, 500)) }
+} else {
+  // one moment for every picture, two and a half seconds after they came
+  pass(2.5)
+  const [x, , z] = human.at
+  studio.look([x, height * 0.535, z], height * 1.24, 35)
+}
 Object.assign(window, { HUMAN: human, FILE: writeCharacter(human.character), PERSON: true })
 `
 if (what === 'make') {
@@ -43,18 +52,32 @@ if (what === 'make') {
   run(app, 'npm', 'run', 'build')
 }
 
-/** Every number of what is drawn at rest, and every color of the clothes. The page and the package name their objects differently, so the parts are told apart by what they hold. */
+/** Every array that is drawn, with a fingerprint, and the points of those that go on moving with breath, face and eyes. The page and the package name their objects differently, so the parts are told apart by what they hold. */
+interface Drawn { name: string; count: number; print: string; points: number[] }
 const MESHES = `(async (object) => {
-  const said = [], hash = async (a) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(a.buffer, a.byteOffset, a.byteLength).slice()))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('')
+  const said = [], print = async (a) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(a.buffer, a.byteOffset, a.byteLength).slice()))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('')
   const parts = []
   object.traverse((o) => { if (o.geometry) parts.push(o) })
-  // what is worked out in every picture, such as folds and shadow, is not of the person
   for (const { geometry } of parts) for (const name of ['rest', 'position', 'uv', 'skinIndex', 'skinWeight', 'root', 'tone']) {
     const a = geometry.attributes[name]
-    if (a?.array && !(name === 'position' && geometry.attributes.rest)) said.push(name + ' ' + a.count + ' ' + (await hash(a.array)))
+    // cloth is worked out again in every picture, from its shape at rest
+    if (a?.array && !(name === 'position' && geometry.attributes.rest)) said.push({ name, count: a.count, print: await print(a.array), points: name === 'position' ? [...a.array] : [] })
   }
-  return said.sort()
+  return said
 })`
+/** What is the same to the last number, how far apart in millimeters the points of the rest are at most, and what only one of them has: the lashes have fewer points in somebody far away. */
+function compared(one: Drawn[], other: Drawn[]) {
+  const left = [...other], open: Drawn[] = [], alone: string[] = []
+  let same = 0, apart = 0
+  for (const part of one) { const at = left.findIndex((p) => p.name === part.name && p.print === part.print); if (at < 0) open.push(part); else { left.splice(at, 1); same++ } }
+  for (const part of open) {
+    const far = left.filter((p) => p.name === part.name && p.count === part.count && p.points.length === part.points.length && p.points.length).map((p) => ({ p, by: p.points.reduce((most, v, i) => Math.max(most, Math.abs(v - part.points[i])), 0) })).sort((a, b) => a.by - b.by)[0]
+    if (!far) { alone.push(`${part.name} ${part.count}`); continue }
+    left.splice(left.indexOf(far.p), 1)
+    apart = Math.max(apart, far.by)
+  }
+  return { same, moving: open.length - alone.length, 'farthest, mm': Math.round(apart * 1e5) / 100, 'only here': alone, 'only there': left.map((p) => `${p.name} ${p.count}`) }
+}
 
 if (what === 'look') {
   const site = await serve(join(to, 'site')), other = await serve(join(app, 'dist'))
@@ -63,7 +86,9 @@ if (what === 'look') {
     // a new visitor each time: nothing is kept from the place before
     const page = await (await browser.newContext({ viewport: { width: 600, height: 900 }, deviceScaleFactor: 2 })).newPage()
     page.on('pageerror', (e) => problems.push(`${address.slice(0, 60)}: ${e.message}`))
-    page.on('console', (m) => m.type() === 'error' && problems.push(`${address.slice(0, 60)}: ${m.text()}`))
+    page.on('console', (m) => m.type() === 'error' && !m.text().includes('404') && problems.push(`${address.slice(0, 60)}: ${m.text()}`))
+    // the example has no icon of its own
+    page.on('response', (r) => r.status() >= 400 && !r.url().endsWith('/favicon.ico') && problems.push(`${r.status()} ${r.url()}`))
     await page.goto(address)
     await page.waitForFunction('window.PERSON', undefined, { timeout: 120_000 })
     await page.waitForTimeout(2500)
@@ -78,20 +103,25 @@ if (what === 'look') {
   const found: Record<string, unknown> = {}
   for (const [name, character] of Object.entries(cast)) {
     const link = toLink(character), shot = (place: string) => ({ path: join(to, 'shots', `${name}-${place}.png`) })
-    const page = await open(`${site.base}/demo?${link}&view=person&ui=0&t=2`), record = JSON.stringify(await page.evaluate('PERSONVIEW.person')), drawn = await page.evaluate(`${MESHES}(PERSONVIEW.figure.object)`)
+    const page = await open(`${site.base}/demo?${link}&view=person&ui=0&t=2.5`), record = JSON.stringify(await page.evaluate('PERSONVIEW.person')), drawn = await page.evaluate(`${MESHES}(PERSONVIEW.figure.object)`)
     await page.screenshot(shot('page'))
     const box = await open(`${other.base}/?${link}`), inside = JSON.stringify(await box.evaluate('HUMAN.person')), same = await box.evaluate(`${MESHES}(HUMAN.object)`), file = String(await box.evaluate('FILE'))
     await box.screenshot(shot('package'))
     writeFileSync(join(app, 'dist', `${name}.json`), file)
     const again = await open(`${other.base}/?file=/${name}.json`), opened = JSON.stringify(await again.evaluate('HUMAN.person')), reopened = await again.evaluate(`${MESHES}(HUMAN.object)`)
     await again.screenshot(shot('reopened'))
-    const [a, b, c] = [drawn, same, reopened].map((m) => JSON.stringify(m))
     found[name] = {
       link, letters: link.length, title: await page.title(), label: await page.evaluate("document.querySelector('canvas').getAttribute('aria-label')"),
       'record: page and package': record === inside, 'record: package and reopened': inside === opened, 'file as it went in': file === writeCharacter(character), 'file after reopening': file === (await again.evaluate('FILE')),
-      'arrays compared': (drawn as string[]).length, 'arrays: page and package': a === b, 'arrays: package and reopened': b === c, ...(a !== b && { drawn, same }), ...(b !== c && { same, reopened }),
+      'mesh: page and package': compared(drawn as Drawn[], same as Drawn[]), 'mesh: package and reopened': compared(same as Drawn[], reopened as Drawn[]),
     }
     for (const p of [page, box, again]) await p.context().close()
+    if (move && character === marta) continue
+    const near = [await open(`${site.base}/demo?${link}&view=person&ui=0&t=2.5&focus=head`), await open(`${other.base}/?${link}&near`), await open(`${other.base}/?file=/${name}.json&near`)]
+    for (const [i, p] of near.entries()) {
+      await p.screenshot(shot(`near-${['page', 'package', 'reopened'][i]}`))
+      await p.context().close()
+    }
   }
   await browser.close()
   site.close()
