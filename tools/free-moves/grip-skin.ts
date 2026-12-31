@@ -14,6 +14,10 @@ import { add, distance, scale, sub, type Vec3 } from '../../src/person/vec.ts'
 import { figure, type Figure } from '../preview/subjects/learned.ts'
 import { cycle, loads, order, subjects } from './grip.ts'
 
+// Skin positions are Float32 in metres. Near 2 m a single step along
+// one axis is 0.00024 mm. Allow one such step on each of the three axes.
+const precision = Math.sqrt(3) * 1000 * 2 ** -22
+
 export interface Sample { phase: string; i: number; pose: Pose; box?: Held }
 export function read(dir: string, name: string): Sample[] {
   return JSON.parse(readFileSync(`${dir}/${name}.json`, 'utf8'))
@@ -95,7 +99,7 @@ if (import.meta.main) {
       const ticks = Math.max(...reaching.flatMap(s => [
         Math.abs(arrives[s] - after.arrives[s]), Math.abs(leaves[s] - after.leaves[s]),
       ]))
-      if (!(deeper <= 1e-5 && mm <= 1e-5 && ticks <= 2)) process.exitCode = 1
+      if (!(deeper <= precision && mm <= precision && ticks <= 2)) process.exitCode = 1
       console.log(JSON.stringify({ name, mm, deeper, ticks, depth: [depth, after.depth], arrives: [arrives, after.arrives], leaves: [leaves, after.leaves] }))
     }
   }
