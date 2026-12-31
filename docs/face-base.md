@@ -183,6 +183,7 @@ All eight do a little more on one side than on the other, doubt most of all.
 
 Lids, eyes, head and skin take part as well.
 A tired lid comes down to rest on the pupil, by a share of how far it stands open in this person: over 96 people more than half of the pupil stays in sight, and the eye looks low, so no white shows under the iris.
+In a blink the upper lid goes with the lower one of the same eye, wherever cheek and lid muscle have taken that, so each eye shuts in a laugh and none goes through in doubt.
 A doubtful eye goes aside unless there is a finger to follow, and the head tilts while the eyes stay on what they look at.
 The skin folds across the forehead, between the brows, beside the eyes and from the nose to the mouth by a number of its own, apart from the age: `folds` in `src/render/skin.ts`.
 Young skin folds less deeply than old skin, and what the years have folded stays.
