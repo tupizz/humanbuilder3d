@@ -56,10 +56,12 @@ function fromLch([light, colorful, hue]: Three): string {
 export const contrast = (a: string, b: string) => { const [x, y] = [a, b].map((hex) => luminance(each(read(hex), linear)) + 0.05); return Math.max(x, y) / Math.min(x, y) }
 
 /** Words need this much between them and what they stand on. */
-const READABLE = 4.5
+const READABLE = 4.5, LARGE = 3.05
 const LIGHT = '#ffffff', DARK = '#17120f'
 const wordsOn = (ground: string) => (contrast(LIGHT, ground) >= READABLE ? LIGHT : DARK)
 
+/** The most light that a name may have. The hair in front of it has about 0.02. */
+const SHINES = 0.85
 export interface Tones { /** the ground they stand on */ field: string; /** their name */ ink: string; /** words on the ground, and words on their color */ text: string; onInk: string }
 /** Everything from one color: a dark one gets a light name of a warmer neighbor, a light one a deep name of its own hue. */
 export function tonesOf(color: string): Tones {
@@ -70,6 +72,15 @@ export function tonesOf(color: string): Tones {
     field = possible(fromLch([l, colorful, hue]))
     if (contrast(deep ? LIGHT : DARK, field) >= READABLE) break
   }
-  const ink = possible(deep ? fromLch([0.9, 0.075, hue + (hue > 100 && hue < 250 ? 160 : 60)]) : fromLch([0.42, 0.17, hue - 60]))
+  let ink = possible(fromLch([0.42, 0.17, hue - 60]))
+  // The name also stands behind hair, which lets a quarter of a pixel through here and there: a brighter one shines through as points.
+  if (deep) for (let c = 0.085; ; c -= 0.005) {
+    for (let l = 0.9; ; l -= 0.005) {
+      ink = possible(fromLch([l, c, hue + (hue > 100 && hue < 250 ? 160 : 60)]))
+      if (Math.max(...lightOf(ink)) <= SHINES) break
+    }
+    // with less color the same light is easier to read
+    if (contrast(ink, field) >= LARGE || c < 0.01) break
+  }
   return { field, ink, text: wordsOn(field), onInk: wordsOn(ink) }
 }

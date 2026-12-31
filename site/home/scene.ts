@@ -36,6 +36,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   // for whoever measures the page, as in the demo
   Object.assign(window, { PERSONVIEW: { stage: studio } })
   controls.enableZoom = false
+  // dark hair before a light word shows points of it with one pixel to one; whoever's graphics card is slow gives some back, as `fewerPixels` finds out
+  renderer.setPixelRatio(Math.max(2, renderer.getPixelRatio()))
   // a finger that goes up or down over the person moves the page, and one that goes aside turns them
   canvas.style.touchAction = 'pan-y'
   const backdrop = createBackdrop(canvas, studio)
