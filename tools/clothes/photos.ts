@@ -19,6 +19,8 @@ const shots: Record<string, Shot> = {
   sleeve: { who: first, aim: [0.666, 0.97, 0], wide: 0.42, angle: 17 },
   vest: { who: [sample(13, 9, true), sample(14, 19, true)], aim: [0, 0.91, 0], wide: 1.96, angle: 13, level: 0 },
   shortSocks: { who: [sample(16, 12, true), sample(17, 31, true)], aim: [0, 1, 0], wide: 2.14, angle: 12, level: 0 },
+  pairs: { who: [sample(13, 35, true), sample(14, 12, true)], aim: [0, 0.91, 0], wide: 1.96, angle: 10, level: 0 },
+  trims: { who: [sample(12, 14, true), sample(15, 31, true)], aim: [0, 0.9, 0], wide: 1.91, angle: 13, level: 0 },
   original: { who: [sample(12, 0), sample(15, 0)], aim: [0, 0.9, 0], wide: 1.91, level: 0 },
   normal: { who: first, aim: [0, 0.9, 0], wide: 1.91, level: 1 },
   lightest: { who: first, aim: [0, 0.9, 0], wide: 1.91, level: 2 },

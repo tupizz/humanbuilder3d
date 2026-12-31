@@ -87,6 +87,7 @@ node tools/clothes/feet.ts
 node tools/clothes/foot-edges.ts
 node tools/clothes/budget.ts
 SO_NA_FOTO=0 node tools/clothes/photos.ts
+sh tools/clothes/sheet.sh
 SO_NA_FOTO=0 WORST=out/final node tools/clothes/photos.ts
 sh tools/clothes/worst.sh
 SO_NA_FOTO=0 FILM=1 node tools/clothes/photos.ts
