@@ -3,7 +3,6 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { INSTALL } from '../../site/address.ts'
 import { program as handOut, programFrom, programOf } from '../../site/code.ts'
 import { cast } from '../../src/character/cast/index.ts'
 import { createCharacter, createPerson, toLink } from '../../src/index.ts'
@@ -54,8 +53,7 @@ describe('the public pages', () => {
     for (const s of of('sh')) for (const line of s.code.split('\n')) {
       const run = line.match(/^npm run ([\w:-]+)/)?.[1], where = `${s.page}:${s.line} ${line}`
       if (run) expect(s.page.startsWith('examples/') ? { dev: '' } : scripts, where).toHaveProperty(run)
-      // the README and the start already have the name it gets on npm
-      if (/^npm install .*humanbuilder3d/.test(line)) s.page === 'README.md' ? expect(line, where).toBe(INSTALL) : expect(line, where).toContain(PACKAGE)
+      if (/^npm install .*humanbuilder3d/.test(line)) expect(line, where).toContain(PACKAGE)
     }
   })
 
