@@ -105,7 +105,7 @@ function expressionNormals(positions: Float32Array, indices: Uint32Array, deltas
   })
 }
 
-export async function face(doc: Document, whole: Whole, base: Base, person: Person, plan: NeckPlan, indices: Uint32Array, offset: Float32Array,
+export async function face(doc: Document, whole: Whole, base: Base, person: Person, plan: NeckPlan, indices: Uint32Array, posed: Whole['worn'],
   hair: HairData, level: number, materials: { skin: number; eye: number; hair: (part: 'lashes' | 'beard') => Surface[] }, editable: boolean, mood?: CharacterMood) {
   const { worn, size, head, parts } = whole
   const make = poser(base, person), rest = make()
@@ -124,7 +124,7 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
   })
   const expressions = editable ? Object.values(shapes) : [asked]
   const omit = level === 2 && !editable && (!mood || !openLips(base, rest.head.positions, make(asked).head.positions, size))
-  const positions = worn.positions.map((p, i) => p + offset[i])
+  const { positions, normals } = posed
   mouth.lining.at.forEach((v, i) => { for (let k = 0; k < 3; k++) positions[3 * v + k] += mouth.lining.by[3 * i + k] })
   const partsOfFace: Surface[] = []
   function add(s: Surface, targets: Float32Array[]) {
@@ -134,7 +134,7 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
       if (s === skin) {
         // Keep the rounded lower lip and joined neck even when the exported mesh is reduced.
         const flat = vertexNormals(positions, plan.indices), turned = vertexNormals(s.positions, plan.indices)
-        s.normals = worn.normals.map((n, i) => n + (turned[i] - flat[i]))
+        s.normals = normals.map((n, i) => n + (turned[i] - flat[i]))
       } else if (!s.normals) s.normals = vertexNormals(s.positions, s.indices)
     }
     partsOfFace.push(s)
@@ -158,7 +158,7 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
       skinWeight[4 * v] = 1 - share
     }
   }
-  const skin: Surface = { positions, indices, normals: worn.normals, skinIndex, skinWeight, material: materials.skin, ...skinPaint(whole.paint.head, positions, head.origin) }
+  const skin: Surface = { positions, indices, normals, skinIndex, skinWeight, material: materials.skin, ...skinPaint(whole.paint.head, positions, head.origin) }
   if (editable) skin.normalTargets = expressionNormals(positions, plan.indices, deltas)
   const brow = await brows(doc, hair, head.origin, skin, level)
   add(skin, deltas)

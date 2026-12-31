@@ -10,7 +10,7 @@ import { facing, fitter } from '../clothes/moves.ts'
 import { creased, outfit } from '../clothes/outfit.ts'
 import { buildHair } from '../hair/build.ts'
 import { reduced, thinned } from '../levels/thin.ts'
-import { neckMoves } from '../person/join.ts'
+import { neckMoves, neckNormals } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
 import { LAID, painted, rootOn, shapeWhole, underHair } from '../person/whole.ts'
 import { allowed, assets, copyright, curve } from './data.ts'
@@ -115,8 +115,16 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   doc.mesh('hair-head', materials.hair('head'))
   const delta = new Float32Array(whole.worn.positions.length)
   neckMoves(plan, offset, 3, delta)
+  const bent = whole.worn.positions.map((p, i) => p + delta[i]), turned = whole.worn.normals.slice()
+  // neckNormals reads column-major 4x4 matrices, while skinMatrices writes three rows per bone.
+  const bones = new Float32Array(rest.length * 16)
+  for (let b = 0; b < rest.length; b++) {
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) bones[16 * b + c * 4 + r] = matrices[12 * b + r * 4 + c]
+    bones[16 * b + 15] = 1
+  }
+  neckNormals(plan, bent, normals, turned, bones)
   const head = plan.indices.filter((_, i) => !worn.hidden[plan.of[Math.floor(i / 3)]])
-  await face(doc, whole, base, person, plan, onto ? thinned(head, onto.head) : head, delta, hair, level, materials, options.expressions ?? false, character.mood)
+  await face(doc, whole, base, person, plan, onto ? thinned(head, onto.head) : head, { positions: bent, normals: turned }, hair, level, materials, options.expressions ?? false, character.mood)
   doc.clip({ name: poseName, poses: [pose, pose], metres: 0, sources: [] })
   for (const clip of clips) doc.clip(clip)
   return { glb: doc.finish(), credits, maps: boneMaps(), skipped }
