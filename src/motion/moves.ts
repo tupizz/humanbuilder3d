@@ -266,11 +266,14 @@ class Someone implements Moving {
       this.release()
       this.start(request)
     }
-    if (beyond) {
+    // A new target may already be in reach while the feet still have an
+    // order to turn away from it. Replace that order before lifting the arm.
+    const redirect = this.turning !== undefined && Math.abs(wrap(heading - this.turning)) > 15 * deg
+    if (beyond || redirect) {
       // A forward reach can start during braking. Wait for the stop only
       // when the feet need a new heading, then measure it again.
       if (!play.started && this.turning === undefined && (frame.state !== 'stand' || frame.speed > 0.08)) return false
-      if (this.turning === undefined || Math.abs(wrap(heading - this.turning)) > 15 * deg) {
+      if (this.turning === undefined || redirect) {
         this.people!.command({ action: 'turn', heading })
         this.turning = heading
       }
