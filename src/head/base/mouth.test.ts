@@ -14,16 +14,18 @@ const names = Object.keys(MOODS) as MoodName[]
 const WHO = [[412976, 0, 25], [892134, 1, 45], [933054, 0, 80], [185, 0, 82], [37, 1, 70], [259, 0, 35]] as const
 const person = ([seed, sex, age]: (typeof WHO)[number]) => { const make = poser(base, createPerson(seed, { sex, age })), rest = make(), mouth = fitMouth(base, rest); return { make, rest, mouth, face: (e = {} as Record<string, number>) => opened(make(e), mouth, jaw, e.jaw_drop) } }
 const people = new Map(WHO.map((who) => [who[0], person(who)]))
+/** Square millimetres: nobody sees less from as near as a mirror. */
+const SEEN = 0.5
 /** Millimetres between the inner edges of the lips, in the middle. */
 const gap = ({ head: { positions: p } }: Built) => { const { marks, markWeights: w } = base.tables, y = (m: number) => [0, 1, 2].reduce((sum, j) => sum + w.data[m * 3 + j] * p[place.get(marks.data[m * 3 + j])! * 3 + 1], 0); return (y(62) - y(66)) * 1000 }
 
 describe.each(WHO)('seed %i', (seed) => {
   const { make, rest, mouth, face } = people.get(seed)!
   it.each(names)('%s: no tooth, no gum and no lining comes through the skin', (name) => {
-    for (const amount of [0.5, 1]) expect(worst(through(face(expressionOf(name, amount)))).deep, `${amount}`).toBeLessThan(0.35)
+    for (const amount of [0.5, 1]) expect(worst(through(face(expressionOf(name, amount)))).area, `${amount}`).toBeLessThan(SEEN)
   })
   it('nor in two strong expressions at once', () => {
-    for (const [a, b] of [['laugh', 'doubt'], ['grin', 'worry'], ['grin', 'attention'], ['laugh', 'tired']] as const) expect(worst(through(face(together(expressionOf(a), expressionOf(b))))).deep, `${a} and ${b}`).toBeLessThan(0.35)
+    for (const [a, b] of [['laugh', 'doubt'], ['grin', 'worry'], ['grin', 'attention'], ['laugh', 'tired']] as const) expect(worst(through(face(together(expressionOf(a), expressionOf(b))))).area, `${a} and ${b}`).toBeLessThan(SEEN)
   })
   it('at rest nothing of it is to be seen', () => expect(worst(through(face())).area).toBe(0))
   it('the upper canine ends level with the front teeth', () => {

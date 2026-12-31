@@ -3,7 +3,7 @@ import type { NeckPlan } from '../../person/join.ts'
 import { MUSCLES } from '../moods.ts'
 import { smoothstep } from '../math.ts'
 import type { Base } from './face.ts'
-import { jawMoves, type Inner } from './mouth.ts'
+import { jawMoves, rimOf, type Inner } from './mouth.ts'
 
 export interface Muscles {
   names: string[]
@@ -60,7 +60,5 @@ export function muscles(base: Base, plan: NeckPlan): Muscles {
     }
     start[m + 1] = at.length
   })
-  const place = new Map([...skin.vertices].map((v, i) => [v, worn[i]])), x = (v: number) => base.tables.template.data[v * 3] * base.tables.template.scale![0]
-  const rim = [...new Map(base.seal.pairs.map((pair) => [Math.round(x(pair.upper) / 0.0008), pair])).values()].sort((a, b) => x(a.upper) - x(b.upper)).flatMap(({ upper, lower }) => [place.get(upper)!, place.get(lower)!])
-  return { names: MUSCLES, start, at: Uint16Array.from(at), by: Int16Array.from(by), unit, jaw: jawMoves(base), rim: Uint16Array.from(rim) }
+  return { names: MUSCLES, start, at: Uint16Array.from(at), by: Int16Array.from(by), unit, jaw: jawMoves(base), rim: Uint16Array.from(rimOf(base), (v) => worn[v]) }
 }

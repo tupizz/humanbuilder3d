@@ -40,13 +40,14 @@ export function through({ head: { positions, indices, zone, landmarks: { sto } }
     // across, up and towards the eye, in steps for the first two and metres for the last
     const eye = (p: Float32Array) => (v: number) => [((p[v * 3] * c - (p[v * 3 + 2] - sto[2]) * s) + WIDE) / STEP, (p[v * 3 + 1] - sto[1] + DOWN) / STEP, p[v * 3] * s + (p[v * 3 + 2] - sto[2]) * c] as const
     const first = new Float32Array(width * height).fill(-1), what = new Int8Array(width * height).fill(-1), own = eye(positions)
+    /** the triangles that turn towards the eye: the page draws no others of the skin, and the lining is skin */
+    const seenOf = (list: number[]) => { const facing: number[] = []; for (let t = 0; t < list.length; t += 3) { const [p, q, r] = [own(list[t]), own(list[t + 1]), own(list[t + 2])]; if ((q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]) > 0) facing.push(list[t], list[t + 1], list[t + 2]) } return facing }
     PARTS.forEach((name, i) => {
       const p = name === 'lining' ? positions : parts[name].positions
-      lay(width, height, name === 'lining' ? lining : parts[name].indices, eye(p), (pixel, z) => { if (z > first[pixel]) (first[pixel] = z), (what[pixel] = i) })
+      lay(width, height, name === 'lining' ? seenOf(lining) : parts[name].indices, eye(p), (pixel, z) => { if (z > first[pixel]) (first[pixel] = z), (what[pixel] = i) })
     })
     // only skin that faces the eye, and the foremost of it; the red of the lips from the front alone, for from the side the inner face of the far lip is seen through an open mouth
-    const facing: number[] = [], over = side ? outer : [...outer, ...lips]
-    for (let t = 0; t < over.length; t += 3) { const [p, q, r] = [own(over[t]), own(over[t + 1]), own(over[t + 2])]; if ((q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]) > 0) facing.push(over[t], over[t + 1], over[t + 2]) }
+    const facing = seenOf(side ? outer : [...outer, ...lips])
     const skin = new Float32Array(width * height).fill(-1)
     lay(width, height, facing, own, (pixel, z) => { if (z > skin[pixel]) skin[pixel] = z })
     const seen = PARTS.map(() => ({ count: 0, deep: 0 }))
