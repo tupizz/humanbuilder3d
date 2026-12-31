@@ -91,7 +91,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const delta = new Float32Array(whole.worn.positions.length)
   neckMoves(plan, offset, 3, delta)
   const head = plan.indices.filter((_, i) => !worn.hidden[plan.of[Math.floor(i / 3)]])
-  face(doc, whole, base, person, plan, onto ? thinned(head, onto.head) : head, delta, hair, level, materials, options.expressions ?? false, character.mood)
+  await face(doc, whole, base, person, plan, onto ? thinned(head, onto.head) : head, delta, hair, level, materials, options.expressions ?? false, character.mood)
   doc.clip({ name: poseName, poses: [pose, pose], metres: 0, sources: [] })
   for (const clip of clips) doc.clip(clip)
   return { glb: doc.finish(), credits, maps: boneMaps() }

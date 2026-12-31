@@ -12,6 +12,7 @@ import type { Person } from '../person/person.ts'
 import { sub } from '../person/vec.ts'
 import { mouthOf, type Whole } from '../person/whole.ts'
 import { rootsOf } from '../render/faced.ts'
+import { brows } from './brows.ts'
 import { ribbons, skinPaint } from './paint.ts'
 import type { Document, Surface } from './glb.ts'
 
@@ -48,8 +49,8 @@ function rigid(count: number, name: string) {
   return { skinIndex, skinWeight }
 }
 
-/** Transfer a face delta to the roots of the brows, lashes and beard. */
-function attach(skin: Float32Array, hair: HairData, part: 'brows' | 'lashes' | 'beard') {
+/** Transfer a face delta to the roots of the lashes and beard. */
+function attach(skin: Float32Array, hair: HairData, part: 'lashes' | 'beard') {
   const { positions: p, indices } = hair.parts[part], roots = rootsOf(p.length / 3, indices)
   const cell = (v: number) => Math.floor(v / 0.006), key = (x: number, y: number, z: number) => x + y * 500 + z * 250000
   const near = new Map<number, number[]>()
@@ -76,7 +77,7 @@ function attach(skin: Float32Array, hair: HairData, part: 'brows' | 'lashes' | '
   })
 }
 
-export function face(doc: Document, whole: Whole, base: Base, person: Person, plan: NeckPlan, indices: Uint32Array, offset: Float32Array,
+export async function face(doc: Document, whole: Whole, base: Base, person: Person, plan: NeckPlan, indices: Uint32Array, offset: Float32Array,
   hair: HairData, level: number, materials: { skin: number; eye: number; hair: number }, editable: boolean, mood?: CharacterMood) {
   const { worn, size, head, parts } = whole
   const make = poser(base, person), rest = make()
@@ -119,7 +120,10 @@ export function face(doc: Document, whole: Whole, base: Base, person: Person, pl
       skinWeight[4 * v] = 1 - share
     }
   }
-  add({ positions, indices, normals: worn.normals, skinIndex, skinWeight, material: materials.skin, ...skinPaint(whole.paint.head, positions, head.origin) }, deltas)
+  const skin: Surface = { positions, indices, normals: worn.normals, skinIndex, skinWeight, material: materials.skin, ...skinPaint(whole.paint.head, positions, head.origin) }
+  const brow = await brows(doc, hair, head.origin, skin, level)
+  add(skin, deltas)
+  if (brow) add(brow, deltas)
   for (const part of INNER) {
     const { positions, indices } = mouth.parts[part]
     const flesh = part === 'gums' || part === 'tongue'
@@ -154,7 +158,7 @@ export function face(doc: Document, whole: Whole, base: Base, person: Person, pl
     })
   }
   add({ ...eye, ...bind, uv, material: materials.eye }, targets)
-  for (const part of ['brows', 'lashes', 'beard'] as const) {
+  for (const part of ['lashes', 'beard'] as const) {
     if (!hair.parts[part].indices.length) continue
     const r = ribbons(hair, part, level)
     add({ ...r, material: materials.hair }, deltas.map(attach(worn.positions, hair, part)))

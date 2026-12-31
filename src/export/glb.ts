@@ -7,6 +7,7 @@ import { RATE, type Clip } from './motion.ts'
 
 interface Finish {
   doubleSided?: boolean
+  blend?: boolean
   cutoff?: number
   specular?: number
 }
@@ -65,7 +66,7 @@ function weights(s: Surface, used: number[]) {
 }
 
 export function document(rest: Vec3[], pose: Pose, name: string, copyright: string) {
-  const buffers: Uint8Array[] = [], bufferViews: Row[] = [], accessors: Row[] = [], materials: Row[] = [], images: Row[] = [], textures: Row[] = []
+  const buffers: Uint8Array[] = [], bufferViews: Row[] = [], accessors: Row[] = [], materials: Row[] = [], images: Row[] = [], textures: Row[] = [], samplers: Row[] = []
   const meshes: Row[] = [], nodes: Row[] = [], scene = { name, nodes: [0] }, animations: Row[] = []
   let length = 0
   function view(a: Values, target?: number) {
@@ -146,9 +147,10 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
     return [front, { ...front, indices: data(back, 1, ELEMENT) }]
   }
   return {
-    texture(name: string, png: Uint8Array) {
+    texture(name: string, png: Uint8Array, clamp = false) {
+      if (clamp && !samplers.length) samplers.push({ wrapS: 33071, wrapT: 33071 })
       const source = images.push({ name, bufferView: view(png), mimeType: 'image/png' }) - 1
-      return textures.push({ source }) - 1
+      return textures.push({ source, ...(clamp && { sampler: 0 }) }) - 1
     },
     material(name: string, roughnessFactor: number, rgb: number[] = [1, 1, 1], texture?: number, finish: Finish = {}) {
       const baseColorTexture = texture === undefined ? undefined : { index: texture }
@@ -157,6 +159,7 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
         name, doubleSided,
         pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor, baseColorFactor: [...rgb, 1], baseColorTexture },
         ...(cutoff !== undefined && { alphaMode: 'MASK', alphaCutoff: cutoff }),
+        ...(finish.blend && { alphaMode: 'BLEND' }),
         ...(specular !== undefined && { extensions: { KHR_materials_specular: { specularFactor: specular } } }),
       }) - 1
     },
@@ -190,7 +193,7 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
       const json = encode(JSON.stringify({
         asset: { version: '2.0', generator: 'humanbuilder3d', copyright }, scene: 0, scenes: [scene],
         ...(materials.some(m => m.extensions) && { extensionsUsed: ['KHR_materials_specular'] }),
-        nodes, meshes, skins, materials, images, textures, animations, accessors, bufferViews, buffers: [{ byteLength: length }],
+        nodes, meshes, skins, materials, images, textures, ...(samplers.length && { samplers }), animations, accessors, bufferViews, buffers: [{ byteLength: length }],
       }))
       const bytes = padded(json.length), file = new Uint8Array(28 + bytes + length)
       const header = new DataView(file.buffer)

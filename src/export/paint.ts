@@ -32,7 +32,7 @@ function tile(n: number, sample: (x: number, y: number) => number[]) {
 }
 
 let grain: ReturnType<typeof skinGrain> | undefined
-const SPAN = 0.34
+export const SPAN = 0.34
 /** Skin pigment is interpolated in linear light. The texture carries detail smaller than a triangle. */
 export function complexion(whole: Whole, level: number) {
   const { head, moles } = whole, n = 1024 >> level
