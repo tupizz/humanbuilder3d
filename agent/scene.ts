@@ -1,3 +1,4 @@
+import { Box3, Vector3 } from 'three/webgpu'
 import { PIECES, type Place } from '../src/character/lists.ts'
 import { clothesOf, createStudio, People, type Character, type Human } from '../src/three/index.ts'
 import type { Answer } from '../src/worker/people.ts'
@@ -48,8 +49,23 @@ function frame(human: Human, view: View) {
   const height = human.person.height
   const [x, , z] = human.at
   people.object.position.set(-x, 0, -z)
-  if (view === 'face') studio.look([0, height - 0.145, 0.04], 0.48, -24)
-  else studio.look([0, height * 0.51, 0], height * 1.18, view === 'back' ? 161 : view === 'pose' ? 64 : 10)
+  if (view !== 'face') {
+    studio.look([0, height * 0.51, 0], height * 1.18, view === 'back' ? 161 : view === 'pose' ? 64 : 10)
+    return
+  }
+  // Follow the head even when the neck leans forward. Measure the hair in
+  // this pose and leave room above the crown and on both sides.
+  human.object.updateWorldMatrix(true, true)
+  const at = human.object.getObjectByName('head')!.getWorldPosition(new Vector3())
+  at.y += 0.035
+  let span = 0.48
+  const hair = human.object.getObjectByName('hair-head')
+  if (hair) {
+    const { min, max } = new Box3().setFromObject(hair, true)
+    span = Math.max(span, (max.x - min.x) / (camera.aspect * 0.86))
+    at.y = Math.max(at.y, max.y - span * 0.4)
+  }
+  studio.look(at.toArray(), span, -24)
 }
 
 window.take = async ({ character, view, seconds }) => {
