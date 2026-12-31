@@ -9,9 +9,9 @@ test.each([94, 150])('both hands clear the legs through the first step after tic
   const contacts = []
   for (const p of people) {
     const gap = probe(figure(p)), { mind, tick } = handoff(p, 'crouch', change)
-    for (let t = 0; t < change + 120; t++) {
+    for (let t = 0; t < change + 180; t++) {
       tick(t)
-      if (t < change || (t - change) % 6) continue
+      if (t < change) continue
       const { knee, thigh } = gap(mind.pose(1).pose)
       if (!(knee >= 0 && thigh >= 0)) contacts.push({ seed: p.seed, t, knee, thigh })
     }

@@ -62,7 +62,7 @@ if (import.meta.main) for (const person of people) {
   const gap = probe(figure(person), 0.065)
   for (const change of [94, 150]) {
     const { mind, tick } = handoff(person, 'crouch', change), rows = []
-    for (let t = 0; t < change + 120; t++) {
+    for (let t = 0; t < change + 180; t++) {
       tick(t)
       if (t >= change - 1) rows.push({ t, ...gap(mind.pose(1).pose) })
     }
