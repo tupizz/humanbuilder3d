@@ -47,6 +47,7 @@ const lila = await people.add(cast.find(({ id }) => id === 'lila').character)
 | Install it with Vite, React Three Fiber, Next.js or no build tool | [Install](docs/install.md), also [in Portuguese](docs/pt/install.md), and [five small projects](examples/README.md) |
 | Say who somebody is | [Create people](docs/guide/people.md), [Face, skin, hair and clothes](docs/guide/face.md), [every option](docs/parameters.md) |
 | Save a character, or send it as a link | [Characters](docs/character.md) |
+| Put the character builder on your own page | [Character builder](docs/builder.md) |
 | Bring them to life | [Movement](docs/guide/movement.md), [Life and gaze](docs/guide/life.md) |
 | Put them in your scene | [Light and shadow](docs/guide/light.md), [Several people and distance](docs/guide/many.md), [If your project uses WebGLRenderer](docs/webgl-renderer.md) |
 | Look something up | [API](docs/api.md), [When something goes wrong](docs/troubleshooting.md), [Serve the files from another address](docs/serving-files.md) |

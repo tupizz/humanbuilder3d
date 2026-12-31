@@ -22,13 +22,13 @@ const WORDS = {
   en: {
     title: 'humanbuilder3d: 3D characters for three.js', h1: '3D characters for three.js', about: 'Create 3D people and use them in your three.js project. They walk, look around, blink and smile.',
     create: 'Create a character', use: 'Use in your project', cast: 'Characters', change: 'Change them', height: 'Height', weight: 'Weight', age: 'Age', years: 'years', walk: 'Walk', stand: 'Stand',
-    making: 'Making a person', ready: 'The person is ready', failed: 'The 3D person did not load.', again: 'Try again', copy: 'Copy', start: 'Start in five minutes', examples: 'Examples',
+    making: 'Making a person', ready: 'The person is ready', failed: 'The 3D person did not load.', again: 'Try again', copy: 'Copy', start: 'Start in five minutes', builder: 'Put the builder on your page', examples: 'Examples',
     free: 'Free', license: 'License', terms: 'Free to use, also in products you sell: put this line and the two license files of the package where people can find them.', details: 'Details',
   },
   pt: {
     title: 'humanbuilder3d: personagens 3D para three.js', h1: 'Personagens 3D para three.js', about: 'Crie pessoas 3D e use no seu projeto three.js. Elas andam, olham em volta, piscam e sorriem.',
     create: 'Criar um personagem', use: 'Usar no seu projeto', cast: 'Personagens', change: 'Mudar a pessoa', height: 'Altura', weight: 'Peso', age: 'Idade', years: 'anos', walk: 'Andar', stand: 'Parar',
-    making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta', failed: 'A pessoa 3D não carregou.', again: 'Tentar de novo', copy: 'Copiar', start: 'Começar em cinco minutos', examples: 'Exemplos',
+    making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta', failed: 'A pessoa 3D não carregou.', again: 'Tentar de novo', copy: 'Copiar', start: 'Começar em cinco minutos', builder: 'Pôr o construtor na sua página', examples: 'Exemplos',
     free: 'Livre', license: 'Licença', terms: 'De uso livre, também em produtos que você vende: ponha esta linha e os dois arquivos de licença do pacote onde as pessoas possam achá-los.', details: 'Detalhes',
   },
 } satisfies Record<Lang, Record<string, string>>
@@ -121,7 +121,7 @@ export function homePage(lang: Lang): string {
       ${RANGES.filter(({ id }) => there(`${id}.webp`)).map((one) => range(one, lang)).join('')}
       <section class="use" id="use">${heading(w.use)}
         <div class="steps">${box(paint(INSTALL, 'sh'), w.copy, ' data-kind="sh"')}${box(paint(programFrom(FIRST), 'ts'), w.copy, ' id="made"')}
-          <p class="ways"><a href="${address('/docs', lang)}">${w.start}</a><a href="/examples">${w.examples}</a></p></div>
+          <p class="ways"><a href="${address('/docs', lang)}">${w.start}</a><a href="/docs/builder"${lang === 'pt' ? ' hreflang="en"' : ''}>${w.builder}</a><a href="/examples">${w.examples}</a></p></div>
       </section>
       <section class="license">${heading(w.free, w.license)}
         <div><p>${w.terms}</p>${box(CREDIT, w.copy, ' data-kind="sh"')}<details><summary>${w.details}</summary>${DETAILS[lang].map((text) => `<p>${text}</p>`).join('')}</details></div>
