@@ -284,6 +284,10 @@ class Someone implements Moving {
       // Keep animating an existing reach when only the feet change course.
       return this.play === play && play.started && !beyond
     }
+    // Stop brakes a stride but leaves the heading of a pivot in force. Cancel
+    // that heading once, before the new reach starts following its target.
+    if (play.fresh && !turn && frame.state === 'walk' && frame.step.l.speed === 0 && frame.step.r.speed === 0)
+      this.people!.command({ action: 'turn', heading: frame.heading })
     return !turn?.wait || play.started
   }
   private async load(c: Request) {
