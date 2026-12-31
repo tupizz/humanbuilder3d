@@ -5,8 +5,10 @@ import type { Browser, Page } from 'playwright'
 
 /** Pixels of the page that the head, the feet and the sides may be apart. */
 const APART = 2
-/** Pixels of the page between the outlines: in all but the furthest twentieth of the rows, and in most rows of the head, where the ends of curls are soft in the picture and sharp in the scene. */
+/** Pixels of the page between the outlines, in all but the furthest twentieth of the rows under the hair. */
 const OUTLINE = 2
+/** The same in most rows of the hair: the ends of curls are soft in the picture, and the scene leaves the thinnest of them out where a person is as small as on a phone that lies on its side. */
+const CURLS = 3
 /** How far the colours may be apart, of 255: over the whole person, and in the head alone, where hair and face change. A phone held upright shows the picture at the size it was made for; elsewhere it is made larger or smaller, which costs sharpness. */
 const COLOUR = { upright: { whole: 3, head: 6.6 }, other: { whole: 7, head: 12 } }
 /** Share of the lines that may lie beside the person, and how far under the hair they may begin, as a share of the person. */
@@ -33,7 +35,7 @@ async function shown(tab: Page, timeout: number): Promise<void> {
   if (said !== 'shown') throw new Error(`the page gave up: ${String(said).replace(/\s+/g, ' ')}`)
 }
 
-interface Seen { apart: Record<string, number>; outline: number; whole: number; head: number; beside: number; under: number }
+interface Seen { apart: Record<string, number>; outline: number; curls: number; whole: number; head: number; beside: number; under: number }
 /** In the page: three pictures on a green ground, `wide` pixels to one of the page. Nobody here is as green as the ground, not even in the shadow on the floor. */
 async function compare({ drawing, living, lines, wide }: { drawing: string; living: string; lines: string; wide: number }): Promise<Seen> {
   const read = async (png: string) => {
@@ -74,7 +76,7 @@ async function compare({ drawing, living, lines, wide }: { drawing: string; livi
   let beside = 0, all = 0
   const near = Math.round(2 * wide), held = (x: number, y: number) => { for (let v = -near; v <= near; v += near) for (let u = -near; u <= near; u += near) if (b.there[(y + v) * width + x + u]) return true; return false }
   for (let y = near; y < height - near; y++) for (let x = near; x < width - near; x++) if (l.there[y * width + x]) all++, held(x, y) || beside++
-  return { apart, outline: Math.max(gaps(0.5, 0, under), gaps(0.95, under, height)), whole: colours(b.box.feet), head: colours(b.box.head + (b.box.feet - b.box.head) * 0.14), beside: all ? beside / all : 1, under: Math.abs(l.box.head - b.box.head) / (b.box.feet - b.box.head) }
+  return { apart, outline: gaps(0.95, under, height), curls: gaps(0.5, 0, under), whole: colours(b.box.feet), head: colours(b.box.head + (b.box.feet - b.box.head) * 0.14), beside: all ? beside / all : 1, under: Math.abs(l.box.head - b.box.head) / (b.box.feet - b.box.head) }
 }
 
 /** All side by side, or without a graphics card one after the other: two pages that draw at once leave neither time for a picture. */
@@ -134,11 +136,12 @@ export async function waits(browser: Browser, base: string, soft: boolean, to?: 
         const drawing = await take('drawing', '.figure .clip, .figure .clip *'), lines = await take('lines', '.figure .bones, .figure .bones *'), living = await take('living person', '#stage > canvas, .stage canvas')
         step = `comparing at ${width}`
         const seen = await tab.evaluate(compare, { drawing, living, lines, wide }), where = `${width} ${address}`
-        console.log(where.padEnd(28), Object.entries(seen.apart).map(([side, px]) => `${side} ${px.toFixed(1)}`).join('  '), ` outline ${seen.outline.toFixed(1)} px  colour ${seen.whole.toFixed(1)}, head ${seen.head.toFixed(1)}  lines beside ${(seen.beside * 100).toFixed(1)}%, under the top ${(seen.under * 100).toFixed(1)}%`)
+        console.log(where.padEnd(28), Object.entries(seen.apart).map(([side, px]) => `${side} ${px.toFixed(1)}`).join('  '), ` outline ${seen.outline.toFixed(1)} px, hair ${seen.curls.toFixed(1)}  colour ${seen.whole.toFixed(1)}, head ${seen.head.toFixed(1)}  lines beside ${(seen.beside * 100).toFixed(1)}%, under the top ${(seen.under * 100).toFixed(1)}%`)
         if (Number.isNaN(seen.apart.head)) { wrong.push(`${where}: no drawing of the wait, or nobody who comes`); continue }
         const colour = COLOUR[width < 600 ? 'upright' : 'other'], found = [
           ...Object.entries(seen.apart).filter(([, px]) => !(Math.abs(px) <= APART)).map(([side, px]) => `the ${side} ${Math.abs(px).toFixed(1)} px ${side === 'left' || side === 'right' ? (px < 0 ? 'too far left' : 'too far right') : px < 0 ? 'too high' : 'too low'}`),
           ...(seen.outline > OUTLINE ? [`the outline ${seen.outline.toFixed(1)} px apart`] : []),
+          ...(seen.curls > CURLS ? [`the hair ${seen.curls.toFixed(1)} px apart`] : []),
           ...(seen.whole > colour.whole || seen.head > colour.head ? [`other colours (${seen.whole.toFixed(1)}, in the head ${seen.head.toFixed(1)})`] : []),
           ...(seen.beside > BESIDE ? [`${(seen.beside * 100).toFixed(0)}% of the lines beside the person`] : []),
           ...(!(seen.under <= UNDER) ? [`the head of the lines ${(seen.under * 100).toFixed(0)}% of the person away from the top`] : []),
