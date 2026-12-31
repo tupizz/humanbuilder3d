@@ -2,9 +2,10 @@
 
 <!-- Written by tools/library/reference.ts from the code. Change the comments in src and run it again. -->
 
-`humanbuilder3d/three` has everything on this page but `early` and the crowd.
+`humanbuilder3d/three` has everything on this page but `early`, the crowd and the cast.
 `humanbuilder3d/early` has only that, and does not load three.js.
 `humanbuilder3d/crowd` has the crowd and its lists, and `humanbuilder3d/crowd/lists` the lists alone, without three.js.
+`humanbuilder3d/cast` has the cast, without three.js.
 `humanbuilder3d` has only characters and the record of a person. It draws nothing and also runs in a worker or in Node.
 
 The options of a person, with their ranges, are in [parameters.md](parameters.md), and what a character holds is in [character.md](character.md).
@@ -674,6 +675,36 @@ type CharacterMove =
   | { name: 'walk'; speed?: number }
   | { name: 'run'; speed?: number }
   | { name: 'crouch'; depth?: number };
+```
+
+## The cast
+
+### cast
+
+The eight, in an order that puts unlike people side by side.
+
+```ts
+for (const [i, { character }] of cast.entries()) await people.add(character, { at: [i - 3.5, 0, 0] })
+```
+
+```ts signature
+const cast: readonly CastMember[];
+```
+
+### CastMember
+
+One of the eight, and a color for the page around them.
+
+```ts signature
+interface CastMember {
+  // Their name in small letters, as in the name of their file.
+  id: string;
+  character: Character;
+  // A flat color for a card or a button of theirs, as `#rrggbb`.
+  color: string;
+  // The color of text on it, dark or light.
+  text: string;
+}
 ```
 
 ## What people do

@@ -1,0 +1,70 @@
+{
+  "format": "humanbuilder3d",
+  "version": 1,
+  "name": "Lila",
+  "person": {
+    "seed": 1003,
+    "sex": 0,
+    "age": 19,
+    "height": 1.58,
+    "fat": 0.284,
+    "muscle": 14.046,
+    "fatPattern": 0.16,
+    "proportions": {
+      "legs": -0.19,
+      "arms": -0.06,
+      "shoulders": 0.71,
+      "hips": -0.86,
+      "neck": 0.58,
+      "hands": -1.51,
+      "feet": 0.05,
+      "head": -0.54
+    },
+    "posture": {
+      "back": -0.78,
+      "pelvis": -0.96,
+      "head": 0.65
+    },
+    "skin": {
+      "melanin": 0.74,
+      "blood": 0.44,
+      "tan": 0.35,
+      "freckles": 0.17
+    },
+    "origins": {
+      "europe": 0.2,
+      "africa": 0.8,
+      "americas": 0,
+      "eastAsia": 0,
+      "westAsia": 0
+    },
+    "hair": {
+      "type": "coily",
+      "style": "afro",
+      "color": "black",
+      "beard": "none"
+    }
+  },
+  "clothes": {
+    "top": {
+      "piece": "tshirt",
+      "color": "#d99a1c"
+    },
+    "bottom": {
+      "piece": "trousers",
+      "color": "#2c3f63"
+    },
+    "shoes": {
+      "piece": "shoes",
+      "color": "#f0ece2"
+    }
+  },
+  "mood": {
+    "name": "grin",
+    "strength": 0.7
+  },
+  "move": {
+    "name": "run",
+    "speed": 2.4
+  }
+}

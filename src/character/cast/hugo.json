@@ -1,0 +1,70 @@
+{
+  "format": "humanbuilder3d",
+  "version": 1,
+  "name": "Hugo",
+  "person": {
+    "seed": 5001,
+    "sex": 1,
+    "age": 24,
+    "height": 1.95,
+    "fat": 0.116,
+    "muscle": 17.905,
+    "fatPattern": 0.68,
+    "proportions": {
+      "legs": -1.02,
+      "arms": 0.56,
+      "shoulders": 1.09,
+      "hips": 0.12,
+      "neck": -1.1,
+      "hands": -0.46,
+      "feet": -0.24,
+      "head": 1.63
+    },
+    "posture": {
+      "back": -0.13,
+      "pelvis": 0.41,
+      "head": 1.32
+    },
+    "skin": {
+      "melanin": 0.07,
+      "blood": 0.44,
+      "tan": 0.13,
+      "freckles": 0.32
+    },
+    "origins": {
+      "europe": 1,
+      "africa": 0,
+      "americas": 0,
+      "eastAsia": 0,
+      "westAsia": 0
+    },
+    "hair": {
+      "type": "wavy",
+      "style": "quiff",
+      "color": "red",
+      "beard": "stubble"
+    }
+  },
+  "clothes": {
+    "top": {
+      "piece": "tshirt",
+      "color": "#7f8f33"
+    },
+    "bottom": {
+      "piece": "trousers",
+      "color": "#2b3448"
+    },
+    "shoes": {
+      "piece": "shoes",
+      "color": "#e9e4da"
+    }
+  },
+  "mood": {
+    "name": "worry",
+    "strength": 0.25
+  },
+  "move": {
+    "name": "walk",
+    "speed": 1.4
+  }
+}
