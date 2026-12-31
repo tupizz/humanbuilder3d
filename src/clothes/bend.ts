@@ -146,6 +146,30 @@ export function underShorts({ positions, skinIndex }: JoinedPerson, legs: Legs, 
   return target
 }
 
+/** Knees leading the hip make a lap. When the torso folds onto the
+ * thighs, the shirt must hang from the chest to the waistband again. */
+export function lapSupport(J: Vec3[]) {
+  const L = J[left], R = J[right], K = J[at('calf_l')], Q = J[at('calf_r')]
+  const front = normalize(cross(sub(L, R), [0, 1, 0]))
+  const lead = Math.min(dot(normalize(sub(K, L)), front), dot(normalize(sub(Q, R)), front))
+  const knee = lerp(K, Q, 0.5), thigh = normalize(sub(knee, lerp(L, R, 0.5)))
+  const shin = normalize(sub(lerp(J[at('foot_l')], J[at('foot_r')], 0.5), knee))
+  const lean = dot(normalize(sub(J[at('spine_03')], J[pelvis])), thigh)
+  const angle = (x: number) => Math.acos(Math.max(-1, Math.min(1, x)))
+  const flex = angle(dot(thigh, shin)), fold = angle(-lean), rise = angle(-thigh[1])
+  // Both knees must move forward. At least two thirds of hip flexion
+  // must come from raising the thighs, or the chest is closing the lap.
+  const weight = smooth(0.02, 0.14, lead) * smooth(2 / 3, 0.70, rise / Math.max(0.25, fold)) * smooth(0.38, 0.18, lean)
+
+  // The free edge slides forward with the knees before it drops with the
+  // hips. Ease the drop as the knees pass 60 degrees to avoid adding the
+  // whole descent of the cloth to the fastest part of the body's descent.
+  const slide = smooth(0.32, 1.86, flex * 0.85 + fold * 0.15)
+  const lower = smooth(0.51, 1.22, fold * 0.81 + flex * 0.19)
+  const ease = smooth(0.81, 1.075, flex) * smooth(1.18, 1.075, flex)
+  return { weight, reach: slide + 0.56 * slide * (1 - slide), drop: lower - 0.23 * lower * (1 - lower) - 0.028 * ease }
+}
+
 /** In a two-legged squat the lower panel follows a tangent to the lap.
  * A quadratic turns from that tangent back to the shirt at the chest. */
 export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolean) {
@@ -157,19 +181,23 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     const underArm = smooth(0.21, 0.34, h) * smooth(0.065, 0.14, Math.abs(x))
     if (w) panel.push(i, w, x, h, underArm)
   }
-  return (high: Float32Array, low: Float32Array, J: Vec3[]) => {
+  return (high: Float32Array, low: Float32Array, J: Vec3[], lap?: ReturnType<typeof lapSupport>) => {
     const L = J[left], R = J[right], K = J[at('calf_l')], Q = J[at('calf_r')]
     const origin = lerp(L, R, 0.5), along = normalize(sub(lerp(K, Q, 0.5), origin))
     const axis = normalize(sub(L, R)), up = normalize(cross(along, axis))
     const lean = dot(normalize(sub(J[at('spine_03')], J[pelvis])), along)
     const bend = smooth(-0.69, -0.51, lean)
+    const weight = lap?.weight ?? 1
     // At high hip flexion the lap tangent rises above the visible waistband.
     // Use the fit around the waistband for the last rows, keeping the
     // rounded transition up to the chest. Bound the drop as the chest
     // presses into the knees so the hem doesn't cover the whole fly.
     const fold = short ? 0 : smooth(0.16, 0.38, lean)
-    const contact = short ? smooth(-0.96, -0.87, lean) * (1 - bend) : 0
-    if ((!bend && !contact) || !chest.length) return
+    // A straight line between the free and resting edges can pass through
+    // the thigh. Test the actual slide position until it reaches the lap.
+    const contact = lap ? smooth(0, 0.2, weight) * smooth(1, 0.9, weight * lap.reach) * smooth(-0.59, -0.42, lean)
+      : short ? smooth(-0.96, -0.87, lean) * (1 - bend) : 0
+    if ((!bend && !contact && !lap?.reach) || !chest.length) return
     const project = (p: Float32Array, i: number, a: Vec3) => (p[i] - origin[0]) * a[0] + (p[i + 1] - origin[1]) * a[1] + (p[i + 2] - origin[2]) * a[2]
     const height = chest.reduce((sum, i) => sum + project(high, i, up), 0) / chest.length
     const depth = chest.reduce((sum, i) => sum + project(high, i, along), 0) / chest.length
@@ -205,7 +233,7 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     const rightArm = smooth(0.09, 0.055, dot(sub(J[at('upperarm_r')], J[at('lowerarm_r')]), axis))
     for (let j = 0; j < panel.length; j += 5) {
       const i = panel[j], x = panel[j + 2], h = panel[j + 3]
-      const w = bend * panel[j + 1] * (1 - panel[j + 4] * (x > 0 ? leftArm : rightArm))
+      const w = weight * panel[j + 1] * (1 - panel[j + 4] * (x > 0 ? leftArm : rightArm))
       // The last 13 cm of the pattern cover about 10 cm of the lap.
       // The rest rises from the lap to the chest.
       const t = Math.max(0, (h - 0.13) / 0.305), u = 1 - t
@@ -228,16 +256,24 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
         lift *= smooth(0.14, 0.174, s) * smooth(0.02, 0.052, Math.abs(x))
       }
       const spread = x + 0.021 * Math.sign(x) * smooth(0.103, -0.015, shirt.positions[i + 2])
+      // Along the roll the moving panel sits a millimetre closer than the free edge.
+      if (lap) lift -= 0.001 * smooth(-0.12, -0.3, lean) * smooth(0, 0.08, h) * smooth(0.25, 0.14, h)
       const rise = fold ? y + lift - project(high, i, up) : 0
       const hold = fold * smooth(0.28, 0.015, h) * 0.11 / Math.max(0.11, rise)
-      for (let k = 0; k < 3; k++) high[i + k] += w * (1 - hold) * (origin[k] + axis[k] * spread + along[k] * s + up[k] * (y + lift) - high[i + k])
-      // Loose shorts touch the shirt before the hem fully settles.
+      // The next rows settle on the thigh while the hem can still slide.
+      const pinned = lap ? smooth(0, 0.085, h) * bend : 0
+      for (let k = 0; k < 3; k++) {
+        const amount = lap ? (k === 1 ? lap.drop : lap.reach) * (1 - pinned) + bend * pinned : bend
+        high[i + k] += amount * w * (1 - hold) * (origin[k] + axis[k] * spread + along[k] * s + up[k] * (y + lift) - high[i + k])
+      }
+      // Check the support under the displaced stitch, including loose shorts.
       if (contact && h < 0.2) {
         const a = project(high, i, axis), b = project(high, i, along), c = project(high, i, up)
         if (b < 0.125 || c < 0.04) continue
         let push = 0
+        const clearance = lap ? 0.007 : 0.008
         for (let k = 0; k < surface.length; k += 3) {
-          const d = surface[k + 2] + 0.008 - c - 17 * ((surface[k] - a) ** 2 + (surface[k + 1] - b) ** 2)
+          const d = surface[k + 2] + clearance - c - 17 * ((surface[k] - a) ** 2 + (surface[k + 1] - b) ** 2)
           push = Math.max(push, d)
         }
         const by = Math.min(0.025, push) * contact * smooth(0.125, 0.18, b) * smooth(0.04, 0.09, c)

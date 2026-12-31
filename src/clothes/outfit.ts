@@ -7,7 +7,7 @@ import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { ARM, at, everyShare, smooth, type Body, type Garment } from './drape.ts'
 import type { Layer } from './footwear.ts'
-import { lapFit, restOnLap, shortsFall } from './bend.ts'
+import { lapFit, lapSupport, restOnLap, shortsFall } from './bend.ts'
 import { dressLayers, layerMask, type Layers } from './layers.ts'
 import { unroll, type Live, type Relief } from './relief.ts'
 import { balls, bent, clear, flexed, gathered, hung, lifted, onLap, raised, resting, rider, taut, tucked, yielding, atOnce, type Ball } from './ride.ts'
@@ -48,13 +48,16 @@ export function outfit(cut: Cut, joined: JoinedPerson, measures: Measures): Outf
   const body = bodyOf(joined, measures), shirt = drapeShirt(cut.shirt, body, cut.snug), trousers = drapeTrousers(cut.trousers, body, cut.snug)
   let hem = Infinity
   for (let i = 1; i < shirt.outer * 3; i += 3) hem = Math.min(hem, shirt.positions[i])
-  const under = tucked(trousers, hem), foot = body.rest[at('foot_l')]
+  // The ordinary T-shirt can hang clear of the thighs. Keep the original
+  // 12 cm of front waistband in the draw list through the whole lift.
+  const short = cut.short ?? cut.snug
+  const under = tucked(trousers, hem, short || cut.shirt.long ? 0.078 : 0.12), foot = body.rest[at('foot_l')]
   let top = 0, low = Infinity
   for (let i = 1; i < shirt.outer * 3; i += 3) top = Math.max(top, shirt.positions[i])
   for (let i = 1; i < trousers.outer * 3; i += 3) low = Math.min(low, trousers.positions[i])
   const layers = cut.layers ? dressLayers(cut.layers, body) : []
   const covered = cut.layers && layerMask(cut.layers, body)
-  return { layers, long: cut.shirt.long, shirt, trousers, relief: unroll(shirt.folds, hem, top), ankle: [(cut.short ?? cut.snug) ? -9 : low, foot[2], foot[0]], worn: trousers.indices.filter((_, i) => !under[(i / 3) | 0]), hidden: shirt.hidden.map((h, t) => h | trousers.hidden[t] | (covered?.[t] ?? 0)), neck: cut.shirt.edge.neck, hips: body.rest[at('thigh_l')][1], rest: body.rest }
+  return { layers, long: cut.shirt.long, shirt, trousers, relief: unroll(shirt.folds, hem, top), ankle: [short ? -9 : low, foot[2], foot[0]], worn: trousers.indices.filter((_, i) => !under[(i / 3) | 0]), hidden: shirt.hidden.map((h, t) => h | trousers.hidden[t] | (covered?.[t] ?? 0)), neck: cut.shirt.edge.neck, hips: body.rest[at('thigh_l')][1], rest: body.rest }
 }
 
 /** How far the shin leans over the foot, about 0.16 for one who stands. */
@@ -237,16 +240,18 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
     lap(high, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * up + (1 - left) * other })
     seat(high, () => both)
     level(high, matrices.subarray(pelvis * 12), 1 - both)
-    if (short || both) across(high, low, J as Vec3[], down, thighs, both)
+    const support = long || short ? undefined : lapSupport(J as Vec3[])
+    const weight = support?.weight ?? (short || both ? 1 : 0)
+    if (weight) across(high, low, J as Vec3[], down, thighs, both * weight)
     fall?.(low, J as Vec3[])
     // above the waistband the shirt finds its way back to the body, and a lap lifts it off only in front
-    const clears = (v: number) => 1 - (short || both ? 0.85 : 1) * side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])
+    const clears = (v: number) => 1 - (1 - 0.15 * weight) * side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])
     makeRoom(high, low, down, (v) => clears(v) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]), (v) => both * smooth(-0.07, -0.13, P[v * 3 + 2]) * smooth(hem + 0.12, hem + 0.02, P[v * 3 + 1]), (v) => Math.max(smooth(0, 0.6, clears(v)), smooth(hem + 0.03, hem + 0.08, P[v * 3 + 1])))
     yields(high, J as Vec3[], J[pelvis], J[chest], (v) => overSkin.room(high, v), overSkin.out)
     // Lifting both shoulders squeezes the skin beneath the folded collar.
     const lift = Math.max(...lifts)
     if (lift) overSkin.lay(high, (v) => collarRoom[v] && overSkin.room(high, v) < collarRoom[v] ? (long ? lift : smooth(0, 0.45, lift)) : 0, collarRoom)
-    if (both || short) restFront(high, low, J as Vec3[])
+    if (weight) restFront(high, low, J as Vec3[], support)
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
   }
 }
