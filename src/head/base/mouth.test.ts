@@ -33,6 +33,20 @@ describe.each(WHO)('seed %i', (seed) => {
     // the first incisor lies in the 8 mm beside the middle; the canine reaches from 13 to 20
     expect(end(0, 8) - end(13, 20)).toBeLessThan(1)
   })
+  it('the gum closes around each tooth', () => {
+    const { positions: g, indices } = mouth.parts.gums, edges = new Map<number, number>(), front = rest.head.landmarks.sto[2] - 0.03
+    for (let t = 0; t < indices.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const p = Math.min(indices[t + a], indices[t + b]) * 65536 + Math.max(indices[t + a], indices[t + b]); edges.set(p, (edges.get(p) ?? 0) + 1) }
+    const teeth = [...mouth.parts.upper.positions, ...mouth.parts.lower.positions], away: number[] = []
+    for (const v of new Set([...edges].flatMap(([p, n]) => (n === 1 ? [Math.floor(p / 65536), p % 65536] : [])))) if (g[v * 3 + 2] > front) {
+      let least = Infinity
+      for (let i = 0; i < teeth.length; i += 3) least = Math.min(least, Math.hypot(teeth[i] - g[v * 3], teeth[i + 1] - g[v * 3 + 1], teeth[i + 2] - g[v * 3 + 2]) * 1000)
+      // the far edge of the gum, where it runs into the cheek, has no tooth
+      if (least < 3) away.push(least)
+    }
+    expect(away.length).toBeGreaterThan(100)
+    // half a tenth of a millimetre more than the depth to which its edge goes into the tooth
+    expect(Math.max(...away)).toBeLessThan(0.25)
+  })
   it('teeth stay in one row: they give way together', () => {
     // three millimetres are half a tooth
     const was = rest.parts.lower.positions, span = (p: Float32Array) => { let wide = 0; for (let i = 0; i < p.length; i += 3) wide = Math.max(wide, p[i]); return wide * 1000 }

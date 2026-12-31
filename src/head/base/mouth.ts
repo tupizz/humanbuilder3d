@@ -28,9 +28,9 @@ export const reaches = (): Expression[] => { const all = (Object.keys(MOODS) as 
 
 type Row = 'upper' | 'lower'
 interface Tooth { points: number[]; /** where along the row, metres to the left, and how far forward, on the average head */ x: number; z: number }
-interface Drawn { indices: Uint32Array; along?: Float32Array; canines?: number[][]; premolars?: number[][]; /** makes the points of these triangles from those of the model */ from?: Matrix }
+interface Drawn { indices: Uint32Array; along?: Float32Array; canines?: number[][]; premolars?: number[][]; /** the points of each tooth as they are drawn, and what has become of each point of the model */ made?: number[][]; now?: number[]; /** makes the points of these triangles from those of the model */ from?: Matrix }
 /** What is the same in every mouth. */
-interface Plan { teeth: Record<Row, Tooth[]>; drawn: Record<Inner, Drawn>; lowGum: Uint8Array; /** the skin over each row, and the red of its lip */ skins: Record<Row, { outer: Uint32Array; lips: Uint32Array }>; lining: number[]; rim: number[]; /** the wall behind the edge of each lip: which of the lining, how much it listens, and how far it stays off that edge */ shelf: { i: number; v: number; low: boolean; much: number; under: number }[]; points: Uint32Array; liningNear: number[][]; /** points and middles of edges, as pairs of places in the gums and in the lining, -1 for what does not go in */ gumEdges: Uint16Array; liningEdges: Int32Array }
+interface Plan { teeth: Record<Row, Tooth[]>; drawn: Record<Inner, Drawn>; lowGum: Uint8Array; /** the skin over each row, and the red of its lip */ skins: Record<Row, { outer: Uint32Array; lips: Uint32Array }>; lining: number[]; rim: number[]; /** the wall behind the edge of each lip: which of the lining, how much it listens, and how far it stays off that edge */ shelf: { i: number; v: number; low: boolean; much: number; under: number }[]; points: Uint32Array; /** where the edge of the gum meets a tooth: the point of the gum, the row, its tooth, and which of the points drawn it is */ hem: { gum: number; row: Row; own: number[]; point: number }[]; liningNear: number[][]; /** points and middles of edges, as pairs of places in the gums and in the lining, -1 for what does not go in */ gumEdges: Uint16Array; liningEdges: Int32Array }
 const plans = new WeakMap<Base, Plan>()
 /** How far behind the edge of a lip its wall stays out of sight, metres along the skin. */
 const SHELF = 0.011
@@ -83,7 +83,7 @@ function planOf(base: Base): Plan {
     teeth[row].forEach(({ points }, t) => { for (const i of points) whose[i] = t })
     for (let i = 0; i < from.start.length - 1; i++) made[whose[from.column[from.start[i]]]].push(i)
     const order = [-1, 1].map((side) => [...teeth[row].keys()].filter((t) => teeth[row][t].x * side > 0).sort((a, b) => Math.abs(teeth[row][a].x) - Math.abs(teeth[row][b].x)))
-    return { canines: order.map((side) => made[side[2]]), premolars: order.flatMap((side) => [made[side[3]], made[side[4]]]), along: finer(along, from).filter((_, i) => i % 3 === 0), indices: Uint32Array.from([...cut.faces.flatMap(([a, b, c, d]) => [a, b, c, a, c, d]), ...rest.map((v) => where.get(v)!)]), from }
+    return { made, now: Array.from(vertices, (_, i) => place.get(i) ?? where.get(i)!), canines: order.map((side) => made[side[2]]), premolars: order.flatMap((side) => [made[side[3]], made[side[4]]]), along: finer(along, from).filter((_, i) => i % 3 === 0), indices: Uint32Array.from([...cut.faces.flatMap(([a, b, c, d]) => [a, b, c, a, c, d]), ...rest.map((v) => where.get(v)!)]), from }
   }
   const gums = surfaces.gums, jaw = base.expressions.indexOf('jaw_drop') * data.length, moves = base.tables.expression.data
   const lowGum = Uint8Array.from(gums.vertices, (v) => +(Math.abs(moves[jaw + v * 3 + 1]) > 2)), skin = surfaces.skin, used = new Set<number>(), below = new Set(base.seal.below)
@@ -118,13 +118,22 @@ function planOf(base: Base): Plan {
     return far
   })
   const shelf = lining.flatMap((v, i) => { const [up, low] = reached.map((far) => far.get(v) ?? Infinity), far = Math.min(up, low); return far < SHELF && Math.abs(up - low) > 0.001 ? [{ i, v, low: low < up, much: smoothstep(SHELF, 0.7 * SHELF, far), under: 0.0003 + 0.12 * far }] : [] })
+  const drawn = { upper: drawnOf('upper'), lower: drawnOf('lower') }
+  // in the model each point on the edge of the gum lies on a point of a tooth
+  const once = new Map<number, number>()
+  for (let t = 0; t < gums.indices.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const p = gums.indices[t + a], q = gums.indices[t + b], edge = Math.min(p, q) * 65536 + Math.max(p, q); once.set(edge, (once.get(edge) ?? 0) + 1) }
+  const hem = [...new Set([...once].flatMap(([edge, count]) => (count === 1 ? [Math.floor(edge / 65536), edge % 65536] : [])))].flatMap((gum) => {
+    const row: Row = lowGum[gum] ? 'lower' : 'upper'
+    for (const [t, { points }] of teeth[row].entries()) for (const i of points) if (Math.hypot(...[0, 1, 2].map((k) => at('gums', gum, k) - at(row, i, k))) < 0.0001) return [{ gum, row, own: drawn[row].made![t], point: drawn[row].now![i] }]
+    return []
+  })
   const made: Plan = {
     teeth, lowGum, lining, skins: Object.fromEntries(Object.entries(skins).map(([row, { outer, lips }]) => [row, { outer: Uint32Array.from(outer), lips: Uint32Array.from(lips) }])) as Plan['skins'],
     gumEdges: Uint16Array.from([...Array.from(gums.vertices, (_, i) => [i, i]), ...edgesOf(gums.indices)].flat()),
     liningEdges: Int32Array.from([...lining.map((v) => [v, v]), ...edgesOf(skin.indices, (a, b) => inside.has(a) || inside.has(b))].flatMap(([a, b]) => [a, b, place.get(a) ?? -1, place.get(b) ?? -1])),
     rim, shelf, points: Uint32Array.from(used), 
     liningNear: lining.map((v) => around[v].filter((w) => inside.has(w))),
-    drawn: { upper: drawnOf('upper'), lower: drawnOf('lower'), gums: { indices: gums.indices }, tongue: { indices: surfaces.tongue.indices } },
+    hem, drawn: { ...drawn, gums: { indices: gums.indices }, tongue: { indices: surfaces.tongue.indices } },
   }
   plans.set(base, made)
   return made
@@ -175,6 +184,16 @@ function whittle(points: Float32Array, { canines, premolars, along }: Drawn, row
       points[i * 3] += by * ax, points[i * 3 + 2] += by * az
       points[i * 3 + 1] += (n ? -1 : 1) * SHORTER[row] * smoothstep(0.62, 1, s)
     }
+  }
+}
+
+/** How far into the tooth the edge of its gum goes, metres. */
+const INTO = 0.0002
+/** A tooth that is drawn finer is rounder and so a little smaller, and gives way as one piece while its gum bends: the edge of the gum follows it, and no dark line opens around it. */
+function close(drawn: Record<Inner, Float32Array>, { hem }: Plan): void {
+  for (const { gum, row, own, point } of hem) {
+    const teeth = drawn[row], mid = [0, 1, 2].map((k) => own.reduce((sum, i) => sum + teeth[i * 3 + k], 0) / own.length - teeth[point * 3 + k]), long = Math.hypot(...mid)
+    for (let k = 0; k < 3; k++) drawn.gums[gum * 3 + k] = teeth[point * 3 + k] + (INTO * mid[k]) / long
   }
 }
 
@@ -298,6 +317,7 @@ export function fitMouth(base: Base, { head, parts }: Built, poses = reaches()):
   const drawn = Object.fromEntries(INNER.map((name) => [name, finer(placed[name], plan.drawn[name].from)])) as Record<Inner, Float32Array>
   lay(drawn.tongue, head.landmarks.sto)
   for (const row of ['upper', 'lower'] as const) whittle(drawn[row], plan.drawn[row], row)
+  close(drawn, plan)
   return {
     parts: Object.fromEntries(INNER.map((name) => [name, { positions: drawn[name], indices: plan.drawn[name].indices, along: plan.drawn[name].along }])) as Mouth['parts'],
     lining: { at: Uint16Array.from(plan.lining), by: lining },
