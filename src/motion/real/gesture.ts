@@ -274,6 +274,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
     focus, turnBeyond,
     get request() { return request },
     get side() { return side },
+    get fresh() { return time === 0 },
     // One link of preparation can be dropped without playing a stroke on the way out.
     get started() { return request.action === 'point' ? !!side : time > link('elbow') },
     update(next: Request) {
