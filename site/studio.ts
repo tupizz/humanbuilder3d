@@ -139,7 +139,7 @@ const FILMS: Record<string, (sign: Sign) => Promise<void>> = {
   },
   async look(sign) {
     poster(sign)
-    const { character } = CAST.at(-1)!, human = await people.add(personOf(character), { clothes: { shirt: '#f4c93a', trousers: '#27324f' } }), y = human.person.height * 0.94
+    const human = await people.add({ seed: 907, sex: 'female', age: 27, height: 1.7, weight: 62, origins: { africa: 1, europe: 1 }, skin: { melanin: 0.6 }, hair: { style: 'curlycrop', type: 'curly' } }, { clothes: { shirt: '#f4c93a', trousers: '#27324f' } }), y = human.person.height * 0.94
     studio.look([0, y - 0.06, 0], 0.72, 8)
     human.feel('smile', 0.5)
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.028, 48, 32), new THREE.MeshPhysicalNodeMaterial({ color: '#f4c93a', roughness: 0.35 }))
@@ -197,9 +197,10 @@ async function reel(signs: Sign[]): Promise<void> {
   }
 }
 Object.assign(window, { STUDIO: {
-  ground(level?: number) {
+  async ground(level?: number) {
     scene.backgroundNode = level === undefined ? backdrop : null
     scene.background = level === undefined ? null : new THREE.Color().setScalar(level)
+    await drawn()
   },
   /** Somebody of the cast as home/scene.ts frames them on the first screen, and where their bones are in the picture. */
   async star(at: number) {
