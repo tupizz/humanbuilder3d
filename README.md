@@ -1,6 +1,6 @@
 # humanbuilder3d
 
-![Three people in front of their names: Zuri smiles and looks around, Tadao grows taller and heavier, Naira walks](docs/film.webp)
+![Three people in front of their names: Lila smiles and looks around, Oscar grows taller and heavier, Iris walks](docs/film.webp)
 
 A character builder for three.js: create 3D people in the browser and reuse them in your own scene.
 Each one has a height, weight, age, face, skin and hair that you choose. They walk, look around, blink and smile.
@@ -22,15 +22,23 @@ const studio = await createStudio(document.querySelector('canvas'))
 const people = await People.create({ renderer: studio.renderer, camera: studio.camera })
 studio.scene.add(people.object)
 studio.onFrame((ms) => people.update(ms))
-const zuri = await people.add({ seed: 980, sex: 'female', age: 35, hair: { style: 'afro' } })
+const ana = await people.add({ seed: 980, sex: 'female', age: 35, hair: { style: 'afro' } })
 ```
 
-Then `zuri.do('walk', { to: [0.6, 0, 0.6] })`, `zuri.feel('smile')` or `people.change(zuri, { height: 1.8 })`.
+Then `ana.do('walk', { to: [0.6, 0, 0.6] })`, `ana.feel('smile')` or `people.change(ana, { height: 1.8 })`.
 [Start in five minutes](docs/guide/start.md) builds the whole project from an empty folder, also [in Portuguese](docs/guide/pt/start.md).
 
 ## The cast
 
-![Zuri, Tadao and Naira, each in front of their own name and color](docs/people.jpg)
+![Lila, Oscar, Iris, Dario, Alma, Hugo, Clara and Nilo, each in front of their own name and color](docs/people.jpg)
+
+Eight characters come with the library, each in [a small file](docs/character.md) with a name, clothes, a mood and something to do:
+
+```js
+import { cast } from 'humanbuilder3d/cast'
+
+const lila = await people.add(cast.find(({ id }) => id === 'lila').character)
+```
 
 ## Use it
 
@@ -38,6 +46,7 @@ Then `zuri.do('walk', { to: [0.6, 0, 0.6] })`, `zuri.feel('smile')` or `people.c
 | --- | --- |
 | Install it with Vite, React Three Fiber, Next.js or no build tool | [Install](docs/install.md), also [in Portuguese](docs/pt/install.md), and [five small projects](examples/README.md) |
 | Say who somebody is | [Create people](docs/guide/people.md), [Face, skin, hair and clothes](docs/guide/face.md), [every option](docs/parameters.md) |
+| Save a character, or send it as a link | [Characters](docs/character.md) |
 | Bring them to life | [Movement](docs/guide/movement.md), [Life and gaze](docs/guide/life.md) |
 | Put them in your scene | [Light and shadow](docs/guide/light.md), [Several people and distance](docs/guide/many.md), [If your project uses WebGLRenderer](docs/webgl-renderer.md) |
 | Look something up | [API](docs/api.md), [When something goes wrong](docs/troubleshooting.md), [Serve the files from another address](docs/serving-files.md) |
