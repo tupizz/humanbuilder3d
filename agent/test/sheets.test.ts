@@ -109,6 +109,32 @@ test('create and change accept kilograms and keep only the derived body composit
   assert.equal(JSON.parse(options.text).person.properties.weight.type, 'number')
 })
 
+test('create finds a height for the requested weight and continues from the chosen seed', async (t) => {
+  const { ok } = await session(t)
+  for (const [sex, weight, seed] of [[1, 55, 2], [1, 60, 3], [0, 45, 4], [0, 90, 6]]) {
+    const sheet = character(await ok('create', { person: { sex, weight } }))
+    const kg = weigh(personOf(sheet))
+    t.diagnostic(JSON.stringify({ sex, weight, seed: sheet.person.seed, height: sheet.person.height, kg }))
+    assert.equal(sheet.person.sex, sex)
+    assert.equal(sheet.person.seed, seed)
+    assert(Math.abs(kg - weight) < 0.1)
+  }
+})
+
+test('weight requests respect fixed choices, skip used seeds and leave failed attempts unspent', async (t) => {
+  const { ok, error } = await session(t)
+  const saved = character(await ok('create', { person: { seed: 2 } }))
+  await error(/weight.*1\.732 m/, 'create', { person: { sex: 1, seed: 1, weight: 55 } })
+  await error(/weight.*1\.9 m/, 'create', { person: { sex: 1, height: 1.9, weight: 55 } })
+  // No height in the search fits 50 kg. Keep the original error and sheet.
+  await error(/weight.*1\.732 m/, 'create', { person: { sex: 1, weight: 50 } })
+  // A later draw can also rule out the requested fat share.
+  await error(/weight.*1\.732 m/, 'create', { person: { weight: 30, fat: 0.12 } })
+  assert.deepEqual(character(await ok('change')), saved)
+  assert.equal(character(await ok('create', { person: { sex: 1, weight: 55 } })).person.seed, 5)
+  assert.equal(character(await ok('create')).person.seed, 6)
+})
+
 test('only a successful create without a seed advances the session counter', async (t) => {
   const { ok, error } = await session(t)
   const first = character(await ok('create')).person.seed

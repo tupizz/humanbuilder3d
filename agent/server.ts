@@ -44,8 +44,15 @@ async function run(name: string, args: Args, signal: AbortSignal): Promise<CallT
   const unknown = Object.keys(args).find((key) => !keys.includes(key))
   if (unknown !== undefined) throw new RequestError(`Unknown field ${JSON.stringify(unknown.slice(0, 60))}. ${name} takes ${keys.join(', ') || 'no fields'}.`)
   if (name === 'options') return data(choices())
-  if (name === 'create') current = create(args, nextSeed)
-  else if (name === 'open') current = await load(await filename(args.file, 'json'))
+  if (name === 'create') {
+    // Commit the search only after the whole sheet passes validation.
+    let seed = nextSeed
+    current = create(args, () => {
+      while (usedSeeds.has(seed)) seed++
+      return seed++
+    })
+    nextSeed = seed
+  } else if (name === 'open') current = await load(await filename(args.file, 'json'))
   else {
     if (!current) throw new RequestError('Use create or open first.')
     if (name === 'photo' || name === 'play') return capture(current, args, name === 'play', signal)
@@ -57,7 +64,6 @@ async function run(name: string, args: Args, signal: AbortSignal): Promise<CallT
     }
   }
   usedSeeds.add(current.person.seed)
-  while (usedSeeds.has(nextSeed)) nextSeed++
   return data({ character: current })
 }
 
