@@ -4,6 +4,8 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { rolldown, type Plugin } from 'rolldown'
 import { filesOf, licenses, notices } from './notices.ts'
+import { chmodSync } from 'node:fs'
+import { boneMaps } from '../../src/export/maps.ts'
 import { schemaText } from './schema.ts'
 
 const root = join(import.meta.dirname, '../..'), out = resolve(root, process.argv[2] ?? 'dist-lib'), dist = join(out, 'dist')
@@ -19,6 +21,7 @@ for (const file of [...DATA, ...MOVES.map((f) => `${CURVES}/${f}`)]) copyFileSyn
 const beside: Plugin = {
   name: 'beside',
   transform: (code, id) => {
+    if (id.endsWith('/src/export/data.ts')) return code.replace(/new URL\('\.\.\/[^']*\/data\/([^']+)'/g, "new URL('./data/$1'").replaceAll("../../docs/licences/", "../licenses/")
     if (id.endsWith('/src/motion/where.ts')) {
       const moved = code.replaceAll("new URL('./real/data/", "new URL('./data/")
       if (moved.split("'./data/").length !== MOVES.length + 1) throw new Error('src/motion/where.ts names other files than its folder holds')
@@ -50,11 +53,19 @@ await make({ worker: 'src/worker/people.ts' }, true)
 await make({ index: 'src/index.ts', early: 'src/early.ts', three: 'src/three/index.ts' }, false, light)
 // by itself, so that whoever does not use it gets the same files as before
 await make({ crowd: 'src/crowd/crowd.ts', 'crowd-lists': 'src/crowd/lists.ts' }, false)
+await make({ export: 'src/export/index.ts', 'export-cli': 'tools/export/cli.ts' }, false, {
+  name: 'export-cli',
+  resolveId: id => id.startsWith('node:') ? { id, external: true } : null,
+})
+chmodSync(join(dist, 'export-cli.js'), 0o755)
+mkdirSync(join(dist, 'maps'))
+for (const [key, map] of Object.entries(boneMaps())) writeFileSync(join(dist, 'maps', key + '.json'), JSON.stringify(map, null, 2) + '\n')
 for (const f of readdirSync(dist)) if (f.startsWith('worker') && /\bfrom\s*["']/.test(readFileSync(join(dist, f), 'utf8').slice(-2000))) throw new Error('the worker must stand alone')
 
 // ---- types: only the files that the entries reach
 const types = join(out, 'types')
 execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'tools/library/tsconfig.json'), '--outDir', types], { stdio: 'inherit' })
+execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'tools/export/tsconfig.json'), '--outDir', types], { stdio: 'inherit' })
 const kept = new Set<string>(), reach = (file: string) => {
   if (kept.has(file)) return
   kept.add(file)
@@ -66,6 +77,7 @@ reach(join(types, 'index.d.ts'))
 reach(join(types, 'early.d.ts'))
 reach(join(types, 'three/index.d.ts'))
 reach(join(types, 'crowd/crowd.d.ts'))
+reach(join(types, 'export/index.d.ts'))
 const sweep = (dir: string) => {
   for (const f of readdirSync(dir)) {
     const path = join(dir, f)
@@ -84,7 +96,10 @@ writeFileSync(join(out, 'schema/character-1.json'), schemaText())
 const { name, version, description, keywords, repository, homepage, bugs, author, license, peerDependencies, peerDependenciesMeta } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 writeFileSync(join(out, 'package.json'), `${JSON.stringify({
   name, version, description, keywords, repository, homepage, bugs, author, license, type: 'module', sideEffects: false,
+  bin: { 'humanbuilder3d-export': './dist/export-cli.js' },
   exports: {
+    './export': { types: './types/export/index.d.ts', default: './dist/export.js' },
+    './maps/*': './dist/maps/*',
     '.': { types: './types/index.d.ts', default: './dist/index.js' },
     './three': { types: './types/three/index.d.ts', default: './dist/three.js' },
     './early': { types: './types/early.d.ts', default: './dist/early.js' },

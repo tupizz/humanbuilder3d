@@ -9,6 +9,7 @@
     "check": "tsc --noEmit && vitest run",
     "preview": "node tools/preview/cli.ts",
     "shots": "node tools/shots.ts",
+    "export": "node tools/export/cli.ts",
     "library": "node tools/library/build.ts"
   },
   "dependencies": {
