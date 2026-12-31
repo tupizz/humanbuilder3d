@@ -48,7 +48,7 @@ export function shirtPattern({ joined, rest, notch }: Body, full = false): Shirt
   const F = [notch - 0.018, front - 0.004], N = [neck[1] + 0.018, neck[2] - 0.065], mid = [(F[0] + N[0]) / 2, (F[1] + N[1]) / 2], half = Math.hypot(N[0] - F[0], N[1] - F[1]) / 2, ty = (N[0] - mid[0]) / half, tz = (N[1] - mid[1]) / half
   const collar = (a: Anchor) => {
     const [x, y, z] = place(a), t = ((y - mid[0]) * ty + (z - mid[1]) * tz) / half, up = (z - mid[1]) * ty - (y - mid[0]) * tz
-    if (full) return neck[1] + 0.061 - 0.15 * (z - neck[2]) - y
+    if (full) return neck[1] + 0.074 - 0.12 * (z - neck[2]) - y
     return Math.min(Math.max((Math.hypot(x / 0.074, t) - 1) * 0.07, -up - 0.05), 0.002 + 0.028 * smooth(-1, -0.4, t) + 0.03 * Math.max(0, t) + 0.45 * Math.abs(x) - up)
   }
   m = refine(m, (a, b) => Math.min(Math.abs(collar(a)), Math.abs(collar(b))) < 0.03 && apart(a, b) > 0.011)
@@ -132,7 +132,7 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   for (let i = 0; i < n; i++) {
     const [x, y, z] = skin.subarray(i * 3, i * 3 + 3)
     for (let k = 0; k < 3; k++) (goal[i * 3 + k] = skin[i * 3 + k] + normal[i * 3 + k] * (shirt.seam[i] ? 0.0055 : isBand[i] ? 0.007 : 0.007))
-    if (full && arm[i] > 0.8 && inArm(x, y, z).t > long * 0.48) {
+    if (full && arm[i] > 0.45 && inArm(x, y, z).t > 0) {
       // A ribbed cuff catches the sleeve just above the wrist. Ease narrows over the last few centimetres.
       const wrist = ((hand[0] - Math.abs(x)) * forearm[0] + (hand[1] - y) * forearm[1] + (hand[2] - z) * forearm[2]) / length
       const ease = 0.006 + 0.005 * smooth(0.05, 0.12, wrist) + 0.002 * Math.sin(88 * wrist) * smooth(0.06, 0.12, wrist) * smooth(0.26, 0.15, wrist)
@@ -140,9 +140,9 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
       hold[i] = 0.32
       continue
     }
-    if (isBand[i]) { hold[i] = onNeck.has(i) || shirt.seam[i] ? 0.006 : 0.02; continue }
+    if (isBand[i]) { hold[i] = full ? 0.12 : onNeck.has(i) || shirt.seam[i] ? 0.006 : 0.02; continue }
     const hang = (1 - smooth(pit - 0.07, pit + 0.08, y)) * (1 - smooth(0.02, 0.3, arm[i])), r = Math.hypot(x, z - zc), R = Math.max(r + GAP, read(trunk, Math.atan2(x, z - zc) / (2 * Math.PI), (y - y0) / dy))
-    const q = inArm(x, y, z), sleeve = smooth(0.55, 0.95, arm[i]) * smooth(0.12, 0.3, q.t / long), ra = Math.hypot(q.a, q.b), Ra = Math.max(ra + GAP, read(tube, Math.atan2(q.a, q.b) / (2 * Math.PI), NY - 1 - (q.t - t0) / dt)), k = Ra / ra
+    const q = inArm(x, y, z), sleeve = +!full * smooth(0.55, 0.95, arm[i]) * smooth(0.12, 0.3, q.t / long), ra = Math.hypot(q.a, q.b), Ra = Math.max(ra + GAP, read(tube, Math.atan2(q.a, q.b) / (2 * Math.PI), NY - 1 - (q.t - t0) / dt)), k = Ra / ra
     const out = [(Math.sign(x) || 1) * (S[0] + d[0] * q.t + g[0] * q.a * k + f[0] * q.b * k), S[1] + d[1] * q.t + g[1] * q.a * k + f[1] * q.b * k, S[2] + d[2] * q.t + g[2] * q.a * k + f[2] * q.b * k], away = [(x * R) / r, y, zc + ((z - zc) * R) / r]
     for (let c = 0; c < 3; c++) goal[i * 3 + c] += hang * (away[c] - goal[i * 3 + c]) + sleeve * (out[c] - goal[i * 3 + c])
     hold[i] = 0.12 + 0.5 * Math.max(hang, sleeve)

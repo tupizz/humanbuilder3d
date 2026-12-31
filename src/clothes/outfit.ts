@@ -6,12 +6,15 @@ import { regionId } from '../person/part.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { ARM, at, everyShare, smooth, type Body, type Garment } from './drape.ts'
+import type { Layer } from './footwear.ts'
+import { dressLayers, type Layers } from './layers.ts'
 import { unroll, type Live, type Relief } from './relief.ts'
 import { balls, bent, clear, flexed, gathered, hung, lifted, onLap, raised, resting, rider, taut, tucked, yielding, atOnce, type Ball } from './ride.ts'
 import { drapeShirt, shirtPattern, type Shirt, type Tee } from './shirt.ts'
 import { drapeTrousers, tied, trouserPattern, type Legs, type Trousers } from './trousers.ts'
 
 export interface Outfit {
+  layers: Layer[]
   long: boolean
   shirt: Tee
   trousers: Legs
@@ -32,7 +35,7 @@ export interface Outfit {
 
 const bodyOf = (joined: JoinedPerson, measures: Measures): Body => ({ joined, rest: measures.rest as Vec3[], notch: measures.heights.suprasternale })
 
-export interface Cut { shirt: Shirt; trousers: Trousers; snug: boolean; short?: boolean }
+export interface Cut { shirt: Shirt; trousers: Trousers; snug: boolean; short?: boolean; layers?: Layers }
 /**
  * Where the scissors go over the net that everybody shares; done once, on a body of middle size between woman and man.
  * How the cloth lies comes from each person alone. Trousers and an easy shirt, or for `sport` shorts that end above the knee and a snug one.
@@ -41,14 +44,15 @@ export const cutOut = (joined: JoinedPerson, measures: Measures, sport = false):
 export const MIDDLE = { sex: 0.5, age: 30, height: 1.7, fat: 0.25, proportions: { legs: 0, arms: 0, shoulders: 0, hips: 0, neck: 0, hands: 0, feet: 0, head: 0 } }
 
 export function outfit(cut: Cut, joined: JoinedPerson, measures: Measures): Outfit {
-  const body = bodyOf(joined, measures), shirt = drapeShirt(cut.shirt, body, cut.snug), trousers = drapeTrousers(cut.trousers, body, cut.snug)
+  const body = bodyOf(joined, measures), shirt = drapeShirt(cut.shirt, body, cut.snug), trousers = drapeTrousers(cut.trousers, body, cut.short || cut.snug)
   let hem = Infinity
   for (let i = 1; i < shirt.outer * 3; i += 3) hem = Math.min(hem, shirt.positions[i])
   const under = tucked(trousers, hem), foot = body.rest[at('foot_l')]
   let top = 0, low = Infinity
   for (let i = 1; i < shirt.outer * 3; i += 3) top = Math.max(top, shirt.positions[i])
   for (let i = 1; i < trousers.outer * 3; i += 3) low = Math.min(low, trousers.positions[i])
-  return { long: cut.shirt.long, shirt, trousers, relief: unroll(shirt.folds, hem, top), ankle: [(cut.short ?? cut.snug) ? -9 : low, foot[2], foot[0]], worn: trousers.indices.filter((_, i) => !under[(i / 3) | 0]), hidden: shirt.hidden.map((h, t) => h | trousers.hidden[t]), neck: cut.shirt.edge.neck, hips: body.rest[at('thigh_l')][1], rest: body.rest }
+  const layers = cut.layers ? dressLayers(cut.layers, body) : []
+  return { layers, long: cut.shirt.long, shirt, trousers, relief: unroll(shirt.folds, hem, top), ankle: [(cut.short ?? cut.snug) ? -9 : low, foot[2], foot[0]], worn: trousers.indices.filter((_, i) => !under[(i / 3) | 0]), hidden: shirt.hidden.map((h, t) => h | trousers.hidden[t] | (cut.layers?.hidden[t] ?? 0)), neck: cut.shirt.edge.neck, hips: body.rest[at('thigh_l')][1], rest: body.rest }
 }
 
 /** How far the shin leans over the foot, about 0.16 for one who stands. */
@@ -121,7 +125,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
   // nor, in a crouch, along the seam itself, which hangs clear of the thighs that fold round it
   const say = trousers.fly.map((f) => 1 - f), loose = trousers.fly.map((f, v) => Math.max(f, smooth(0.04, 0.012, Math.abs(trousers.positions[v * 3])) * smooth(trousers.fork - 0.08, trousers.fork - 0.04, trousers.positions[v * 3 + 1])))
   // thighs that touched part from the hem of shorts up; further up their skin is not drawn, and the cloth may hang through it
-  const keep = trousers.fly.map((f, v) => 0.005 - 0.2 * f - (short ? 0.035 * smooth(0.06, 0.03, Math.abs(Q[v * 3])) * smooth(bottom + 0.05, bottom + 0.13, Q[v * 3 + 1]) : 0))
+  const keep = trousers.fly.map((f, v) => (short ? 0.011 : 0.005) - 0.2 * f - (short ? 0.035 * smooth(0.06, 0.03, Math.abs(Q[v * 3])) * smooth(bottom + 0.05, bottom + 0.13, Q[v * 3 + 1]) : 0))
   yield
   // over the seat it stands off as the trousers do, and comes back to the skin along an uneven line
   const near = Float32Array.from({ length: shirt.outer }, (_, v) => { const a = Math.atan2(P[v * 3], -P[v * 3 + 2]), high = 0.14 + 0.03 * Math.sin(3 * a + 0.7) + 0.02 * Math.sin(7 * a); return free[v] ? 1 : smooth(hips + 0.03 + high, hips + 0.01, P[v * 3 + 1]) }), stand = Float32Array.from(free, (f) => (f ? 0.03 : 0.005))

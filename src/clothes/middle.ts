@@ -1,6 +1,7 @@
 import type { Vec3 } from '../person/vec.ts'
 import type { Body } from './drape.ts'
 import type { Style } from './style.ts'
+import { layers, type Layers } from './layers.ts'
 import { shirtPattern } from './shirt.ts'
 import { trouserPattern } from './trousers.ts'
 import { learnedSkin } from '../body/skin.ts'
@@ -24,9 +25,14 @@ export function patterns(data: Parameters<typeof learnedSkin>[0], plain: Cut) {
     const person = createPerson(1, MIDDLE), asked = targets(person), solution = solve(person, asked), measures = learnedMeasures(person, asked, solution)
     return ref = { joined: learnedSkin(data, solution), rest: measures.rest as Vec3[], notch: measures.heights.suprasternale }
   }
-  return ({ long, short }: Style): Cut => ({
-    shirt: long ? (sleeves ??= shirtPattern(middle(), true)) : plain.shirt,
-    trousers: short ? (shorts ??= trouserPattern(middle(), 0)) : plain.trousers,
-    snug: false, short,
-  })
+  const choices = new Map<string, Layers>()
+  return (style: Style): Cut => {
+    const { long, short, sock, shoe } = style, key = JSON.stringify([short, sock, shoe])
+    if ((sock || shoe !== 'plain') && !choices.has(key)) choices.set(key, layers(middle(), style))
+    return {
+      shirt: long ? (sleeves ??= shirtPattern(middle(), true)) : plain.shirt,
+      trousers: short ? (shorts ??= trouserPattern(middle(), 0)) : plain.trousers,
+      snug: false, short, layers: choices.get(key),
+    }
+  }
 }
