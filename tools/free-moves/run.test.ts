@@ -23,3 +23,11 @@ test.each([[2.5, 162, 94], [3.5, 171, 109], [4.5, 183, 119]])('from standing at 
   const checks = judge(rig, posed(film), { like: 'run', still: { end: true } })
   expect(checks.filter(c => c.value > c.limit)).toEqual([])
 })
+
+test('the rear elbow clears the torso and the hands stay folded up during a steady run', () => {
+  const film = record(rig, runner, [{ at: 0, command: { action: 'run', speed: 3.5 } }], 8, 60, mobile(Known.running(gait)))
+  const arms = film.slice(-120).map(m => m.frame.angles.l!.arm!)
+  const degrees = 180 / Math.PI
+  expect(Math.min(...arms.map(a => a.flex!)) * degrees).toBeLessThan(-35)
+  expect(arms.reduce((a, b) => a + b.elbow!, 0) * degrees / arms.length).toBeGreaterThan(98)
+})

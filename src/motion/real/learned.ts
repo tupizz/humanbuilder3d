@@ -761,7 +761,7 @@ export class Learned {
       // As the elbow opens through the walking steps, give the knuckles room to pass the trouser seam.
       const { hip, waist, biacromial } = this.rig.measures.breadth
       const wider = Math.max(0, Math.max(hip, waist) - 0.8 * biacromial) / (1.5 * L)
-      const room = r instanceof Fukuchi ? (4 * deg * (1 - bent) + wider) * g : 0
+      const room = r instanceof Fukuchi ? (7 * deg * (1 - bent) + wider) * g : 0
       return {
         ...own,
         flex: onto2('armFlex', own.flex ?? 0, when, side), abd: onto2('armAbd', own.abd ?? 0, when, side) + room,
