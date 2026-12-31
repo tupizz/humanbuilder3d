@@ -77,8 +77,12 @@ export async function take(person: Person, painted = false): Promise<Stood> {
   return { built, figure }
 }
 
+/** how somebody looks whom nobody sees */
+const AHEAD: Parameters<Figure['look']>[0] = { head: { yaw: 0, pitch: 0, roll: 0 }, eyes: [{ yaw: 0, pitch: 0 }, { yaw: 0, pitch: 0 }], shut: 0 }
 /** They leave the stage as they were made, and may come back to it. */
 export function leave(stood: Stood, painted = false): void {
   stood.figure.object.removeFromParent()
+  stood.figure.express({}, 0, { forehead: 0, frown: 0, eyes: 0, cheeks: 0 })
+  stood.figure.look(AHEAD)
   seat(keyOf(stood.built.person, painted), Promise.resolve(stood))
 }

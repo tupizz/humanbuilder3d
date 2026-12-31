@@ -10,11 +10,11 @@ import type { Opening } from '../../render/mouth.ts'
 import type { Feeling } from '../../three/workshop.ts'
 import { geometry, inMouth } from '../face/look.ts'
 
-type Head = Pick<Shape, 'head' | 'worn' | 'size'>
+export type Head = Pick<Shape, 'head' | 'worn' | 'size'>
 interface Stage {
   /** the triangles of the worn skin */
   indices: Uint32Array
-  /** as they were built, and as they are now */
+  /** as they were built, which is where the hair grew and the mouth was fitted, and as they are now */
   whole: Head; now: Head
   skull: THREE.Object3D
   lips: Opening
@@ -34,11 +34,12 @@ const placed = ({ muscles, mouth }: Feeling, from: Head, to: Head): Feeling => {
 }
 
 export function feels(feeling: Feeling, { indices, whole, now, skull, lips, wear }: Stage) {
-  let own = feeling, last: Float32Array | undefined, at = now, jaw = 0, up = 0, down = 0, gapes = false
+  let own = now === whole ? feeling : placed(feeling, whole, now), begun = false, last: Float32Array | undefined, at = now, jaw = 0, up = 0, down = 0, gapes = false
   const { muscles } = feeling, { names } = muscles, skin = faced(muscles, feeling.mouth, indices, whole.worn.positions, whole.size), hung = new Map<string, { carry(): Carried; on: { carry(by?: Carried): void } }>()
   if (now !== whole) skin.rest(now.worn.positions, now.size)
   const meshes = Object.fromEntries(INNER.map((name) => [name, skull.children.find((part) => part.name === name) as THREE.Mesh])) as Record<Inner, THREE.Mesh>
   const dress = () => {
+    begun = true
     for (const name of INNER) {
       const part = own.mouth.parts[name], mesh = meshes[name]
       mesh.geometry.dispose()
@@ -96,7 +97,7 @@ export function feels(feeling: Feeling, { indices, whole, now, skull, lips, wear
       own = placed(own, at, next)
       at = next
       skin.rest(next.worn.positions, next.size)
-      dress()
+      if (begun) dress()
       last = undefined
     },
     handOver: (): Felt => ({ at: (next) => placed(own, at, next) }),

@@ -35,7 +35,7 @@ export interface Faced {
   mix(weights: ArrayLike<number>, shut?: number): Float32Array
   /** after the head took another shape */
   rest(positions: Float32Array, size: number): void
-  /** what else hangs on this skin: `roots` is the point by which each of its points is held */
+  /** What else hangs on this skin: `roots` is the point by which each of its points is held. `positions` are those it grew at, on the head as it was given first. */
   carrier(positions: Float32Array, roots: ArrayLike<number>): { carried: Carried; carry(): Carried }
   /** the edges of the lips as they lie now, upper and lower by turns from the right corner to the left, 3 numbers each */
   rim(): Float32Array
@@ -71,7 +71,7 @@ function normals(at: Float32Array, faces: Uint16Array, count: number, out: Float
 export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Array, positions: Float32Array, size: number): Faced {
   const net = netOf(muscles, indices, positions.length / 3, lining.at), { points, corners, slot, faces, at } = net, { start, by, unit, rim, lids } = muscles, count = points.length
   const from = new Float32Array(corners.length * 3), now = new Float32Array(from.length), move = new Float32Array(from.length), flat = new Float32Array(from.length), turned = new Float32Array(from.length), out = new Float32Array(count * 6), edge = new Float32Array(rim.length * 3)
-  let scale = size, grid: Map<number, number[]> | undefined
+  let scale = size, born = from, grid: Map<number, number[]> | undefined
   const read = (all: Float32Array) => {
     corners.forEach((v, i) => { for (let k = 0; k < 3; k++) from[i * 3 + k] = all[v * 3 + k] })
     normals(from, faces, count, flat)
@@ -100,11 +100,11 @@ export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Ar
     },
     rest(all, size) {
       scale = size
-      grid = undefined
+      if (born === from) born = from.slice()
       read(all)
     },
     carrier(positions, roots) {
-      grid ??= gridOf(from)
+      grid ??= gridOf(born)
       const own: number[] = [], held: number[] = [], place = new Int32Array(positions.length / 3).fill(-2), on: number[] = [], share: number[] = [], near = new Int32Array(HEARD + 1), away = new Float64Array(HEARD + 1)
       for (let v = 0; v < roots.length; v++) {
         const root = roots[v]
@@ -114,7 +114,7 @@ export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Ar
           for (let dz = -1; dz < 2; dz++) for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) {
             const cell = grid.get(a + dx + (b + dy) * 1e3 + (c + dz) * 1e6)
             if (cell) for (const i of cell) {
-              const d = Math.sqrt((from[i * 3] - x) ** 2 + (from[i * 3 + 1] - y) ** 2 + (from[i * 3 + 2] - z) ** 2)
+              const d = Math.sqrt((born[i * 3] - x) ** 2 + (born[i * 3 + 1] - y) ** 2 + (born[i * 3 + 2] - z) ** 2)
               if (many > HEARD && d >= away[HEARD]) continue
               // the nearest first
               let k = many > HEARD ? HEARD : many++
