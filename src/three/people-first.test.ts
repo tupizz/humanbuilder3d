@@ -20,6 +20,47 @@ test('adding someone releases all abort listeners as soon as they stand there', 
   } finally { people.dispose() }
 })
 
+test('an urgent preparation comes before the person on screen finishes learning', async () => {
+  const made: Made[] = [], people = await unseen({ worker: threaded(made) })
+  try {
+    const first = await people.add({ seed: 7 })
+    await people.prepare([{ seed: 8 }], { sooner: true })
+    expect(made[0].said.filter(one => one.what === 'made')).toHaveLength(2)
+    expect(made[0].said.some(one => one.what === 'moves')).toBe(false)
+    await first.ready
+  } finally { people.dispose() }
+})
+
+test('an urgent request takes over an unfinished preparation without waiting for movement', async () => {
+  const made: Made[] = [], people = await unseen({ worker: threaded(made) }), next = { seed: 7 }
+  try {
+    const idle = people.prepare([next])
+    while (!made[0].said.some(one => one.what === 'made')) await pause()
+    await people.prepare([next], { sooner: true })
+    expect(made[0].said.some(one => one.what === 'moves')).toBe(false)
+    const human = await people.add(next)
+    await Promise.all([idle, human.ready])
+    expect(made[0].said.filter(one => one.what === 'made')).toHaveLength(1)
+  } finally { people.dispose() }
+})
+
+test('canceling a second caller leaves the first preparation available', async () => {
+  const made: Made[] = [], people = await unseen({ worker: threaded(made) }), next = { seed: 7 }
+  try {
+    const idle = people.prepare([next]), stop = new AbortController(), shares: number[] = []
+    const joined = people.prepare([next], { sooner: true, signal: stop.signal, progress: ({ share }) => shares.push(share) })
+    stop.abort()
+    const [result] = await Promise.allSettled([joined])
+    const built = made[0].said.some(one => one.what === 'made')
+    await idle
+    await people.add(next)
+    expect(result).toEqual({ status: 'rejected', reason: stop.signal.reason })
+    expect(built).toBe(false)
+    expect(shares).toEqual([])
+    expect(made[0].said.filter(one => one.what === 'made')).toHaveLength(1)
+  } finally { people.dispose() }
+})
+
 test('the weight answers a finger that comes with the first person, while they still learn to move', { timeout: 240_000 }, async () => {
   const made: Made[] = [], began = performance.now(), people = await unseen({ worker: threaded(made), hold: true }), ana = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }), said = (what: string) => made[0].said.filter((one) => one.what === what).length
   const long = performance.now() - began

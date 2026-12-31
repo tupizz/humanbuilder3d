@@ -557,6 +557,7 @@ export class People {
     }
     await Promise.all([...wanted].map(async ([key, person]) => {
       let ready = this.kept.get(key)
+      const joining = !!ready
       const forget = () => { if (this.kept.get(key) === ready) this.kept.delete(key) }
       // asked for again, they are the last to go
       this.kept.delete(key)
@@ -564,24 +565,37 @@ export class People {
         let wanted: Order['wanted'] = () => {}, now!: () => void
         // whoever is asked for meanwhile learns while they are shown, as somebody new does
         const asked = new Promise<void>((yes) => (now = yes))
-        ready = this.finish(prepared(this.shop, person, clothes, until, { expected: true, sooner, wants: (own) => void (wanted = own) }), scene, sooner ? Promise.resolve() : asked, until, (part, share) => tell(key, part, share))
+        ready = this.finish(prepared(this.shop, person, clothes, until, { expected: true, sooner, wants: (own) => void (wanted = own) }), scene, asked, until, (part, share) => tell(key, part, share))
         // A second selection can ask for this cut again before the canceled promise rejects.
         until.addEventListener('abort', forget, { once: true })
-        this.wants.set(ready, (yes) => { wanted(yes); if (yes) now() })
+        // One caller leaving must not lower the priority for the others.
+        let waiting = 0
+        this.wants.set(ready, (yes) => {
+          waiting += yes ? 1 : -1
+          wanted(waiting > 0)
+          if (yes) now()
+        })
       }
       this.kept.set(key, ready)
+      // Every explicit sooner request has the priority of add/change, even for a prepared roll.
+      const wants = this.wants.get(ready)!
+      if (sooner) wants(true)
       for (const [old, one] of this.kept) {
         if (this.kept.size <= Math.max(KEPT, wanted.size)) break
         this.kept.delete(old)
         one.then(({ figure }) => figure.dispose(), () => {})
       }
+      // Only the original caller owns the work. Others may stop waiting independently.
+      const shared = joining && interruptible(until, () => { if (sooner) wants(false) })
       try {
-        await ready
+        await (shared ? shared.wait(ready) : ready)
+        until.throwIfAborted()
       } catch (why) {
-        forget()
+        if (!shared) forget()
         throw why
       } finally {
-        until.removeEventListener('abort', forget)
+        if (shared) shared.release()
+        else until.removeEventListener('abort', forget)
       }
       // where a finger is followed, whoever comes next will be too
       if (this.held) this.shop.fit(orderFor(person, clothes.pieces))
@@ -735,17 +749,14 @@ export class People {
     if (kept) {
       const wants = this.wants.get(kept)
       wants?.(true)
-      let leaves = () => {}
       // whoever nobody waits for any more goes back to where they were, behind those who are waited for
-      const gone = new Promise<never>((_, no) => { leaves = () => { this.kept.set(key, kept); wants?.(false); no(signal!.reason) } })
-      gone.catch(() => {})
-      signal?.addEventListener('abort', leaves, { once: true })
+      const { wait, release } = interruptible(signal, () => { this.kept.set(key, kept); wants?.(false) })
       try {
-        const next = await Promise.race([kept, gone])
+        const next = await wait(kept)
         signal?.throwIfAborted()
         return next
       } finally {
-        signal?.removeEventListener('abort', leaves)
+        release()
       }
     }
     const next = await prepared(this.shop, person, clothes, signal)
