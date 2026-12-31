@@ -196,13 +196,18 @@ export function ribbons(hair: HairData, part: Part, level: number) {
 }
 
 /** Pick a material for each triangle without drawing overlapping copies that cast shadows in Cycles. */
-export function ribbonLayers(doc: Document, hair: HairData, level: number, strands: number, earY: number) {
+export function ribbonLayers(doc: Document, hair: HairData, level: number, strands: number, earY: number, editable: boolean) {
   const { spec } = hair, specular = spec.curl === 'straight' ? 0.55 : 0.42
   let short: number | undefined
-  const regular = () => short ??= doc.material('Hair', 0.83, undefined, strands, { cutoff: 0.32, specular })
+  const finish = { cutoff: 0.32, specular }
+  const regular = () => short ??= doc.material('Hair', 0.83, undefined, strands, finish)
   return (part: Exclude<Part, 'brows'>): Surface[] => {
     const r = ribbons(hair, part, level)
     if (!r.indices.length) return []
+    // The upper ribbons turn their backs to the camera as the lids close.
+    if (part === 'lashes' && editable) {
+      return [{ ...r, material: doc.material('Lashes', 0.83, undefined, strands, { ...finish, doubleSided: true }) }]
+    }
     function split(first: (a: number, b: number, c: number) => boolean, one: () => number, two: () => number) {
       const groups: number[][] = [[], []]
       for (let i = 0; i < r.indices.length; i += 3) {

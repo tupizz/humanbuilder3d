@@ -81,11 +81,11 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const pose = grounded(measures, POSES[poseName])
   const doc = document(rest, pose, character.name ?? 'Character', copyright)
   const [skin, eyes, locks, cloth] = await Promise.all([complexion(whole, level), iris(person, level), hairMap(level), weave()])
-  const strands = doc.texture('Strands', locks)
+  const strands = doc.texture('Strands', locks), editable = options.expressions ?? false
   const materials = {
     skin: doc.material('Skin', 0.58, undefined, doc.texture('Complexion', skin), { specular: 0.65 }),
     eye: doc.material('Eyes', 0.35, undefined, doc.texture('Iris', eyes), { specular: 0.15 }),
-    hair: ribbonLayers(doc, hair, level, strands, whole.head.origin[1]),
+    hair: ribbonLayers(doc, hair, level, strands, whole.head.origin[1], editable),
   }
   const fabric = doc.texture('Weave', cloth), normalMap = doc.texture('Hem', await seamMap(), true)
   const world = forward(rest, pose), matrices = skinMatrices(rest, world)
@@ -131,7 +131,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   doc.mesh('hair-head', materials.hair('head'))
   const posed = posedNeck(plan, whole.worn, offset, groups[0], normals, matrices)
   const head = plan.indices.filter((_, i) => !worn.hidden[plan.of[Math.floor(i / 3)]])
-  await face(doc, whole, base, person, plan, onto ? thinned(head, onto.head) : head, posed, hair, level, materials, options.expressions ?? false, character.mood)
+  await face(doc, whole, base, person, plan, onto ? thinned(head, onto.head) : head, posed, hair, level, materials, editable, character.mood)
   doc.clip({ name: poseName, poses: [pose, pose], metres: 0, sources: [] })
   for (const clip of clips) doc.clip(clip)
   const walkSpeed = clips.find(clip => clip.name === 'walk')?.speed
