@@ -23,6 +23,7 @@ const WORDS: Record<string, string> = {
   'Apache 2.0': 'TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION 1. Definitions.',
   MIT: 'Permission is hereby granted, free of charge, to any person obtaining a copy',
   'CC BY 4.0': 'Section 1 -- Definitions.',
+  'OFL 1.1': 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007',
   CMU: 'you may not resell this data directly, even in converted form.',
 }
 const licensesIn = (terms: string) => Object.keys(WORDS).filter((name) => terms.includes(name))

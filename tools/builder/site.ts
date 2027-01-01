@@ -5,9 +5,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { basename } from 'node:path'
 import { chromium } from 'playwright'
-import { FIRST } from '../../site/home/first.ts'
+import { FIRST } from '../../site/home/cast.ts'
 import { serve } from '../../site/serve.ts'
-import { createPerson, fromLink, toQuery } from '../../src/index.ts'
+import { fromLink } from '../../src/index.ts'
 
 const mode = process.argv[2], viewport = { width: 390, height: 844 }, film = mode === 'trip'
 const folder = process.argv[3] ?? 'dist'
@@ -138,10 +138,8 @@ try {
   } else if (film) {
     await page.goto(site.base + '/')
     await page.waitForFunction('window.SHOWN')
-    // This revision of the home page predates cast links. Give its Demo anchor the address of the person on screen.
-    const link = page.locator('a[href*="/demo"]').first()
-    const url = '/demo?' + toQuery(createPerson(FIRST)) + '&lang=en'
-    await link.evaluate((a, href) => a.setAttribute('href', href), url)
+    const link = page.locator(`.acts .create.of-${FIRST.id}`), url = (await link.getAttribute('href'))!
+    assert.deepEqual(fromLink(url), FIRST.character)
     await page.waitForTimeout(1300)
     await link.tap()
     await page.locator('#making .bones').waitFor({ timeout: 15000 })
@@ -156,7 +154,7 @@ try {
     for (const [i, [, , share]] of progress.entries()) assert.ok(share >= (progress[i - 1]?.[2] ?? 0))
     await page.screenshot({ path: 'out/pr/arrived.png' })
     await page.waitForTimeout(2400)
-    observations.push({ home: 'existing Demo link with seed query supplied by the test', url, progress })
+    observations.push({ home: 'the button that creates a character', url, progress })
   } else throw new Error('Choose bars, stalled, signal or trip.')
   assert.deepEqual(errors, [])
   writeFileSync('out/pr/' + mode + '.json', JSON.stringify({ commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),

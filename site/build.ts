@@ -24,7 +24,6 @@ const example = (name: (typeof EXAMPLES)[number]) => `## ${name}\n\n${REPO}/tree
 /** What agents read: every page as Markdown, and one list of them. */
 const TEXTS: Record<string, () => string> = {
   ...Object.fromEntries(docs.flatMap((d) => [[`${d.path}.md`, () => plain(d.file, 'en')], ...(d.pt ? [[`/pt${d.path}.md`, () => plain(d.pt!.file, 'pt')]] : [])])),
-  '/docs/agents.md': () => plain('docs/agents.md', 'en'),
   '/examples.md': () => `${plain('examples/README.md', 'en')}\n${EXAMPLES.map(example).join('\n')}`,
   '/docs/search.json': () => JSON.stringify(searchIndex('en')),
   '/pt/docs/search.json': () => JSON.stringify(searchIndex('pt')),
@@ -40,7 +39,7 @@ Install: \`${INSTALL}\`
 
 - [Local character tools](/docs/agents.md) for Claude Code, Codex and Cursor. Use a source checkout to create and edit a character, open or save its JSON file, and return portraits or movement frames from headless Chromium.
 
-${DOCS.map((g) => `## ${g.group}\n\n${g.pages.map((d) => `- [${d.name}](${d.path}.md)`).join('\n')}`).join('\n\n')}
+${DOCS.map((g) => `## ${g.group}\n\n${g.pages.filter((d) => d.path !== '/docs/agents').map((d) => `- [${d.name}](${d.path}.md)`).join('\n')}`).join('\n\n')}
 
 ## Examples
 
@@ -61,7 +60,8 @@ export function site(): Plugin {
     config: (_, { command }) => ({
       appType: 'mpa',
       resolve: { alias: [{ find: /^humanbuilder3d\/early$/, replacement: join(root, 'src/early.ts') }, { find: /^humanbuilder3d\/three$/, replacement: join(root, 'src/three/index.ts') }, { find: /^humanbuilder3d$/, replacement: join(root, 'src/index.ts') }] },
-      ...(command === 'build' && { build: { rolldownOptions: { input: [...ids.keys()] } } }),
+      // a picture in the text of a page comes again with every visit
+      ...(command === 'build' && { build: { assetsInlineLimit: (file: string) => (file.endsWith('.webp') ? false : undefined), rolldownOptions: { input: [...ids.keys()] } } }),
     }),
     resolveId: (id) => (ids.has(id) ? id : undefined),
     load(id) {

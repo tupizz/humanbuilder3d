@@ -3,7 +3,8 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { program as handOut, programOf } from '../../site/code.ts'
+import { program as handOut, programFrom, programOf } from '../../site/code.ts'
+import { cast } from '../../src/character/cast/index.ts'
 import { createCharacter, createPerson, toLink } from '../../src/index.ts'
 import { api, character, parameters } from './reference.ts'
 import { links, PAGES, portuguese, program, snippets } from './snippets.ts'
@@ -28,7 +29,7 @@ describe('the public pages', () => {
     code.forEach((s, i) => writeFileSync(join(made, `${i}.ts`), program(s)))
     // what the site hands out: with options, walking, and as the text of an address
     const people = [createPerson({ seed: 7 }), createPerson({ seed: 5, skin: { melanin: 0.9 } })]
-    const handed = [handOut(people[0], { seed: 7 }), handOut(people[0], { seed: 7 }, true), handOut(people[1], { seed: 5, skin: { melanin: 0.9 } }), handOut(people[1]), programOf(toLink(createCharacter({ name: "D'Ávila", person: people[0], move: { name: 'walk' } })))]
+    const handed = [handOut(people[0], { seed: 7 }), handOut(people[0], { seed: 7 }, true), handOut(people[1], { seed: 5, skin: { melanin: 0.9 } }), handOut(people[1]), programOf(toLink(createCharacter({ name: "D'Ávila", person: people[0], move: { name: 'walk' } }))), programFrom(cast[0]), programFrom(cast[7], { height: 2.08, weight: 90, age: 50 }, true)]
     handed.forEach((text, i) => writeFileSync(join(made, `site-${i}.ts`), text))
     const flags = '--noEmit --strict --target es2023 --module esnext --moduleResolution bundler --lib es2023,dom,dom.iterable --types three --skipLibCheck'.split(' ')
     const { stdout } = spawnSync(join(root, 'node_modules/.bin/tsc'), ['--ignoreConfig', ...flags, ...code.map((_, i) => `${i}.ts`), ...handed.map((_, i) => `site-${i}.ts`)], { cwd: made, encoding: 'utf8' })
