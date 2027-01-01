@@ -353,7 +353,9 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton, wear: Wardrobe) {
   geometry.setAttribute('rest', new THREE.BufferAttribute(rest, 3))
   geometry.setAttribute('trim', new THREE.BufferAttribute(layer.trim, 3))
   boned(geometry, layer.skinIndex, layer.skinWeight)
-  const stack = stacked(geometry, layerLevels(layer).map((list) => [list]))
+  // stacked reuses the last list at all greater distances.
+  const [close, normalList, far] = layerLevels(layer)
+  const stack = stacked(geometry, normalList === far ? [[close], [normalList]] : [[close], [normalList], [far]])
   const normal = new THREE.BufferAttribute(vertexNormals(rest, layer.lists[0]), 3)
   geometry.setAttribute('normal', normal)
   if (layer.slot === 'shoes') axis.value = footAxis(geometry, false)

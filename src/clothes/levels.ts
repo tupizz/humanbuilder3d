@@ -73,8 +73,10 @@ export function reducedCloth(g: Garment, list: Uint32Array, maps: Uint16Array[],
 export function layerLevels({ lists, positions, reduction }: Layer) {
   if (!reduction) return lists
   const normals = vertexNormals(positions, lists[0])
-  // The far shin has very few sides. Retain the normal cuff on a tall sock
-  // so its widest chords still pass outside the knee when the calf turns.
-  const tall = reduction === 'calves' || reduction === 'above'
-  return lists.map((list, i) => upright(thinned(list, collapse(reduction, tall && i === 2 ? 1 : i, positions.length / 3)), positions, normals))
+  // A different reduction on the outside can cut into the calf or
+  // crease the ankle. Only the turned-in row disappears with distance.
+  const onto = collapse(reduction, 0, positions.length / 3)
+  const simplify = (list: Uint32Array) => upright(thinned(list, onto), positions, normals)
+  const outside = simplify(lists[1])
+  return [simplify(lists[0]), outside, outside]
 }
