@@ -50,6 +50,15 @@ const crouch: Record<number, number[]> = {
   2: [27.469, 43.472], 77: [30.650, 36.536], 78: [49.595, 22.934], 80: [20.560, 26.493],
 }
 
+// Accepted peaks on b12e79d8 in millimetres, rounded up to a micron.
+// Wide shorts can catch the hem as one knee drops, the torso closes
+// over the box or the person starts to rise from a shallow crouch.
+const shorts: Record<number, Record<string, [number, number]>> = {
+  76: { take: [15.046, 14.928], up: [17.166, 17.124] },
+  101: { up: [17.719, 17.689], '0.5-stop': [16.397, 16.381] },
+  78: { '0.5': [11.453, 11.451], '0.5-stop': [12.315, 12.312] },
+}
+
 // A raised knee must not lift the front onto a non-existent lap. Checking
 // just the hem misses the sides. A maximum over the clip misses isolated
 // jumps on quiet frames. Compare every vertex with its own 60 Hz step.
@@ -59,7 +68,8 @@ for (const { seed } of models) for (const cut of combinations) {
   const brief = seed === 7 && cut === 'plain' ? ['up', '1'] as const :
     seed === 76 && cut === 'plain' ? ['run'] as const :
     seed === 101 && cut === 'plain' ? ['0.25'] as const :
-    seed === 76 && cut !== 'plain' ? ['box'] as const : undefined
+    seed === 76 && cut !== 'plain' ? (cut === 'long' ? ['box'] as const : ['up', 'box'] as const) :
+    (seed === 78 || seed === 101) && (cut === 'both' || cut === 'short') ? ['0.5'] as const : undefined
   const sequence = process.env.CHECK_STEPS ? undefined : brief
   if (!process.env.CHECK_STEPS && !sequence) continue
   test('front and side steps on ' + seed + ' in ' + cut, async () => {
@@ -82,11 +92,8 @@ for (const { seed } of models) for (const cut of combinations) {
       const deep = name === '1' || name === '1-stop'
       const key = !live || deep ? 'peak' : 'extra'
       const worst = rows.filter(row => row.name === name).reduce((a, b) => a[key] > b[key] ? a : b)
-      // Peaks on b12e79d8, rounded up to 1 micron. The low front of
-      // the shorts must not push the shirt out as the chest folds down.
-      const lift = seed === 76 && (cut === 'short' || cut === 'both') && name === 'take'
-      const limit = lift ? (cut === 'short' ? 15.046 : 14.928) :
-        !live ? 40 : deep ? crouch[seed][Number(name === '1-stop')] : 5
+      const peak = cut === 'short' || cut === 'both' ? shorts[seed]?.[name]?.[Number(cut === 'both')] : undefined
+      const limit = live ? deep ? crouch[seed][Number(name === '1-stop')] : 5 : peak ?? 40
       expect.soft(worst[key], name + '#' + worst.frame + ' vertex ' + (key === 'peak' ? worst.vertex : worst.where)).toBeLessThanOrEqual(limit)
     }
   }, 600_000)

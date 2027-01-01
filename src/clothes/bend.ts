@@ -33,7 +33,7 @@ export function sliding(shirt: Tee, hem: number, plain: boolean, hips: number) {
   // widens below the ribs and the side panels have room to swing.
   const looseHem = smooth(0.04, 0.047, hips - hem) * (0.18 + 0.8 * smooth(0.01, 0.021, width - chest))
   let knee: Vec3 | undefined, hanging = true, angle = 0
-  return (cloth: Float32Array, loose: Float32Array, J: Vec3[], weight: number, carried?: Float32Array, reset = false, clear?: (i: number, lag: number) => number) => {
+  return (cloth: Float32Array, loose: Float32Array, J: Vec3[], weight: number, carried?: Float32Array, reset = false, clear?: (i: number, lag: number, plain: boolean) => number) => {
     const root = J[pelvis], leg = normalize(sub(J[at('calf_l')], J[left]))
     const next = !reset && knee && dot(knee, leg) > 0.985 && (weight || !hanging || !plain)
     const other = normalize(sub(J[at('calf_r')], J[right]))
@@ -82,14 +82,14 @@ export function sliding(shirt: Tee, hem: number, plain: boolean, hips: number) {
       if (clear) {
         const lag = plain ? smooth(0, 0.006 ** 2, (cloth[i] - root[0] - x) ** 2 +
           (cloth[i + 1] - root[1] - y) ** 2 + (cloth[i + 2] - root[2] - z) ** 2) : 1
-        const lift = lag && clear(i, lag)
-        // Count that lift in the same 18 mm step budget. Unaffected
+        // Count the correction in the stitch's travel. Unaffected
         // stitches still follow the body through a deep fold.
-        if (lift && next && plain) {
+        const budget = lag && clear(i, lag, plain)
+        if (budget && next) {
           const dx = cloth[i] - root[0] - ox, dy = cloth[i + 1] - root[1] - oy, dz = cloth[i + 2] - root[2] - oz
           const length = Math.sqrt(dx * dx + dy * dy + dz * dz)
-          if (length > 0.018) {
-            const t = 0.018 / length
+          if (length > budget) {
+            const t = budget / length
             cloth[i] = root[0] + ox + t * dx
             cloth[i + 1] = root[1] + oy + t * dy
             cloth[i + 2] = root[2] + oz + t * dz
@@ -270,7 +270,7 @@ export function lapSupport(J: Vec3[]) {
   // Wide shorts can reach the hanging hem before the whole lap
   // supports it. Both knees still have to lead the bend. A leaning
   // torso or one foot on a stair cannot push the hem forward.
-  const brush = smooth(0.575, 0.625, lowerThigh / Math.max(0.25, fold))
+  const brush = smooth(0.28, 0.46, lowerThigh) * smooth(0.575, 0.625, lowerThigh / Math.max(0.25, fold))
   return { weight, brush, reach: slide + 0.56 * slide * (1 - slide), drop: lower - 0.23 * lower * (1 - lower) - 0.028 * ease }
 }
 
@@ -401,7 +401,15 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
       }
       if (contact && h < 0.2) clear(i, h, false)
     }
-    if (moving) return (i: number, lag: number) => edge[i / 3] < 0.16 ? clear(i, edge[i / 3], true, lag) : 0
+    if (moving) return (i: number, lag: number, plain: boolean) => {
+      const h = edge[i / 3]
+      if (h >= 0.16) return 0
+      const pushed = clear(i, h, true, lag)
+      // The wide leg can release the lower rows all at once as the
+      // knee drops. Ease both arrival and release over the same patch.
+      if (short) return 0.026 - 0.0148 * moving * smooth(0.16, 0.09, h)
+      return pushed && plain ? 0.018 : 0
+    }
   }
 }
 
