@@ -31,6 +31,11 @@ test('a visible triangle, the same one behind fabric and one hidden by another l
   const tilted = exposure(patch(0.03), slope, [])
   expect(tilted.area[0]).toBeCloseTo(100)
   expect(tilted.mm).toBeCloseTo(30 / Math.sqrt(1.25), 0)
+  // Looking into an opening, the ankle can be in front of the other
+  // side of the shoe while still inside the nearest wall.
+  const walls = Float32Array.of(...outer.positions, ...patch(0.001, 0.01).positions)
+  const opening = { positions: walls, rest: walls, indices: Uint32Array.of(0, 1, 2, 3, 5, 4) }
+  expect(exposure(leg, opening, []).area[0]).toBe(0)
   expect(exposure(leg, patch(0.004, 0.01), []).mm).toBe(0)
   expect(exposure(leg, outer, [patch(0.004, 0.02)]).area[0]).toBe(0)
 })

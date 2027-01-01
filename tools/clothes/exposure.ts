@@ -9,28 +9,39 @@ export interface Exposure { area: number[]; mm: number; point: number[] }
 const directions = Array.from({ length: 8 }, (_, i) => new Vector3(Math.sin(i * Math.PI / 4), 0, Math.cos(i * Math.PI / 4)))
 const vertex = (s: Surface, i: number, out: Vector3) => out.fromArray(s.positions, s.indices[i] * 3)
 
-// Test the last nearest face first. A single point on the garment closer
-// than the running maximum is enough to rule out almost every sample.
+// A ray through an opening can hit the opposite wall. Only count skin on
+// the outside of its nearest panel. Neighbouring samples share candidates.
 function distanceTo(s: Surface) {
-  const face = new Triangle(), near = new Vector3()
-  let last = 0
-  return (sample: Vector3, best: number) => {
-    const limit = (best / 1000) ** 2
-    let distance = Infinity
-    for (let i = -3; i < s.indices.length; i += 3) {
-      const t = i < 0 ? last : i
-      const a = vertex(s, t, face.a), b = vertex(s, t + 1, face.b), c = vertex(s, t + 2, face.c)
-      const x = Math.max(0, Math.min(a.x, b.x, c.x) - sample.x, sample.x - Math.max(a.x, b.x, c.x))
-      const y = Math.max(0, Math.min(a.y, b.y, c.y) - sample.y, sample.y - Math.max(a.y, b.y, c.y))
-      if (x * x + y * y >= distance) continue
+  const faces: Triangle[] = []
+  for (let t = 0; t < s.indices.length; t += 3) {
+    const face = new Triangle()
+    vertex(s, t, face.a)
+    vertex(s, t + 1, face.b)
+    vertex(s, t + 2, face.c)
+    faces.push(face)
+  }
+  const bins = new Map<number, Triangle[]>(), size = 0.008
+  const near = new Vector3(), normal = new Vector3()
+  return (sample: Vector3, depth: number) => {
+    const cell = (x: number) => Math.floor(x / size)
+    const key = (cell(sample.y) * 1024 + cell(sample.x)) * 1024 + cell(sample.z)
+    let list = bins.get(key)
+    if (!list) {
+      // The ray length bounds the distance here. Across the cell both
+      // the query and its distance can change by at most one diagonal.
+      const range = (depth + 2 * Math.sqrt(3) * size) ** 2
+      list = faces.filter(f => f.closestPointToPoint(sample, near).distanceToSquared(sample) <= range)
+      bins.set(key, list)
+    }
+    let distance = Infinity, outside = false
+    for (const face of list) {
       const d = face.closestPointToPoint(sample, near).distanceToSquared(sample)
       if (d < distance) {
         distance = d
-        last = t
-        if (d <= limit) return 0
+        outside = face.getNormal(normal).dot(near.sub(sample)) < 0
       }
     }
-    return Math.sqrt(distance) * 1000
+    return outside ? Math.sqrt(distance) * 1000 : 0
   }
 }
 
@@ -125,21 +136,20 @@ export function exposure(leg: Surface, cloth: Surface, others: Surface[]): Expos
     const depth = d.subVectors(a, sample).dot(n)
     sample.addScaledVector(n, depth)
     blocked ??= shadows([leg, cloth, ...others].filter((s, i, all) => !all.slice(i + 1).some(next => next.positions === s.positions)))
-    let visible = false
+    let mm = 0
     for (let i = 0; i < 8; i++) {
       const cosine = n.dot(directions[i])
       if (cosine < 1e-9 || blocked(sample, directions[i])) continue
-      result.area[i] += area * cosine
-      visible = true
-    }
-    // The normal ray can meet a distant fold. Its length is only an upper bound.
-    if (visible && depth * 1000 > result.mm) {
-      nearest ??= distanceTo(cloth)
-      const mm = nearest(sample, result.mm)
-      if (mm > result.mm) {
-        result.mm = mm
-        result.point = sample.toArray()
+      if (!mm) {
+        nearest ??= distanceTo(cloth)
+        mm = nearest(sample, depth)
+        if (!mm) return
+        if (mm > result.mm) {
+          result.mm = mm
+          result.point = sample.toArray()
+        }
       }
+      result.area[i] += area * cosine
     }
   }
   const seen = new Int32Array(fabric.length).fill(-1)
