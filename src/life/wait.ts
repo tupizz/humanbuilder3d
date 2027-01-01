@@ -24,8 +24,8 @@ const SETTLE = 1.6, ARMS = 1.1
 const UNHURRIED = 0.5
 /** seconds a foot needs to find another place */
 const STEP = 2
-/** pieces a person does not come back to at once */
-const FRESH = 8
+/** pieces a person does not come back to at once: fewer for the old, whom only the calm ones suit */
+const FRESH = { young: 8, old: 5 }
 /** seconds without a change of leg or arms that nobody minds, and how many more make a piece about three times less likely */
 const CALM = 8, DULL = 3
 /**
@@ -37,8 +37,8 @@ const STAYS = [
   [0.7, 1.3, 1.8, 2.3, 3.1, 5, 7, 10, 14.4, 22.8, 60],
   [0.7, 1.1, 1.6, 2.2, 3.2, 4.8, 6.6, 9.6, 13.8, 24.9, 60],
 ]
-/** how much longer than that they mean to be left, since the pieces bring changes of their own: with it 24 groups change as often as the recordings */
-const LONGER = 1.4
+/** how much the old would rather not have a piece for the share of it on one leg, and for every time in a second that the weight goes over: our choice, for them to shift it a third less */
+const ONE_LEG = 60, SHIFTS = 15
 /** how much less somebody likes to rest as the person beside them does */
 const SAME = 3
 /** degrees the trunk moves with one arm, half of what the recorded trunks do in such a change, which the pieces have already */
@@ -57,6 +57,16 @@ const CHEST = 18
 
 /** The share of a piece with two thirds of the weight on one leg. */
 const loaded = ({ curves: [left] }: Piece) => left.filter((v) => v > 66 || v < 34).length / left.length
+
+/** How often in a second at least 15 % of the weight goes over from one leg towards the other. */
+const shifting = ({ curves: [left] }: Piece) => {
+  let from = left[0], way = 0, count = 0
+  for (const v of left) {
+    if (way * (v - from) > 0) from = v
+    else if (Math.abs(v - from) > 15) (count++, (way = Math.sign(v - from)), (from = v))
+  }
+  return count / (left.length * LIBRARY.every)
+}
 
 /** Samples of a piece until a hand goes to another place, without end when none does. */
 const kept = ({ holds }: Piece) => Math.min(...SIDES.flatMap((s) => holds[s].slice(1).map(([, i]) => i)))
@@ -216,7 +226,7 @@ export class Wait {
   /** How long both arms are left alone this time. */
   private long(): number {
     const row = STAYS[Math.min(2, Math.floor(this.lively * 3))], at = this.draw.range(0, 10), i = Math.min(9, Math.floor(at))
-    return (row[i] + (row[i + 1] - row[i]) * (at - i)) * LONGER
+    return row[i] + (row[i + 1] - row[i]) * (at - i)
   }
 
   private get length() {
@@ -250,7 +260,7 @@ export class Wait {
       const same = this.beside.filter((r) => r === to).length * (to === 'hang' ? SAME / 4 : SAME)
       // how far the arms and the trunk would have to jump
       const jump = first ? 0 : library.keys.reduce((s, k, i) => s + ((this.value(piece, mirrored, i, 0) - this.last[i]) * (k === 'left' || / rot$/.test(k) ? 0.5 : 1)) ** 2, 0) ** 0.5
-      const legs = this.old ? loaded(piece) * 30 : 0
+      const legs = this.old ? loaded(piece) * ONE_LEG + shifting(piece) * SHIFTS : 0
       // the arms change when their time is over: too early is worse than too late
       const change = from === rest ? kept(piece) : 0
       const wait = Math.min(piece.curves[0].length, change) * library.every - (this.stay - this.rested)
@@ -270,7 +280,7 @@ export class Wait {
     this.pace = draw.range(0.85, 1.08)
     this.time = 0
     seen.push(best.piece)
-    if (seen.length > FRESH) seen.shift()
+    if (seen.length > (this.old ? FRESH.old : FRESH.young)) seen.shift()
     this.why = this.from === this.rest ? `with the arms ${SAY[rest]}, the weight had stayed long enough` : `the arms had been ${SAY[this.from]} long enough`
     if (first) return
     const now = this.sample(0), soon = this.sample(this.dt)

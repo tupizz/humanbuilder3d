@@ -20,6 +20,7 @@ RESTS = {('hang', 'hang'): 'hang', ('crossed', 'crossed'): 'crossed', ('behind',
 HOLDS = {'crossed': 'cross', 'on the hip': 'hip', 'at the face': 'face', 'held in front': 'front', 'behind': 'behind'}  # where a hand lies on the body
 EACH = 7  # pieces kept of one way from a rest to another
 STAYS, LAPSE = 5, 2  # degrees within which an arm has not moved, and seconds that it then does so for
+OUT, BENT = 15, 44  # degrees from which on an arm is held away from the body and bent as on a hip: `measure.py` asks for 50 of the elbow, and some hips are lower
 
 
 def rest_at(names, i):
@@ -101,11 +102,19 @@ def alone(p):
 
 
 def adrift(p):
-    """A hand that lets go of its hold and takes it up again while its arm stays as it was: it lay there all along, and on another body it would hang in the air beside it."""
+    """A hand that on paper lets go of its hold for a while, or hangs, while its arm stays as it does on a hip: it lay there all along, and on another body it would hang in the air beside it."""
     for s in 'lr':
         arm = [p['curves'][KEYS.index(f'{s} {k}')] for k in ('flex', 'abd', 'elbow')]
-        for (a, _), (b, i), (c, j) in zip(p['holds'][s], p['holds'][s][1:], p['holds'][s][2:]):
-            if a and a == c and not b and (j - i) * EVERY >= LAPSE * RATE and all(max(v[i:j]) - min(v[i:j]) <= STAYS for v in arm):
+        still = lambda i, j: all(max(v[i:j]) - min(v[i:j]) <= STAYS for v in arm)
+        long = int(LAPSE * RATE / EVERY)
+        ends = [i for _, i in p['holds'][s][1:]] + [len(arm[0])]
+        for n, ((way, i), j) in enumerate(zip(p['holds'][s], ends)):
+            if way or j - i < long:
+                continue
+            between = 0 < n < len(ends) - 1 and p['holds'][s][n - 1][0] == p['holds'][s][n + 1][0]
+            if between and still(i, j):
+                return True
+            if any(still(k, k + long) and min(arm[1][k:k + long]) >= OUT and min(arm[2][k:k + long]) >= BENT for k in range(i, j - long + 1)):
                 return True
     return False
 
