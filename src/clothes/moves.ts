@@ -153,6 +153,8 @@ export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures
 
 /** How far a pose may lie from all the known ones, in radians over all joints, before the cloth no longer knows it, and where it has to be fitted. */
 const KNOWN = 0.5, STRANGE = 0.7
+/** Angular radius in radians over all joints for blending the hems of shorts. */
+const STRIDE = 0.75
 
 /** Where the shapes reach furthest, a few points for each: whoever asks how far the cloth would move looks only there. No point was found to move further than `OVER` times what they say. */
 const ASKED = 12, OVER = 1.1
@@ -187,7 +189,7 @@ export function moving({ short, mean, shapes, poses, weights }: Moves): Moving {
       // Round the tip of each distance curve to spread that change across
       // the range of poses covered by the learned fit. Only the actual
       // distance decides when to refit.
-      const distance = short ? Math.sqrt(far * far + STRANGE ** 2) : far
+      const distance = short ? Math.sqrt(far * far + STRIDE ** 2) : far
       for (let k = 0; k < much.length; k++) much[k] += distance * weights[t][k]
     })
     return smooth(KNOWN, STRANGE, nearest)
