@@ -26,9 +26,9 @@ try {
   await page.evaluate(async () => {
     const load = (path: string) => import(path)
     const { createBuilder }: typeof import('./index.ts') = await load('/src/builder/index.ts')
-    const { createCharacter, People, personOf }: typeof import('../three/index.ts') = await load('/src/three/index.ts')
+    const { clothesOf, createCharacter, People, personOf }: typeof import('../three/index.ts') = await load('/src/three/index.ts')
     const compiled = new WeakSet<Object3D>(), requests: AbortSignal[] = []
-    let human: Human, programs = 0, before = 0, piece = '', pictures = 0, gaps = 0
+    let human: Human, people: InstanceType<typeof People>, programs = 0, before = 0, piece = '', pictures = 0, gaps = 0
     const results: { piece: string; programs: number; prepared: boolean }[] = []
     const gl = WebGL2RenderingContext.prototype, create = gl.createProgram
     gl.createProgram = function () { programs++; return create.call(this) }
@@ -38,6 +38,7 @@ try {
       return prepare.call(this, who, options)
     }
     People.prototype.hold = function (who) {
+      people = this
       human = who
       return hold.call(this, who)
     }
@@ -87,7 +88,19 @@ try {
       piece = event.target.value
       performance.mark(piece + ':start')
     }, true)
-    Object.assign(window, { editor, results, snapshot: () => ({
+    const arrivals: number[] = []
+    async function undoDuringFitting() {
+      // Give the other person every chance to arrive before the new boots.
+      const other = createCharacter({ person: { seed: 19 } })
+      await people.prepare([personOf(other)], { clothes: clothesOf(other), sooner: true })
+      human.object.addEventListener('childadded', () => arrivals.push(human.person.seed))
+      const shoes = root.querySelector<HTMLSelectElement>('select[aria-label=Shoes]')!
+      shoes.value = 'boots'
+      shoes.dispatchEvent(new Event('change', { bubbles: true }))
+      editor.open(other)
+      root.querySelector<HTMLButtonElement>('button[aria-label=Undo]')!.click()
+    }
+    Object.assign(window, { editor, results, undoDuringFitting, arrivals, snapshot: () => ({
       sheet: editor.character.clothes, shown: human.character.clothes, aborted: requests.map(s => s.aborted), pictures, gaps,
       exact: JSON.stringify(human.person) === JSON.stringify(personOf(editor.character)),
     }) })
@@ -183,7 +196,11 @@ try {
   })
   await ready()
   const combined = await page.evaluate<typeof state>('snapshot()')
-  const report = { revision, browser: browser.version(), viewport, swaps, labels, heading, socks, beard, clipped, state, dyed, picked, changed, combined, errors }
+  await page.evaluate('undoDuringFitting()')
+  await ready()
+  const undone = await page.evaluate<typeof state>('snapshot()')
+  const arrivals = await page.evaluate<number[]>('arrivals')
+  const report = { revision, browser: browser.version(), viewport, swaps, labels, heading, socks, beard, clipped, state, dyed, picked, changed, combined, undone, arrivals, errors }
   writeFileSync(dir + '/checks.json', JSON.stringify(report, null, 2) + '\n')
   assert.deepEqual(errors, [])
   test('the first draw uses prepared materials and reuses WebGL programs', () => {
@@ -222,6 +239,12 @@ try {
     assert.equal(combined.shown.shoes.piece, 'sneakers')
     assert.deepEqual(combined.shown, combined.sheet)
     assert.deepEqual(combined.aborted, changed.aborted)
+  })
+  test('undo during a fitting never puts the discarded person in the scene', () => {
+    assert.deepEqual(arrivals, [7])
+    assert.equal(undone.exact, true)
+    assert.equal(undone.shown.shoes.piece, 'boots')
+    assert.deepEqual(undone.shown, undone.sheet)
   })
 } finally {
   await browser.close()

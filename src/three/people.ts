@@ -626,17 +626,19 @@ export class People {
    * Changes what you name about a human and keeps the rest, in the same place. The old body stays until the new one is made, and then what they were doing ends.
    * Whoever has something in their hands keeps the old body until it is on the floor, and only then does the promise end.
    * Where only colors change the body stays: the next picture shows them, and whatever they do goes on.
+   * When only the cut changes, pass the scene to compile the new materials before the swap.
    * Give a whole `Person` and somebody else stands there. Of several changes asked for in a row only the last one shows, with all of them in it.
    * @example await people.change(ana, { weight: 72, hair: { style: 'bob' } }, { shirt: '#7a2e2e' })
    */
-  async change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes: Clothes = {}): Promise<void> {
+  async change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes: Clothes = {}, scene?: THREE.Scene): Promise<void> {
     this.open()
     if (this.all.get(human.id) !== human) throw new Error(`"${human.id}" is not one of these people.`)
     const had = this.changes.get(human), from = had ?? human, wish: Wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: wearing(from.clothes, checkedOutfit(clothes)), stop: new AbortController() }
     const body = hidden.get(human)!
     // Colors and the weave can change in place. A different cut needs its own fit and learned movements.
     const sameCut = JSON.stringify(styleOf(wish.clothes.pieces)) === JSON.stringify(styleOf(human.clothes.pieces))
-    if (sameCut && body.exact && keyOf(wish.person, {}) === keyOf(human.person, {})) {
+    const samePerson = keyOf(wish.person, {}) === keyOf(human.person, {})
+    if (sameCut && body.exact && samePerson) {
       this.changes.delete(human)
       had?.stop.abort()
       return body.dye(wish.clothes)
@@ -654,6 +656,11 @@ export class People {
       setTimeout(() => this.inform())
     }
     try {
+      // Register the wish before preparing its clothes so even an undo cancels the previous change immediately.
+      if (scene && samePerson && !sameCut) {
+        await this.prepare([wish.person], { clothes: wish.clothes, scene, sooner: true, signal: wish.stop.signal })
+        if (!current()) return
+      }
       const refit = wish.person.seed === human.person.seed && !this.kept.has(keyOf(wish.person, wish.clothes))
       // Follow the finger in the current clothes, even while a different cut is on the way.
       if (refit && this.held === human && this.shop.follows) {

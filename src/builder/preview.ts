@@ -1,5 +1,4 @@
 import { clothesOf, createStudio, People, personOf, type Character, type Human, type Progress, type Studio } from '../three/index.ts'
-import { styleOf } from '../clothes/style.ts'
 import { dice } from './dice.ts'
 import type { Part } from './edit.ts'
 import type { BuilderOptions } from './index.ts'
@@ -12,8 +11,8 @@ type PreviewOptions = Pick<BuilderOptions, 'forceWebGL' | 'onReady' | 'onProgres
 /** One studio and one worker pair per mount. The editor can already change while they start. */
 export function preview(canvas: HTMLCanvasElement, first: Character, initial: Part, { parts, forceWebGL, onReady: ready, onProgress }: PreviewOptions, error: (why: unknown) => void) {
   let studio: Studio | undefined, people: People | undefined, human: Human | undefined
-  let part = initial, current = first, pending = true, frames = 0
-  let editing: AbortController | undefined
+  let part = initial, current = first, frames = 0
+  let pending: Promise<void> | undefined
   const stop = new AbortController()
   const roll = dice(parts, async (next, signal) => {
     if (!people || !studio || (same(next.person, current.person) && same(next.clothes, current.clothes))) return
@@ -82,7 +81,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
   resize.observe(canvas)
 
   function release() {
-    editing?.abort()
+    pending = undefined
     roll.clear()
     people?.dispose()
     studio?.dispose()
@@ -141,7 +140,6 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
         } else if (!waiting) settled()
       }
     })
-    pending = false
     if (first !== current) change(first, current)
   }
 
@@ -161,28 +159,17 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     if (!same(previous.move, next.move)) act(next, previous.move)
     busy()
     if (same(previous.person, next.person) && same(previous.clothes, next.clothes)) return
-    editing?.abort()
-    editing = new AbortController()
-    const { signal } = editing
-    pending = true
+    const request = people.change(human, personOf(next), clothesOf(next), studio.scene)
+    pending = request
     try {
-      // A pending body edit and a new cut must replace the previous request together.
-      const person = personOf(next), clothes = clothesOf(next)
-      if (same(human.person, person) && !same(styleOf(human.clothes.pieces), styleOf(clothes.pieces))) {
-        await people.prepare([person], { clothes, scene: studio.scene, sooner: true, signal })
-        if (signal.aborted) return
-      }
-      await people.change(human, person, clothes)
-      if (signal.aborted) return
+      await request
+      if (pending !== request) return
       const shown = human.character.move
       if (!same(shown, current.move)) act(current, shown)
     } catch (why) {
-      if (!signal.aborted) error(why)
+      if (pending === request) error(why)
     } finally {
-      if (!signal.aborted) {
-        pending = false
-        editing = undefined
-      }
+      if (pending === request) pending = undefined
     }
   }
   return {
