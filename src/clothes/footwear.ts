@@ -6,6 +6,9 @@ import { fair, spaceEvenly } from './edges.ts'
 import { at, smooth, type Anchors } from './drape.ts'
 
 export interface Layer {
+  boot?: boolean
+  /** worn with shorts, so that the whole opening is in sight */
+  short?: boolean
   reduction?: 'ankles' | 'calves' | 'covered' | 'above'
   slot: 'socks' | 'shoes' | 'over'
   positions: Float32Array
@@ -77,7 +80,8 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       ]
       const lip = body(collar, boot ? 1.13 : 1.25, boot ? 0.015 : 0.012 + 0.008 * back + 0.007 * front)
       lip[2] += size * (0.004 * front - 0.006 * back)
-      lip[3] = boot ? 0.37 : 0.24
+      // The padded heel follows the shin while the toe stays with the foot.
+      lip[3] = boot ? 0.37 : 0.24 + 0.36 * back
       const rows: Point[] = [
         outline(0, 0.99), outline(0.004 * size, 1.027), outline(soleY - 0.004 * size, 1.027),
         outline(soleY, 1.018), outline(soleY + 0.002 * size, 1.004), body(7, 1.06, 0.004),
@@ -155,6 +159,16 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       for (let i = 0; i < cut.length; i++) for (let c = 0; c < 3; c++) cut[i].rows[j][c] = p[i * 3 + c]
     }
     const sections = cut.map(({ rows, shades, cream, soleY }) => {
+      // The thin rows at the heel bunch up when the foot points down.
+      // Spread the bend by height over the entire flexible upper, after
+      // smoothing. Keep the tread on the foot and the lining on the lip.
+      if (!boot) {
+        const lip = rows[rows.length - 3], welt = rows[4][1]
+        for (let j = 5; j < rows.length - 3; j++) {
+          const rise = (rows[j][1] - welt) / (lip[1] - welt)
+          rows[j][3] = lip[3] * Math.max(0, Math.min(1, rise))
+        }
+      }
       const ids = rows.map((q, j) => {
         const toe = (q[2] - heel) / (tip - heel)
         const seam = j < 4 ? (q[1] - soleY) : j <= 9 ? (toe - 0.77) * 0.275 : 1
@@ -234,7 +248,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
     }
     strip(-1, 1, 7, 7, 0.116, 0.0036, 1, boot ? 0.24 : 0.95)
   }
-  return { slot: 'shoes', positions: Float32Array.from(positions), skinIndex: Uint16Array.from(bones), skinWeight: Float32Array.from(weights), trim: Float32Array.from(trims), lists: lists.map((idx) => Uint32Array.from(idx)) }
+  return { slot: 'shoes', boot, short, positions: Float32Array.from(positions), skinIndex: Uint16Array.from(bones), skinWeight: Float32Array.from(weights), trim: Float32Array.from(trims), lists: lists.map((idx) => Uint32Array.from(idx)) }
 }
 
 /**

@@ -1,9 +1,10 @@
 /** Sock cuts are shared. A boot worn against bare skin covers a different part of each shin. */
 import { LAST_SHAPE, level, SHOE_VERTICES } from '../body/shoe.ts'
+import type { Vec3 } from '../person/vec.ts'
 import { cut, rings, whole, type Pattern } from './cut.ts'
 import { at, sew, smooth, under, type Body } from './drape.ts'
 import { fair, spaceEvenly } from './edges.ts'
-import { footwear, shaftHeight, type Layer } from './footwear.ts'
+import { footwear, shaftHeight, upperRows, type Layer } from './footwear.ts'
 import type { Style } from './style.ts'
 
 export interface Layers {
@@ -26,7 +27,10 @@ export function layers({ joined, rest }: Body, style: Style): Layers {
     const hose = cut(region, (a) => a.reduce((s, [v, w]) => s + w * (p[v * 3 + 1] - from(v)), 0))
     pattern = cut(hose, (a) => top - a.reduce((s, [v, w]) => s + w * p[v * 3 + 1], 0))
   }
-  const covered = (v: number) => v >= first ? style.shoe !== 'plain' : p[v * 3 + 1] < (sock ? top - 0.009 : boot && !style.short ? shaft - 0.008 : 0)
+  // On the far shin, shortening the skin at a low cuff can lift the
+  // cut edge above the sock. Keep the ankle row under the knit.
+  const overlap = style.short && style.sock === 'low' ? 0.055 : 0.009
+  const covered = (v: number) => v >= first ? style.shoe !== 'plain' : p[v * 3 + 1] < (sock ? top - overlap : boot && !style.short ? shaft - 0.008 : 0)
   const hidden = Uint8Array.from({ length: indices.length / 3 }, (_, t) => +(covered(indices[3 * t]) && covered(indices[3 * t + 1]) && covered(indices[3 * t + 2])))
   return { style, sock: pattern, hidden }
 }
@@ -128,4 +132,41 @@ export function dressLayers({ sock, style }: Layers, body: Body): Layer[] {
   }
   if (style.shoe !== 'plain') out.push(footwear(body.joined, body.rest, style.shoe === 'boot', style.short))
   return out
+}
+
+/** The ankle must run inside the opening of a sock, a trainer or a boot even
+ * when a coarse triangle reaches far below the collar. Apply the pressure to
+ * the display skin only. A plain shoe is part of the body and already fits. */
+export function underCollar(p: Float32Array, rest: readonly Vec3[], layer?: Layer, positions = layer?.positions) {
+  if (!layer || !positions) return
+  const { ring } = LAST_SHAPE, rows = upperRows(!!layer.boot)
+  const sock = layer.slot === 'socks'
+  if (sock && layer.reduction !== 'ankles' && layer.reduction !== 'covered') return
+  let top = 0
+  if (sock) for (let i = 1; i < positions.length; i += 3) top = Math.max(top, positions[i])
+  const feet = [0, 1].map(f => {
+    const ankle = rest[at(f ? 'foot_r' : 'foot_l')]
+    if (sock) return { ankle, floor: () => top }
+    const lip = f * positions.length / 6 + rows - 3
+    const floor = level(Array.from({ length: ring }, (_, i) => {
+      const v = (lip + i * rows) * 3
+      return [positions[v], positions[v + 1], positions[v + 2]]
+    }))
+    return { ankle, floor }
+  })
+  for (let i = 0; i < p.length - 6 * SHOE_VERTICES; i += 3) {
+    const y = p[i + 1]
+    if (y > 0.3) continue
+    const { ankle, floor } = feet[+(p[i] < 0)]
+    const d = floor(p[i + 2]) - y
+    // Ease into the visible edge of the knit or trainer. Most of
+    // the compression belongs below it, where it cannot leave a step.
+    // A boot below shorts is wide and seen from above. Only the far mesh
+    // needs help there, and none of it may show over the shaft.
+    const pressure = layer.boot ? (layer.short ? 0.2 * smooth(0, 0.04, d) : 0.46 * smooth(-0.012, 0.04, d))
+      : 0.062 * smooth(-0.03, 0, d) + 0.398 * smooth(0, 0.04, d)
+    if (!pressure) continue
+    p[i] += (ankle[0] - p[i]) * pressure
+    p[i + 2] += (ankle[2] - p[i + 2]) * pressure
+  }
 }

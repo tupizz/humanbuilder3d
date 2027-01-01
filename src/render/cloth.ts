@@ -7,6 +7,7 @@ import { closeShirt, garmentLevels, layerLevels, reducedCloth } from '../clothes
 import { PATTERNS, type PatternName } from '../character/lists.ts'
 import { resizeShoes, type Layer } from '../clothes/footwear.ts'
 import { legOpening, neckFold } from '../clothes/finish.ts'
+import { underCollar } from '../clothes/layers.ts'
 import { separate, underShorts } from '../clothes/bend.ts'
 import { grainOf, grainPlanes, shoulderCourse, sleeves } from '../clothes/grain.ts'
 import { vertexNormals } from '../person/part.ts'
@@ -352,7 +353,9 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton, wear: Wardrobe) {
   geometry.setAttribute('rest', new THREE.BufferAttribute(rest, 3))
   geometry.setAttribute('trim', new THREE.BufferAttribute(layer.trim, 3))
   boned(geometry, layer.skinIndex, layer.skinWeight)
-  const stack = stacked(geometry, layerLevels(layer).map((list) => [list]))
+  // stacked reuses the last list at all greater distances.
+  const [close, normalList, far] = layerLevels(layer)
+  const stack = stacked(geometry, normalList === far ? [[close], [normalList]] : [[close], [normalList], [far]])
   const normal = new THREE.BufferAttribute(vertexNormals(rest, layer.lists[0]), 3)
   geometry.setAttribute('normal', normal)
   if (layer.slot === 'shoes') axis.value = footAxis(geometry, false)
@@ -367,7 +370,7 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton, wear: Wardrobe) {
     position.needsUpdate = normal.needsUpdate = true
   }
   return {
-    mesh, show: stack.show,
+    mesh, positions: p, show: stack.show,
     follow(offset: Float32Array, original: Float32Array, now: Float32Array) {
       if (!layer.from) return
       p.set(rest)
@@ -377,6 +380,11 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton, wear: Wardrobe) {
       update()
     },
     reshape(original: Float32Array, now: Float32Array) {
+      // Contact needs the new cuff height before the first pose on this body.
+      if (layer.from) {
+        p.set(rest)
+        everyShare(layer.from, (v, b, w) => { p[v * 3 + 1] += w * (now[b * 3 + 1] - original[b * 3 + 1]) })
+      }
       // Shoes hold their shape in a pose. Only the cut changes their size.
       if (layer.slot !== 'shoes') return
       resizeShoes(rest, original, now, p)
@@ -457,8 +465,6 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   wear.cut(worn)
   const maps = garmentLevels(worn, levels), foldNeck = neckFold(worn)
   const split = worn.ankle[0] < 0 ? separate(worn.trousers) : undefined
-  const pressed = split && underShorts(joined, worn.trousers)
-  if (pressed) body.mesh.geometry.setAttribute('position', new THREE.BufferAttribute(pressed, 3))
   const opening = worn.ankle[0] > 0 && worn.layers.some((l) => l.slot === 'shoes') ? legOpening(worn) : undefined
   const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn, worn.shirt.indices, materials[0], skeleton, maps.shirt), trousers = sheet(worn.trousers, worn, worn.worn, materials[1], skeleton, maps.trousers)
   // the body may be reshaped in place later on, and the clothes were cut for this one
@@ -472,6 +478,14 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   /** the pose they lay in when they learnt, while what is on the screen still comes from it */
   let stood: Pose | undefined
   const layers = worn.layers.map((layer) => layerMesh(layer, skeleton, wear)), follows = worn.layers.some((layer) => layer.from)
+  const press = (shape: Measures, out = new Float32Array(joined.positions.length)) => {
+    if (split) underShorts(joined, worn.trousers, out)
+    else out.set(joined.positions)
+    underCollar(out, shape.rest!, worn.layers[0], layers[0]?.positions)
+    return out
+  }
+  const pressed = split || worn.layers.length ? press(measures) : undefined
+  if (pressed) body.mesh.geometry.setAttribute('position', new THREE.BufferAttribute(pressed, 3))
   body.object.add(shirt.mesh, trousers.mesh, ...layers.map((l) => l.mesh))
   body.hide(worn.hidden)
   let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined, apart = (_: Pose) => Infinity
@@ -582,8 +596,8 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     ...body, moved,
     reshape(next, shape, scale) {
       body.reshape(next, shape, scale)
-      if (pressed) underShorts(joined, worn.trousers, pressed)
       for (const layer of layers) layer.reshape(cutFor.joined.positions, joined.positions)
+      if (pressed) press(shape, pressed)
     },
     show(level) {
       for (const one of [body, shirt, trousers, ...layers]) one.show(level)
