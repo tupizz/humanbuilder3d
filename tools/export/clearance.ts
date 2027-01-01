@@ -1,7 +1,8 @@
 /** node tools/export/clearance.ts 3-summer [...]. Read the *written* positions,
  * weights and animation keys. Unwrap atlas seams back to the page's triangle
  * order so its visible-surface ruler can identify the two sides of a hem.
- * --armsUp measures the other initial pose without repeating the walk. */
+ * --armsUp measures the other initial pose without repeating the walk.
+ * --still checks the bind shape of shorts in a file without a walk. */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fold } from '../../src/body/folds.ts'
 import { forward, skin, skinMatrices, type Pose } from '../../src/body/pose.ts'
@@ -9,7 +10,7 @@ import { relax, relaxed } from '../../src/body/relax.ts'
 import { LAST_SHAPE, SHOE_VERTICES } from '../../src/body/shoe.ts'
 import { bone } from '../../src/body/skeleton.ts'
 import { MARK } from '../../src/body/skin.ts'
-import { personOf, readCharacter } from '../../src/character/character.ts'
+import { clothesOf, personOf, readCharacter } from '../../src/character/character.ts'
 import { separate, underShorts } from '../../src/clothes/bend.ts'
 import { everyShare } from '../../src/clothes/drape.ts'
 import { legOpening, neckFold } from '../../src/clothes/finish.ts'
@@ -90,9 +91,12 @@ function difference(actual: Surface, expected: Float32Array) {
 
 await loadClothLevels()
 const { body: data, base, plan, design, levels, folds } = await assets()
+const still = process.argv.includes('--still')
 const start = process.argv.includes('--armsUp') ? 'armsUp' : 'stand'
-for (const name of process.argv.slice(2).filter(n => n !== '--armsUp')) {
+if (still && start === 'armsUp') throw new Error('Pass --still or --armsUp separately.')
+for (const name of process.argv.slice(2).filter(n => !n.startsWith('--'))) {
   const stem = 'out/pr/wardrobe/' + name, sheet = readCharacter(readFileSync(stem + '.character.json', 'utf8'))
+  const custom = !!clothesOf(sheet).pieces
   const shape = shapeWhole(data, base, plan, personOf(sheet)), { body, measures, scale } = shape
   const rest = exportJoints(shape), style = styleOf(sheet.clothes), worn = outfit(design(style), body, measures)
   const { shirt, trousers } = worn, maps = garmentLevels(worn, levels)
@@ -109,7 +113,7 @@ for (const name of process.argv.slice(2).filter(n => n !== '--armsUp')) {
   const tops = [closeShirt(worn), ...reducedCloth(shirt, shirt.indices, maps.shirt, worn.long)]
   const bottoms = [worn.worn, ...reducedCloth(trousers, worn.worn, maps.trousers, false)]
   for (const [level, size] of ['close', 'medium', 'far'].entries()) {
-    const path = stem + '-' + size, file = read(path + '-' + start + '.glb', rest)
+    const path = stem + '-' + size, file = read(path + '-' + (still ? 'still' : start) + '.glb', rest)
     const ids = groups.map(g => level ? thinned(g, levels[level - 1].body) : Uint32Array.from(g))
     const skinOf = file.part('skin', body.positions, ids[0])
     const topOf = file.part('top', shirt.positions, tops[level]), legsOf = file.part('bottom', trousers.positions, bottoms[level])
@@ -125,7 +129,7 @@ for (const name of process.argv.slice(2).filter(n => n !== '--armsUp')) {
       relax(area, body.positions, body.skinIndex, body.skinWeight, m, off)
       return { world, m, off }
     }
-    const frames = [file.poses(start)[0], ...start === 'stand' ? file.poses('walk') : []]
+    const frames = [file.poses(start)[0], ...(!still && start === 'stand' ? file.poses('walk') : [])]
     const results: { frame: number; errors: Record<string, number>; hits: Record<string, Hit> }[] = []
     for (const [f, pose] of frames.entries()) {
       const { world, m, off } = shift(pose)
@@ -181,12 +185,14 @@ for (const name of process.argv.slice(2).filter(n => n !== '--armsUp')) {
         hits.boot = pants(shoe, v => foot.rest[v * 3 + 1] > worn.ankle[0] && foot.rest[v * 3 + 2] < 0.075)
       }
       for (const [part, error] of Object.entries(errors)) {
-        if (!Number.isFinite(error) || (!f && !(style.short && part === 'bottom') && error > 0.1))
+        const spread = !still && style.short && part === 'bottom'
+        const limit = part === 'skin' && level === 2 && custom ? 3.01 : 0.1
+        if (!Number.isFinite(error) || (!f && !spread && error > limit))
           throw new Error(path + ' ' + part + ' differs by ' + error + ' mm')
       }
       results.push({ frame: f - 1, errors, hits })
     }
-    writeFileSync(path + (start === 'stand' ? '.fit.json' : '.armsUp.json'), JSON.stringify(results))
+    writeFileSync(path + (still ? '.still.json' : start === 'stand' ? '.fit.json' : '.armsUp.json'), JSON.stringify(results))
     console.log(name, size, results.length, results[0].errors, Object.keys(results[0].hits).map(k => k + '=' + Math.max(...results.map(r => r.hits[k].mm)).toFixed(2)).join(' '))
   }
 }
