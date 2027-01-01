@@ -18,6 +18,7 @@ const TELLING = BENDING.filter((i) => !/twist|ball|pelvis/.test(BONES[i])), SHAP
 
 /** Both garments one after the other, shirt first, before the bones move them. */
 export interface Moves {
+  short?: boolean
   mean: Float32Array
   shapes: Float32Array[]
   /** what the known poses were, and for each of them and at last for all how it weighs on each shape */
@@ -147,7 +148,7 @@ export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures
   // straight lines between the known poses, as a thin plate through them all
   const known = poses.map(read), rows = known.map((a, t) => [...known.map((b, u) => apart(a, b) - (t === u ? 1e-3 : 0)), 1, ...main.map((e) => vectors[t][e] * Math.sqrt(values[e]))])
   rows.push([...known.map(() => 1), 0, ...main.map(() => 0)])
-  return { mean, shapes, poses: known, weights: solved(rows).map((r) => Float32Array.from(r)) }
+  return { short: worn.ankle[0] < 0, mean, shapes, poses: known, weights: solved(rows).map((r) => Float32Array.from(r)) }
 }
 
 /** How far a pose may lie from all the known ones, in radians over all joints, before the cloth no longer knows it, and where it has to be fitted. */
@@ -172,14 +173,22 @@ export interface Moving {
   /** Meters that the cloth would move from where the last pose put it, in a tenth of the time; endless where only a fit knows. */
   apart(pose: Pose): number
 }
-export function moving({ mean, shapes, poses, weights }: Moves): Moving {
+export function moving({ short, mean, shapes, poses, weights }: Moves): Moving {
   const much = new Float64Array(shapes.length), next = new Float64Array(shapes.length), none = new Float32Array(mean.length)
   /** how much of each shape a pose takes, and how strange it is */
   const mixedOf = (pose: Pose, much: Float64Array) => {
     const at = read(pose)
     let nearest = Infinity
     much.set(weights[poses.length])
-    poses.forEach((p, t) => { const far = apart(at, p); nearest = Math.min(nearest, far); for (let k = 0; k < much.length; k++) much[k] += far * weights[t][k] })
+    poses.forEach((p, t) => {
+      const far = apart(at, p)
+      nearest = Math.min(nearest, far)
+      // The two hems of shorts part and meet within a walking stride.
+      // Round the tip of each distance curve to spread that change across
+      // nearby poses. Only the actual distance decides when to refit.
+      const distance = short ? Math.sqrt(far * far + 0.92 ** 2) : far
+      for (let k = 0; k < much.length; k++) much[k] += distance * weights[t][k]
+    })
     return smooth(KNOWN, STRANGE, nearest)
   }
   let asked: Uint32Array | undefined, known = false

@@ -533,7 +533,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       if (t === 1) since = undefined
     }
     if (waits) return folded
-    if (last && !bare && !settling && neck < 0.004 && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
+    if (last && !bare && !settling && neck < 0.006 && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
     last = { pose: copied(pose), weights: { ...weights } }
     bare = false
     const cloth = learnt ? learnt(pose) : hung && turned(hung.pose, pose, BENDING) < HANGS ? (out.set(hung.clothes), out) : fitted(pose)
