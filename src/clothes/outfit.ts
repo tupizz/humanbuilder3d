@@ -254,7 +254,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
     // The two inseams still have to part on every stride, even when
     // neither thigh supports the front of the shirt.
     if (short || weight) across?.(high, low, J as Vec3[], down, thighs, both * weight, both)
-    fall?.(low, J as Vec3[], l, r, weight)
+    if (support) fall?.(low, J as Vec3[], l, r, support)
     // above the waistband the shirt finds its way back to the body, and a lap lifts it off only in front
     const clears = (v: number) => 1 - (1 - 0.15 * weight) * side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])
     makeRoom(high, low, down, (v) => clears(v) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]), (v) => both * smooth(-0.07, -0.13, P[v * 3 + 2]) * smooth(hem + 0.12, hem + 0.02, P[v * 3 + 1]), (v) => Math.max(smooth(0, 0.6, clears(v)), smooth(hem + 0.03, hem + 0.08, P[v * 3 + 1])), supported ? J[pelvis] : undefined)

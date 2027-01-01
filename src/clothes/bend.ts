@@ -193,7 +193,7 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     if (Math.abs(h - 0.435) < 0.03 && z > 0 && Math.abs(x) < 0.06) chest.push(i)
     // Over the wider shorts, taper the support towards the side seam.
     // It must stay free as the leading knee comes up on a stair.
-    const w = smooth(0.46, 0.33, h) * smooth(-0.068, short ? 0.12 : 0.085, z) * smooth(0.4, 0.1, shirt.arm[v])
+    const w = smooth(0.46, 0.33, h) * smooth(-0.068, short ? 0.11 : 0.085, z) * smooth(0.4, 0.1, shirt.arm[v])
     const underArm = smooth(0.21, 0.34, h) * smooth(0.065, 0.14, Math.abs(x))
     if (w) panel.push(i, w, x, h, underArm)
   }
@@ -335,8 +335,10 @@ export function shortsFall(g: Legs) {
     const u = Math.min(last, h / step), j = Math.min(last - 1, Math.floor(u))
     return row[j] + (row[j + 1] - row[j]) * (u - j)
   }
-  return (p: Float32Array, J: Vec3[], leftBend: number, rightBend: number, weight: number) => {
-    const lap = smooth(0.6, 1, weight)
+  return (p: Float32Array, J: Vec3[], leftBend: number, rightBend: number, support: ReturnType<typeof lapSupport>) => {
+    // When rising, let the front go with the shirt before the knees
+    // cease to support it. The weight alone changes too fast then.
+    const lap = support.weight * smooth(0.5, 0.9, support.drop)
     const top = g.fork + 0.05 * lap
     const below = (v: number) => smooth(top, top - 0.07, g.positions[v * 3 + 1])
     const across = sub(J[left], J[right])
