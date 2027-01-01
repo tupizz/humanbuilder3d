@@ -1,6 +1,7 @@
 /**
- * node tools/life-check.ts [rests,turns,together,floor]  -  the numbers of people waiting, from the finished poses.
- *   rests     hours of standing with a stub in place of the engine: time on one leg, waits, no hidden beat
+ * node tools/life-check.ts [rests,arms,turns,together,floor]  -  the numbers of people waiting, from the finished poses.
+ *   rests     hours of standing with a stub in place of the engine: time on one leg, shifts, arms, no hidden beat
+ *   arms      how often both arms of 24 people change what they do, in a minute each
  *   turns     when head, chest, hips and feet start after the ball moved, over many people
  *   together  how often two of three heads start as one
  *   floor     slide, sinking, force and limbs over ninety seconds of the real three, with taps
@@ -9,15 +10,20 @@ import { bone } from '../src/body/skeleton.ts'
 import { cast } from '../src/life/cast.ts'
 import { wrap } from '../src/life/chance.ts'
 import { Life, type Seen } from '../src/life/life.ts'
-import { TICK, Waiting } from '../src/life/waiting.ts'
+import { changesOf, lived, windows } from '../src/life/testing-arms.ts'
+import { TICK } from '../src/life/tick.ts'
+import { Waiting } from '../src/life/waiting.ts'
 import { here, moves, groundForce, intrusion, slip, type Moment } from '../src/motion/analyse.ts'
 import { Mover, type Frame } from '../src/motion/mover.ts'
 import { createRig } from '../src/motion/solver.ts'
 import { measure } from '../src/person/measure.ts'
 import { createPerson } from '../src/person/person.ts'
+import { fitted, onPage } from './life-clay.ts'
+import { outfitOf } from './worn.ts'
+
 
 const deg = Math.PI / 180
-const wanted = (process.argv[2] ?? 'rests,turns,together,floor').split(',')
+const wanted = (process.argv[2] ?? 'rests,arms,turns,together,floor').split(',')
 const say = (name: string, value: Record<string, unknown>) => {
   console.log(name.padEnd(16), Object.entries(value).map(([k, v]) => `${k} ${typeof v === 'number' ? Number(v.toFixed(2)) : v}`).join(' | '))
 }
@@ -47,38 +53,42 @@ function beat(signal: number[], every: number): { share: number; period: number 
 
 if (wanted.includes('rests')) for (const [name, age] of [['young', 30], ['old', 72]] as const) {
   const HOURS = 0.5
-  const waits: number[] = []
-  let leg = 0, ticks = 0, crowded = 0, silent = 0, large = 0, worst = 0
+  let leg = 0, ticks = 0, shifts = 0, arms = 0, crowded = 0, silent = 0, worst = 0
   for (let seed = 0; seed < 8; seed++) {
     const person = createPerson(seed, { age })
     const still = new Mover(createRig(measure(person)), person).current
     const life = new Life(person, measure(person), { id: 'stub', attention: 0.7 })
     const minute: number[] = []
-    let before = life.now.resting, since = 0, event = -9
+    let event = -9, from = 0.5, way = 0
     for (let i = 0; i < HOURS * 3600 * 60; i++) {
-      const ask = life.step(TICK, still, [])
+      const { left } = life.step(TICK, still, []).stand!
       ticks++
-      since += TICK
-      if (life.now.resting !== 'even') leg++
-      if (life.now.resting !== before) (before = life.now.resting), large++
-      if (/leg had enough|even had lasted|little change/.test(life.began ?? '')) waits.push(since), (since = 0)
+      if (left > 2 / 3 || left < 1 / 3) leg++
+      if (way * (left - from) > 0) from = left
+      else if (Math.abs(left - from) > 0.15) shifts++, (way = Math.sign(left - from)), (from = left)
       if (life.began !== undefined) {
         if (!life.began) silent++
+        if (/arms had been/.test(life.began)) arms++
         if (i * TICK - event < 1.99) crowded++
         event = i * TICK
       }
-      if (i % 30 === 0) minute.push(ask.stand!.left)
+      if (i % 30 === 0) minute.push(left)
     }
     worst = Math.max(worst, beat(minute, 0.5).share)
   }
-  say(`rests ${name}`, { 'on one leg %': (100 * leg) / ticks, 'mean wait s': waits.reduce((a, b) => a + b, 0) / waits.length, 'median s': quantile(waits, 0.5), 'changes an hour': large / 8 / HOURS, 'events under 2 s apart': crowded, 'without a reason': silent, 'strongest beat share': worst })
+  say(`rests ${name}`, { 'on one leg %': (100 * leg) / ticks, 'shifts a minute': (shifts / ticks) * 3600, 'arms change a minute': (arms / ticks) * 3600, 'events under 2 s apart': crowded, 'without a reason': silent, 'strongest beat share': worst })
+}
+
+if (wanted.includes('arms')) {
+  const people = [0, 1, 2, 3, 4, 5, 6, 7].flatMap(lived).map(changesOf), share = (seconds: number, is: (n: number) => boolean) => { const all = windows(people, seconds); return (100 * all.filter(is).length) / all.length }
+  say('arms', { people: people.length, 'changes a minute': people.flat().length / people.length, 'none in 5 s %': share(5, (n) => !n), 'none in 10 s %': share(10, (n) => !n), 'three or more in 5 s %': share(5, (n) => n >= 3) })
 }
 
 interface Start { head: number; chest: number; hips: number; first: number; second: number; steps: number; seconds: number }
 /** One person and a ball that starts to move somewhere behind them. */
 function noticing(seed: number, age: number, angle: number): Start | undefined {
   const person = createPerson(seed, { age })
-  const mover = moves(createRig(measure(person)), person)
+  const rig = createRig(measure(person)), mover = moves(rig, person)
   const life = new Life(person, measure(person), { id: 'one', attention: 0.9 })
   let frame = mover.current
   const START = 3 * 60
@@ -93,7 +103,7 @@ function noticing(seed: number, age: number, angle: number): Start | undefined {
     const a = angle, r = 1.4
     const seen: Seen[] = [{ id: 'ball', at: [Math.sin(a) * r, 0.11, Math.cos(a) * r], velocity: moving ? [0.1, 0, 0] : [0, 0, 0], since: i < START ? 9 : (i - START) * TICK }]
     // before it moves nobody has anything to look at
-    frame = mover.advance(TICK, life.step(TICK, frame, i < START ? [] : seen))
+    frame = life.finish(TICK, rig, mover.advance(TICK, life.step(TICK, frame, i < START ? [] : seen)))
     const is = now(frame)
     if (i > START) for (const k of ['head', 'chest', 'hips'] as const) {
       speed[k] = wrap(is[k] - was[k]) / TICK
@@ -137,7 +147,7 @@ if (wanted.includes('together')) {
 }
 
 if (wanted.includes('floor')) {
-  const waiting = new Waiting(cast(0), true, undefined, here)
+  const waiting = new Waiting(cast(0), true, undefined, cast(0).map((m) => { const body = onPage(m.person); return fitted(body, outfitOf(body)) }), here)
   const taps: [number, number, number][] = [[20, -0.9, -1.3], [28, 1.1, 0.9], [36, 0, 0], [37, 1.4, -1], [46, -1.2, 1.2], [47.2, -0.4, -1.6], [60, 0.5, 1.5]]
   const moments: Moment[][] = waiting.people.map(() => [])
   for (let i = 0; i < 90 * 60; i++) {

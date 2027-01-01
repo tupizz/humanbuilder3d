@@ -1,147 +1,102 @@
-/** Which leg somebody rests on, for how long, and what feet and hands do when that changes. */
-import type { ArmRest, FreeFoot, Hand } from '../motion/ask.ts'
+/** Which leg carries: the learned wait says, and after a turn the feet are put in order first. */
+import type { FreeFoot } from '../motion/ask.ts'
 import type { Frame, Side } from '../motion/mover.ts'
-import { createChance, deg, ease, wrap, type Chance } from './chance.ts'
+import { createChance, deg, ease, Soft, wrap, type Chance } from './chance.ts'
+import type { Moment } from './wait.ts'
 
 export type Resting = 'even' | Side
 export interface StanceWish { left: number; sway: [number, number]; free?: FreeFoot }
 
-/** seconds spent even and on one leg, and the least of either */
-const EVEN = 24, LEG = 14, LEAST = 4
-/** seconds until a hand finds another place by itself */
-const HAND = 15
+/** seconds the feet need for themselves after a turn, and seconds on a leg before the other foot moves: from and to */
+const SETTLED = 5.6, LOADED = [0.35, 1.2] as const
+/** metres: nine of ten steps of people who wait are longer than 0.037, half of them than 0.08 */
+const WORTH = 0.05
 const other = (s: Side): Side => (s === 'l' ? 'r' : 'l')
 
+/** metres a recorded sway goes at most: further back the heels end, further forward the engine already stands 5 cm ahead of the ankles */
+const MOST = 0.03
+
 export class Stance {
-  resting: Resting = 'even'
-  why = 'arrived here'
-  arms: Record<Side, ArmRest>
+  /** a free foot was put somewhere in this tick */
+  stepped = false
   private readonly old: boolean
   private readonly pick: Chance
-  private readonly hands: Chance
-  private readonly drift: Chance
-  /** the hands that hang now come first: left, right, and those not in use */
-  private readonly grips: Hand[]
-  private left = 0.5
+  /** how much of the learned wait is in the legs, none on the way round */
+  private readonly learned = new Soft(1)
+  private round = false
   private from = 0.5
   private to = 0.5
-  private clock = 0
-  private crossing = 0
-  private wait: number
-  private fidget: number
+  private clock = SETTLED
+  private over?: Side
+  private held = 0
+  private loaded = 0.5
   private free?: FreeFoot
-  private placed = true
-  private slow: [number, number] = [0, 0]
-  private sway: [number, number] = [0, 0]
 
-  constructor(seed: number, id: string, age: number, grips: Hand[]) {
+  constructor(seed: number, id: string, age: number) {
     this.old = age > 65
-    this.grips = [...grips]
     this.pick = createChance(seed, `${id}/stance`)
-    this.hands = createChance(seed, `${id}/hands`)
-    this.drift = createChance(seed, `${id}/sway`)
-    const loose = this.hands.next()
-    this.arms = { l: { kind: 'side', loose }, r: { kind: 'side', loose: (loose + this.hands.range(0.3, 0.7)) % 1 } }
-    if (this.hands.chance(0.4)) this.arms[this.hands.chance(0.5) ? 'l' : 'r'].kind = 'front'
-    this.arms.l.hand = this.grips[0]
-    this.arms.r.hand = this.grips[1]
-    this.fidget = this.hands.long(HAND)
-    // somebody met in the middle of their wait: as likely on a leg as they are over a long time
-    if (this.pick.chance(this.old ? 0.1 : 0.42)) this.change(this.pick.chance(0.5) ? 'l' : 'r', 'the leg they rest on')
-    this.wait = this.crossing + Math.max(LEAST, this.pick.long(this.resting === 'even' ? EVEN : LEG) * this.pick.next())
   }
 
-  get tired() {
-    return this.clock >= this.wait
-  }
-
-  /** The weight goes over to the next rest. */
-  next() {
-    const { pick, resting } = this
-    if (resting === 'even') {
-      const leg = pick.chance(this.old ? 0.12 : 0.75)
-      const side = pick.chance(0.5) ? 'l' : 'r'
-      this.change(leg ? side : 'even', leg ? 'standing even had lasted enough' : 'the feet asked for a little change')
-    } else this.change(pick.chance(0.6) ? 'even' : other(resting), `the ${resting === 'l' ? 'left' : 'right'} leg had enough`)
-    for (const side of ['l', 'r'] as const) if (this.hands.chance(1 / 3)) this.moveHand(side)
-  }
-
-  /** A hand that has hung long enough moves. Returns true when it does. */
-  fidgets(): boolean {
-    if (this.fidget > 0) return false
-    this.fidget = this.hands.long(HAND)
-    this.moveHand(this.hands.chance(0.5) ? 'l' : 'r')
-    return true
-  }
-
-  /** Turned round, the foot that went first still points behind: the weight goes to the other one and it is brought round. */
-  settle(frame: Frame, face: number) {
-    const behind = (s: Side) => Math.abs(wrap(frame.step[s].heading - face))
-    const side: Side = behind('l') > behind('r') ? 'l' : 'r'
-    // having arrived, most people drop onto a leg even with both feet in place
-    const left = behind(side) >= 6 * deg
-    if (!left && !this.pick.chance(this.old ? 0.4 : 0.8)) return
-    this.change(other(side), left ? 'one foot was left behind by the turn' : 'they had come round and let themselves rest')
-    this.crossing = 0.8
-    if (this.old) this.wait = this.crossing + LEAST
+  get resting(): Resting {
+    return this.over ?? 'even'
   }
 
   /** On the way round nobody rests on a leg. */
   turning() {
-    if (this.resting !== 'even') this.change('even', 'turning round')
-    this.wait = Math.max(this.wait, this.clock + LEAST)
-  }
-
-  step(dt: number, frame: Frame): StanceWish {
-    this.clock += dt
-    this.fidget -= dt
-    this.left = this.from + (this.to - this.from) * ease(this.clock / this.crossing)
-    if (!this.placed && this.clock >= this.crossing && this.resting !== 'even') {
-      this.free = this.place(frame, this.resting)
-      this.placed = true
-    }
-    for (const k of [0, 1] as const) {
-      this.slow[k] += -0.5 * this.slow[k] * dt + Math.sqrt(dt) * this.drift.normal()
-      this.sway[k] += (this.slow[k] * 0.0035 - this.sway[k]) * 1.5 * dt
-    }
-    return { left: this.left, sway: [...this.sway], free: this.free }
-  }
-
-  private change(to: Resting, why: string) {
-    const { pick } = this
-    this.resting = to
-    this.why = why
-    this.from = this.left
-    this.to = to === 'even' ? pick.range(0.45, 0.55) : to === 'l' ? pick.range(0.84, 0.88) : pick.range(0.12, 0.16)
-    this.crossing = pick.range(1.2, 2.6)
-    this.clock = 0
+    this.round = true
+    this.from = this.to = 0.5
     this.free = undefined
-    this.placed = false
-    this.wait = this.crossing + Math.max(LEAST, pick.long(to === 'even' ? EVEN : LEG))
   }
 
-  /** Of a few places for the free foot, the one that brings the person back to where they began. */
-  private place(frame: Frame, over: Side): FreeFoot {
+  /** Turned round, the foot that went first still points behind: the weight goes to the other one and it is brought round. */
+  settle(frame: Frame, face: number): string {
+    this.round = false
+    const behind = (s: Side) => Math.abs(wrap(frame.step[s].heading - face))
+    const side: Side = behind('l') > behind('r') ? 'l' : 'r'
+    // having arrived, most people drop onto a leg even with both feet in place
+    const left = behind(side) >= 6 * deg
+    if (!left && !this.pick.chance(this.old ? 0.4 : 0.8)) return 'they had come round'
+    this.from = 0.5
+    this.to = other(side) === 'l' ? this.pick.range(0.84, 0.88) : this.pick.range(0.12, 0.16)
+    this.clock = 0
+    return left ? 'one foot was left behind by the turn' : 'they had come round and let themselves rest'
+  }
+
+  /** `stepping`: somebody beside has just moved a foot, so this one waits, even after a turn. `crowded`: they have just begun anything. */
+  step(dt: number, frame: Frame, now: Moment, crowded: boolean, stepping: boolean): StanceWish {
+    this.clock += dt
+    this.stepped = false
+    const settling = this.clock < SETTLED, share = this.learned.step(this.round || settling ? 0 : 1, dt)
+    const own = this.from + (this.to - this.from) * ease(this.clock / 0.8)
+    const left = own + (Math.min(0.87, Math.max(0.13, now.left)) - own) * share
+    const over: Side | undefined = this.round ? undefined : left > 0.74 ? 'l' : left < 0.26 ? 'r' : undefined
+    this.held = over && over === this.over ? this.held + dt : 0
+    if (over !== this.over) {
+      this.free = undefined
+      this.loaded = this.pick.range(...LOADED)
+    }
+    this.over = over
+    if (over && !this.free && this.held > this.loaded && !stepping && (settling || (now.steady && !crowded))) {
+      this.free = this.place(frame, over)
+      this.stepped = !!this.free
+    }
+    return { left, sway: [0, MOST * Math.tanh(now.ahead / MOST) * share], free: this.free }
+  }
+
+  /** Of a few places for the free foot that are worth a step, the one that brings the person back to where they began. */
+  private place(frame: Frame, over: Side): FreeFoot | undefined {
     const { pick } = this
-    const foot = frame.step[over], sin = Math.sin(foot.heading), cos = Math.cos(foot.heading)
+    const foot = frame.step[over], now = frame.step[other(over)], sin = Math.sin(foot.heading), cos = Math.cos(foot.heading)
     const aside = over === 'l' ? -1 : 1
     const width = Math.abs((frame.step.l.x - frame.step.r.x) * cos - (frame.step.l.z - frame.step.r.z) * sin)
     let best: FreeFoot | undefined, far = Infinity
-    for (let i = 0; i < 4; i++) {
-      const free = { ahead: pick.range(0.02, 0.09) * (pick.chance(0.5) ? 1 : -1), out: pick.range(0, 0.04), turn: pick.range(8, 20) * deg }
-      const x = foot.x + (cos * aside * width + sin * free.ahead) / 2, z = foot.z + (-sin * aside * width + cos * free.ahead) / 2
-      const away = Math.hypot(x, z)
+    for (let i = 0; i < 8; i++) {
+      const free = { ahead: pick.range(0.02, 0.12) * (pick.chance(0.5) ? 1 : -1), out: pick.range(0, 0.04), turn: pick.range(8, 20) * deg }
+      const dx = cos * aside * width + sin * free.ahead, dz = cos * free.ahead - sin * aside * width
+      if (Math.hypot(foot.x + dx - now.x, foot.z + dz - now.z) < WORTH) continue
+      const away = Math.hypot(foot.x + dx / 2, foot.z + dz / 2)
       if (away < far) (far = away), (best = free)
     }
-    return best!
-  }
-
-  private moveHand(side: Side) {
-    const { hands, arms } = this
-    const front = arms[side].kind === 'side' && arms[other(side)].kind === 'side' && hands.chance(0.4)
-    const at = side === 'l' ? 0 : 1, spare = this.grips.splice(2, 1)[0]
-    this.grips.push(this.grips[at])
-    this.grips[at] = spare
-    arms[side] = { kind: front ? 'front' : 'side', loose: (arms[other(side)].loose + hands.range(0.25, 0.75)) % 1, hand: spare }
+    return best
   }
 }

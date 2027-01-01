@@ -9,6 +9,7 @@ import { restJoints } from '../../../src/body/rig.ts'
 import { bone } from '../../../src/body/skeleton.ts'
 import { learnedSkin, MARK, readSkin } from '../../../src/body/skin.ts'
 import { atEase } from '../../../src/life/ease.ts'
+import type { JoinedPerson } from '../../../src/person/join.ts'
 import { learnedMeasures } from '../../../src/person/learned.ts'
 import { vertexNormals } from '../../../src/person/part.ts'
 import type { Person } from '../../../src/person/person.ts'
@@ -20,8 +21,11 @@ import type { Subject } from '../subject.ts'
 const file = (name: string) => readFileSync(new URL(`../../../src/body/data/${name}`, import.meta.url))
 export const DATA = await readSkin(file('person-2.bin')), FOLDS = await readFolds(file('folds-2.bin'))
 
-export function figure(person: Person) {
-  const asked = targets(person), body = solve(person, asked), measures = learnedMeasures(person, asked, body), joined = learnedSkin(DATA, body), rest = restJoints(measures)
+export const figure = (person: Person) => figureIn(person)
+
+/** With another skin than that of the body alone, as the page's own has the neck of its head. */
+export function figureIn(person: Person, skinOf?: JoinedPerson) {
+  const asked = targets(person), body = solve(person, asked), measures = learnedMeasures(person, asked, body), joined = skinOf ?? learnedSkin(DATA, body), rest = restJoints(measures)
   const live = new Float32Array(joined.positions.length), area = relaxed(joined.positions, joined.indices, rest, body.scale)
   const pose = (at: Pose, folds = true): { positions: Float32Array; world: World } => {
     const world = forward(rest, at)

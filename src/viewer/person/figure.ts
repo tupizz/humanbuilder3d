@@ -63,6 +63,8 @@ export interface Figure {
   goOn(face: Face): void
   /** makes the first squat or turn as cheap as the later ones, at the price of a moment now */
   prepare(): void
+  /** The same between the pictures. */
+  prepared(): Promise<void>
   /** how the clothes hang in the first pose, until they know how they move */
   hang(hung: Hung): void
   /** from here on the clothes go with the pose at next to no cost */
@@ -356,6 +358,7 @@ export function figure(built: Built, before?: Left): Figure {
       if (lines) look.skin.folds.value.set(lines.forehead, lines.frown, lines.eyes, lines.cheeks)
     },
     prepare: () => dressed?.prepare(),
+    prepared: async () => dressed?.prepared(),
     hang: (hung) => dressed?.hang(hung),
     wear(moves) {
       // they go over to what they learnt from how they lie now

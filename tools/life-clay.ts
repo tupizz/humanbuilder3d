@@ -1,24 +1,26 @@
-/** Clay pictures of several people at once, from Node, each on their own spot. */
+/** The ball and the film file for pictures of several people at once, from Node. */
 import { spawnSync } from 'node:child_process'
-import type { Frame } from '../src/motion/mover.ts'
-import type { Person } from '../src/person/person.ts'
+import { clothedSkin } from '../src/life/skin.ts'
+import { MARK } from '../src/body/skin.ts'
+import { vertexNormals } from '../src/person/part.ts'
+import type { Outfit } from '../src/clothes/outfit.ts'
+import { fit, type Fit } from '../src/life/touch.ts'
 import type { Picture, PreviewMesh } from './preview/raster.ts'
-import { clay, figure as body } from './preview/subjects/learned.ts'
+import type { Person } from '../src/person/person.ts'
+import { shaped } from './people.ts'
+import { DATA, figureIn, FOLDS, type Figure } from './preview/subjects/learned.ts'
+import type { Dressed } from './worn.ts'
 
-export interface Spot { x: number; z: number; turn: number }
+/** Somebody with the very body the page builds: two millimetres of difference in the skin are enough for their hands to lie another way. */
+export const onPage = (person: Person): Figure => figureIn(person, shaped(person).body)
 
-/** The skin of one person in a pose, turned and carried to their spot. */
-export function figure(person: Person, spot: Spot, shade = 1) {
-  const { pose } = body(person), sin = Math.sin(spot.turn), cos = Math.cos(spot.turn)
-  return (frame: Frame): PreviewMesh[] => {
-    const { positions } = pose(frame.pose)
-    for (let i = 0; i < positions.length; i += 3) {
-      const [x, z] = [positions[i], positions[i + 2]]
-      positions[i] = spot.x + x * cos + z * sin
-      positions[i + 2] = spot.z - x * sin + z * cos
-    }
-    return clay(positions).map((m) => ({ ...m, colors: m.colors!.map((c) => c * shade) }))
-  }
+export const fitted = ({ joined, rest, body }: Figure, outfit: Outfit): Fit => fit(rest, clothedSkin(joined, rest, FOLDS, body.scale, outfit))
+
+/** Somebody in their clothes, without the skin these hide. */
+export function clothed({ skin, shirt, trousers }: Dressed, outfit: Outfit): PreviewMesh[] {
+  const { indices, mark } = DATA.worn, seen = indices.filter((_, i) => { const t = (i / 3) | 0; return !outfit.hidden[t] && mark[t] !== MARK.hidden })
+  return ([[skin, seen, [0.52, 0.42, 0.36], vertexNormals(skin, indices)], [shirt, outfit.shirt.indices, [0.5, 0.52, 0.55]], [trousers, outfit.worn, [0.2, 0.23, 0.3]]] as const)
+    .map(([positions, indices, color, normals = vertexNormals(positions, indices)]) => ({ positions, normals, indices, colors: Float32Array.from(positions, (_, i) => color[i % 3]), edges: new Uint32Array() }))
 }
 
 export function ball(x: number, y: number, z: number, radius = 0.11): PreviewMesh {

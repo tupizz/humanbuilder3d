@@ -7,7 +7,7 @@ import { bone } from '../body/skeleton.ts'
 import { restAngles } from '../motion/arms.ts'
 import { footShape, planted } from '../motion/feet.ts'
 import { createRig, solve, type ArmGoal } from '../motion/solver.ts'
-import { traits } from '../motion/traits.ts'
+import { STANDS, traits } from '../motion/traits.ts'
 import { measure } from '../person/measure.ts'
 import { clamp, mix, type Person } from '../person/person.ts'
 import { createChance, deg } from './chance.ts'
@@ -28,11 +28,12 @@ export function atEase(person: Person): Angles {
     [loaded]: planted(foot, s * half, 0, 0, s * t.toeOut, 0),
     [free]: planted(foot, at.x, 0, at.z, -s * draw.range(8, 20) * deg, 0),
   } as Record<'l' | 'r', ReturnType<typeof planted>>
-  const share = 0.86
+  // most people have not much more than half their weight on one leg, few have nearly all of it
+  const share = 0.55 + 0.22 * createChance(person.seed, 'ease/load').next() ** 1.4
 
-  // the hip of the free leg hangs, the spine curves back past level and the chest turns away
-  const hang = s * 4.4 * deg * (person.age > 65 ? 0.7 : 1)
-  const spine = { side: hang * 1.95, twist: -hang * 0.6, flex: t.stoop * 0.55 * deg }
+  // the hip of the free leg hangs with the weight that is gone, the spine curves back past level and the chest turns away
+  const hang = s * 12 * (share - 0.5) * deg * (person.age > 65 ? 0.7 : 1)
+  const spine = { side: hang * 1.95, twist: -hang * 0.6, flex: (t.stoop * 0.55 - STANDS.back) * deg }
   const roll = hang - spine.side
 
   const wide = Math.max(m.breadth.hip / 2, m.breadth.waist / 2) + 0.035 - m.joints.shoulder[0]
@@ -47,7 +48,7 @@ export function atEase(person: Person): Angles {
     return a
   }
 
-  const over: [number, number] = [mix(at.x, s * half, share), mix(at.z, 0, share) + foot.ball * 0.45]
+  const over: [number, number] = [mix(at.x, s * half, share), mix(at.z, 0, share) + foot.ball * STANDS.over]
   const leg = (knee: number) => {
     const j = m.joints
     const thigh = Math.hypot(j.knee[0] - j.hip[0], j.knee[1] - j.hip[1], j.knee[2] - j.hip[2]), shin = Math.hypot(j.ankle[0] - j.knee[0], j.ankle[1] - j.knee[1], j.ankle[2] - j.knee[2])

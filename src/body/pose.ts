@@ -15,10 +15,12 @@ export interface World { position: Vec3[]; rotation: Quat[] }
 /** A pose of its own: whoever moves a person writes the next one into the same numbers. */
 export const copied = ({ rotations, translation }: Pose): Pose => ({ rotations: rotations.map((q) => [...q] as Pose['rotations'][number]), translation: [...translation] as Pose['translation'] })
 
-export function forward(rest: Vec3[], pose: Pose): World {
+const EVERY = BONES.map((_, i) => i)
+/** `only`: the bones that are asked for, each after the one it hangs from. */
+export function forward(rest: Vec3[], pose: Pose, only = EVERY): World {
   const position: Vec3[] = new Array(BONES.length)
   const rotation: Quat[] = new Array(BONES.length)
-  for (let i = 0; i < BONES.length; i++) {
+  for (const i of only) {
     const p = PARENTS[i]
     if (p < 0) {
       position[i] = [...rest[i]]
