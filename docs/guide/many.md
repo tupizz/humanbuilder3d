@@ -54,7 +54,8 @@ await people.prepare([next], { scene, clothes: ana.clothes })
 await people.change(ana, next)
 ```
 
-The new person keeps the clothes colors of the one they replace, so they are prepared with the same ones.
+The new person keeps the requested outfit, including pieces, patterns and color overrides.
+Pass `ana.clothes` to `prepare` so the same outfit is ready for `change`.
 
 With `scene`, the graphics card is prepared too, and nothing stops for a moment when they appear.
 The last three are kept, or as many as you ask for in one call, and each is used once.

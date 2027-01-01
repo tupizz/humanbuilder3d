@@ -118,4 +118,5 @@ await people.change(ana, {}, { shirt: 'navy' })
 
 This keeps the person and changes only the shirt, in the next picture.
 People in different colors share their shaders, so a new color compiles nothing.
-`ana.clothes` has the colors you asked for, and not those that the seed drew.
+`ana.clothes` keeps the outfit you requested, including the pieces, patterns and any color overrides.
+Read `ana.character.clothes` for the full outfit with the seed's default colors filled in.

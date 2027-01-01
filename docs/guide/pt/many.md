@@ -54,7 +54,8 @@ await people.prepare([next], { scene, clothes: ana.clothes })
 await people.change(ana, next)
 ```
 
-A pessoa nova fica com as cores de roupa de quem ela substitui, por isso é preparada com as mesmas.
+A nova pessoa mantém o conjunto que você pediu, com as peças, as estampas e as cores que escolheu.
+Passe `ana.clothes` a `prepare` para deixar esse conjunto pronto para `change`.
 
 Com `scene`, a placa de vídeo também fica preparada, e nada trava por um momento quando elas aparecem.
 As três últimas ficam guardadas, ou quantas você pedir em uma chamada, e cada uma é usada uma vez.

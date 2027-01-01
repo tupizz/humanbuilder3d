@@ -263,7 +263,7 @@ export class Human {
   get person(): Person { return this.worn.person }
   /** Whose body is drawn: `person`, or, while they follow a finger after `people.hold`, about who they are asked to become. */
   get shown(): Person { return this.drawn }
-  /** The colors that were asked for. */
+  /** The requested outfit, including pieces, patterns and color overrides. Read `human.character.clothes` for the full outfit with seed colors filled in. */
   get clothes(): Clothes { return this.worn.clothes }
   /**
    * All of them as they are now, for a file or a link: their name, body, clothes, what their face shows and what they go on doing. Where they stand, and a walk to some place, belong to the scene.

@@ -186,7 +186,7 @@ get shown(): Person;
 
 #### human.clothes
 
-The colors that were asked for.
+The requested outfit, including pieces, patterns and color overrides. Read `human.character.clothes` for the full outfit with seed colors filled in.
 
 ```ts signature
 get clothes(): Clothes;

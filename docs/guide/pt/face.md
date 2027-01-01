@@ -119,4 +119,5 @@ await people.change(ana, {}, { shirt: 'navy' })
 
 Isso mantém a pessoa e muda só a camisa, já no próximo quadro.
 Pessoas com cores diferentes usam os mesmos shaders, então uma cor nova não compila nada.
-`ana.clothes` tem as cores que você pediu, e não as que a seed sorteou.
+`ana.clothes` guarda o conjunto que você pediu, com as peças, as estampas e as cores que escolheu.
+Para ver o conjunto completo, inclusive as cores que a semente sorteou, leia `ana.character.clothes`.
