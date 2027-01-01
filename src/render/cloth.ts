@@ -1,7 +1,7 @@
 /** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
 import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionLocal, positionView, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3 } from 'three/tsl'
-import { SHOE_VERTICES } from '../body/shoe.ts'
+import { clothCoordinates, followSkin, footAxis } from '../clothes/fabric.ts'
 import { copied, forward, skinMatrices, type Pose, type World } from '../body/pose.ts'
 import { closeShirt, garmentLevels, layerLevels, reducedCloth } from '../clothes/levels.ts'
 import { PATTERNS, type PatternName } from '../character/lists.ts'
@@ -9,9 +9,8 @@ import { resizeShoes, type Layer } from '../clothes/footwear.ts'
 import { legOpening, neckFold } from '../clothes/finish.ts'
 import { underCollar } from '../clothes/layers.ts'
 import { separate, underShorts } from '../clothes/bend.ts'
-import { grainOf, grainPlanes, shoulderCourse, sleeves } from '../clothes/grain.ts'
 import { vertexNormals } from '../person/part.ts'
-import { at as joint, everyShare, type Garment } from '../clothes/drape.ts'
+import { everyShare, type Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, partOf, type Moves, type Part } from '../clothes/moves.ts'
 import { creased, tailoring, type Outfit } from '../clothes/outfit.ts'
 import { SHIRTS, TROUSERS } from '../clothes/colors.ts'
@@ -118,12 +117,9 @@ function stripe(coordinate: F, repeat: number, width: number, turns = 0) {
 const printIndex = () => uniform(0)
 const shoePrints = new WeakMap<THREE.MeshStandardNodeMaterial, { index: ReturnType<typeof printIndex>; axis: ReturnType<typeof printIndex> }>()
 
-function footAxis(geometry: THREE.BufferGeometry, original: boolean) {
+function axisOf(geometry: THREE.BufferGeometry, original: boolean) {
   const p = geometry.getAttribute('position')
-  let sum = 0
-  const first = original ? p.count - 2 * SHOE_VERTICES : 0
-  for (let i = first; i < p.count; i++) sum += Math.abs(p.getX(i))
-  return sum / (p.count - first)
+  return footAxis(p.count, i => p.getX(i), original)
 }
 
 function shoeAngle(p: V3, axis: F) {
@@ -144,7 +140,7 @@ export function printShoe(material: THREE.MeshStandardNodeMaterial, geometry: TH
   }
   if (print) {
     print.index.value = pattern ? PATTERNS.indexOf(pattern) + 1 : 0
-    if (pattern) print.axis.value = footAxis(geometry, true)
+    if (pattern) print.axis.value = axisOf(geometry, true)
   }
 }
 
@@ -261,25 +257,12 @@ function sheet(g: Garment, wornBy: Outfit, indices: Uint32Array, material: THREE
   geometry.setAttribute('position', position)
   geometry.setAttribute('normal', normal)
   geometry.setAttribute('rest', new THREE.BufferAttribute(new Float32Array(g.positions), 3))
-  const grain = grainOf(g, wornBy.rest, g === wornBy.shirt && wornBy.long, g === wornBy.trousers)
-  if (g === wornBy.trousers) for (let v = 0; v < count; v++) {
-    grain[v * 4 + 3] = 0.8 * THREE.MathUtils.smoothstep(g.positions[3 * v + 1] - wornBy.trousers.fork, -0.018, 0.018)
-  }
-  const armholes = g === wornBy.shirt && wornBy.long ? sleeves(g, wornBy.rest, grain) : undefined
+  const { grain, cut, armholes, course } = clothCoordinates(g, wornBy)
   const fibers = new THREE.BufferAttribute(grain, 4)
   if (armholes) fibers.setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('grain', fibers)
-  const course = grainPlanes(g.positions, grain, !!armholes)
   const plane = new THREE.BufferAttribute(course.planes, 4).setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('course', plane)
-  // The sleeve boundary is already in grain.z. Reuse its old channel for plaid.
-  const shoulder = wornBy.rest[joint('upperarm_l')]
-  const cut = new Float32Array(count * 3)
-  for (let v = 0; v < count; v++) {
-    cut[3 * v] = g.fromEdge[v]
-    if (g === wornBy.shirt) cut[3 * v + 1] = shoulderCourse(g.positions[3 * v + 1], g.positions[3 * v + 2], shoulder)
-    cut[3 * v + 2] = +(v < g.outer)
-  }
   geometry.setAttribute('cut', new THREE.BufferAttribute(cut, 3))
   boned(geometry, g.skinIndex, g.skinWeight)
   if (ontos.some((onto) => onto.length !== g.positions.length / 3)) throw new Error('The levels were made for clothes of another cut: run tools/levels/bake.ts again.')
@@ -358,7 +341,7 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton, wear: Wardrobe) {
   const stack = stacked(geometry, normalList === far ? [[close], [normalList]] : [[close], [normalList], [far]])
   const normal = new THREE.BufferAttribute(vertexNormals(rest, layer.lists[0]), 3)
   geometry.setAttribute('normal', normal)
-  if (layer.slot === 'shoes') axis.value = footAxis(geometry, false)
+  if (layer.slot === 'shoes') axis.value = axisOf(geometry, false)
   const mesh = new THREE.SkinnedMesh(geometry, material)
   mesh.name = layer.slot
   mesh.castShadow = mesh.receiveShadow = true
@@ -373,10 +356,7 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton, wear: Wardrobe) {
     mesh, positions: p, show: stack.show,
     follow(offset: Float32Array, original: Float32Array, now: Float32Array) {
       if (!layer.from) return
-      p.set(rest)
-      everyShare(layer.from, (v, b, w) => {
-        for (let j = b * 3; j < b * 3 + 3; j++) p[v * 3 + j % 3] += w * (now[j] - original[j] + offset[j])
-      })
+      followSkin(layer, p, offset, original, now)
       update()
     },
     reshape(original: Float32Array, now: Float32Array) {

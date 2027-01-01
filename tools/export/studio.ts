@@ -5,6 +5,8 @@ import { forward } from '../../src/body/pose.ts'
 import { grounded, POSES } from '../../src/body/poses.ts'
 import { BONES } from '../../src/body/skeleton.ts'
 import { clothesOf, personOf, readCharacter } from '../../src/character/character.ts'
+import { loadClothLevels } from '../../src/clothes/levels.ts'
+import { styleOf } from '../../src/clothes/style.ts'
 import { lying } from '../../src/clothes/moves.ts'
 import { outfit } from '../../src/clothes/outfit.ts'
 import { allowed, assets, curve } from '../../src/export/data.ts'
@@ -23,9 +25,10 @@ import { figure } from '../../src/viewer/person/figure.ts'
 
 const query = new URLSearchParams(location.search), file = '/out/pr/' + query.get('model')
 const sheet = readCharacter(await (await fetch(file + '.character.json')).text())
-const person = personOf(sheet), { body, base, plan, folds, cut, levels } = await assets()
+const person = personOf(sheet), { body, base, plan, folds, design, levels } = await assets()
 const shape = shapeWhole(body, base, plan, person), { measures } = shape, rest = exportJoints(shape)
-const worn = outfit(cut, shape.body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
+await loadClothLevels()
+const worn = outfit(design(styleOf(sheet.clothes)), shape.body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
 const whole = painted(body, plan, person, shape, hair.strands.head)
 const roots = {
   beard: rootOn({ ...plan, positions: whole.worn.positions }, hair.parts.beard),

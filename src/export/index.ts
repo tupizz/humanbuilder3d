@@ -8,8 +8,10 @@ import type { MoveName } from '../character/lists.ts'
 import { facing, fitter } from '../clothes/moves.ts'
 import { creased, outfit } from '../clothes/outfit.ts'
 import { buildHair } from '../hair/build.ts'
-import { reduced, thinned } from '../levels/thin.ts'
-import { vertexNormals } from '../person/part.ts'
+import { thinned } from '../levels/thin.ts'
+import { loadClothLevels, closeShirt, garmentLevels, reducedCloth } from '../clothes/levels.ts'
+import { styleOf } from '../clothes/style.ts'
+import { dressedSkin, finishFit } from './dress.ts'
 import { LAID, painted, rootOn, shapeWhole, underHair } from '../person/whole.ts'
 import { allowed, assets, copyright, curve } from './data.ts'
 import { face } from './face.ts'
@@ -65,9 +67,10 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   }
   if (unsupported.length) throw new RangeError(`The exporter cannot draw ${unsupported.join(', ')}.`)
   const person = personOf(character), colors = clothesOf(character)
-  const { body: data, plan, cut, base, levels, folds, credits } = await assets(), onto = levels[level - 1]
+  const { body: data, plan, design, base, levels, folds, credits } = await assets(), onto = levels[level - 1]
   const shape = shapeWhole(data, base, plan, person), { body, measures, scale } = shape
-  const worn = outfit(cut, body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
+  if (colors.pieces) await loadClothLevels()
+  const worn = outfit(design(styleOf(colors.pieces)), body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
   const roots = rootOn({ ...worn.shirt, positions: worn.shirt.positions.subarray(0, worn.shirt.outer * 3) }, hair.parts.head, LAID)
   const whole = painted(data, plan, person, shape, hair.strands.head)
   const rest = exportJoints(whole), clips = await motions(person, measures, selections, curve)
@@ -84,7 +87,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const world = forward(rest, pose), matrices = skinMatrices(rest, world)
   const offset = fold(folds, world, scale, new Float32Array(body.positions.length))
   relax(relaxed(body.positions, body.indices, rest, scale), body.positions, body.skinIndex, body.skinWeight, matrices, offset)
-  const positions = body.positions.map((v, i) => v + offset[i]), normals = vertexNormals(positions, body.indices)
+  const { positions, normals } = dressedSkin(body, worn, offset)
   const groups: number[][] = [[], [], []]
   data.worn.mark.forEach((mark, t) => {
     if (mark === MARK.hidden || plan.hidden[t] || worn.hidden[t]) return
@@ -96,15 +99,17 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const [bare, shoes, sole] = groups.map(g => onto ? thinned(g, onto.body) : Uint32Array.from(g))
   const surface = { positions, normals, skinIndex: body.skinIndex, skinWeight: body.skinWeight }
   doc.mesh('skin', [{ ...surface, indices: bare, ...skinPaint(whole.paint.body, positions), material: materials.skin }])
-  doc.mesh('shoes', [
+  if (shoes.length) doc.mesh('shoes', [
     { ...surface, indices: shoes, material: doc.material('Shoes', 0.7, linear(colors.shoes)) },
     { ...surface, indices: sole, material: doc.material('Soles', 0.8, linear(0xc9c6bf)) },
   ])
   const fitted = fitter(worn, body, measures)(pose, offset)
+  finishFit(worn, fitted, pose, world, matrices, clips.find(clip => clip.name === 'walk'))
+  const maps = garmentLevels(worn, levels.slice(0, level))
   for (const key of ['shirt', 'trousers'] as const) {
     const g = worn[key], shirt = key === 'shirt', name = shirt ? 'top' : 'bottom'
     const full = shirt ? g.indices : worn.worn
-    const indices = level ? reduced(g, full, levels.slice(0, level).map(o => o[key]))[level - 1] : full
+    const indices = level ? reducedCloth(g, full, maps[key], shirt && worn.long)[level - 1] : shirt ? closeShirt(worn) : full
     const positions = shirt ? fitted.subarray(0, g.positions.length) : fitted.subarray(worn.shirt.positions.length)
     const normals = new Float32Array(positions.length), uv = new Float32Array(positions.length / 3 * 2)
     facing(g)(positions, matrices, normals)
