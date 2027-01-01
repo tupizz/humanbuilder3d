@@ -343,10 +343,11 @@ export function shortsFall(g: Legs) {
           row[j] = Math.max(row[j], Math.abs(d))
         }
       }
-      // A raised hem leaves partial rows. Ease into the last full profile
-      // so a tiny change in the slice cannot throw the rim outwards.
+      // A raised hem leaves partial rows. A slice that misses the centre
+      // can still be 50 mm deep. Blend it into the last complete profile
+      // until there is enough cloth to measure the leg at this height.
       for (const row of rows) for (let j = 1; j <= last; j++) {
-        const cover = smooth(0.048, 0.052, row[j])
+        const cover = smooth(0.05, 0.08, row[j])
         row[j] = row[j - 1] + cover * (row[j] - row[j - 1])
       }
       for (let v = 0; v < g.outer; v++) {
