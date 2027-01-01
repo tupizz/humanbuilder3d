@@ -27,9 +27,15 @@ export const mixArm = (own: Arm, learned: Arm, t: number): Arm => {
   return out
 }
 
+/** How far the learned chest is turned from the hips. */
+const learnedTwist = (frame: Frame, upper: Upper, facing: number) => upper.trunk.twist - ((frame.angles.pelvis?.turn ?? 0) - facing)
 /** How far the chest is turned from the hips. */
-export const twistOf = (frame: Frame, upper: Upper, facing: number, taken: Taken): number =>
-  mix(frame.angles.spine?.twist ?? 0, upper.trunk.twist - ((frame.angles.pelvis?.turn ?? 0) - facing), taken.head)
+export const twistOf = (frame: Frame, upper: Upper, facing: number, taken: Taken): number => mix(frame.angles.spine?.twist ?? 0, learnedTwist(frame, upper, facing), taken.head)
+/** How far round the engine has the head from the learned one, radians. */
+export function apart(frame: Frame, upper: Upper, facing: number): number {
+  const { spine, neck, head } = frame.angles
+  return Math.abs(learnedTwist(frame, upper, facing) + upper.head.yaw - (spine?.twist ?? 0) - (neck?.twist ?? 0) - (head?.twist ?? 0))
+}
 
 export const lay = (rig: Rig, frame: Frame, upper: Upper, facing: number, taken: Taken, twist?: number): Frame => posed(rig, frame, laid(frame, upper, facing, taken, twist))
 

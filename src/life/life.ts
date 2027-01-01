@@ -10,7 +10,7 @@ import type { Measures } from '../person/measure.ts'
 import { clamp, type Person } from '../person/person.ts'
 import { Attend, feetHeading } from './attend.ts'
 import { createChance, deg, Soft, wrap, type Chance } from './chance.ts'
-import { lay, trunkOf, twistOf, withArms, type Upper } from './lay.ts'
+import { apart, lay, trunkOf, twistOf, withArms, type Upper } from './lay.ts'
 import { mannerOf, type Manner } from './manner.ts'
 import { Notice, type Seen } from './notice.ts'
 import type { Ball } from './shape.ts'
@@ -27,8 +27,10 @@ const STEPS = 1.3
 /** a small adjustment while nothing happens: how far a loose hand closes and bends, the trunk straightens, radians, and the hips shift, metres */
 const SMALL = { fist: 0.25, wrist: 0.16, turn: 0.12, trunk: 0.022, sway: 0.012 }
 
-/** Radians a second that the chest turns over the hips at most, and how fast it closes in, while a hand lies on a hip: the shirt goes with the chest, and would be drawn away under that hand. And both when none does. */
-const CHEST = { held: 8.5 * deg, closing: 5, free: 300 * deg, at: 60 }
+/** Radians a second that the chest turns over the hips at most, and how fast it closes in: while a hand lies on a hip, since the shirt goes with the chest and would be drawn away under that hand; of whoever stands, with the hips and what they do together, no faster than the recorded people; and on the way round. */
+const CHEST = { held: { most: 8.5 * deg, closing: 5 }, stands: { most: 55 * deg, closing: 12 }, goes: { most: 300 * deg, closing: 60 } }
+/** Seconds in which a look goes over to somebody's own or back: at least, and for every radian that the head then has to go, so that it does not outrun the recorded ones. */
+const LOOK = { least: 0.5, round: 0.0123 / deg }
 /** how much a leg that swings draws at the shirt over the hip, of what a trunk that bends does */
 const SWINGS = 0.25
 
@@ -60,11 +62,15 @@ export class Life {
   private arm?: { l: Arm; r: Arm }
   /** how much of the learned wait shows in trunk, look and arms */
   private readonly trunk = new Soft(1)
-  private readonly look = new Soft(1, 0.5)
+  private readonly look = new Soft(1, LOOK.least)
+  /** how far the engine has the head from where the learned wait has it, radians */
+  private apart = 0
   private readonly arms = new Soft(1)
   /** how far the chest was turned in the tick before, and how trunk and legs were bent */
   private twist?: number
   private bent: number[] = []
+  /** which way the hips were turned then */
+  private hips = 0
   /** the way the learned back takes for straight ahead */
   private readonly facing = new Soft(0)
   /** how far trunk and arms take the centre of mass from where the engine had it, metres to the left and ahead of the feet */
@@ -160,7 +166,7 @@ export class Life {
     this.trunk.step(still, dt)
     // arms that lie on each other come apart before the engine has them
     this.arms.step(wait.holding ? 1 : still, dt)
-    this.look.step(attend.busy ? 0 : still, dt)
+    this.look.step(attend.busy ? 0 : still, dt, Math.max(LOOK.least, LOOK.round * this.apart))
 
     this.breath.phase += dt * this.breath.rate
     if (this.breath.phase >= 1) this.breath = { phase: this.breath.phase - 1, depth: this.lungs.range(0.85, 1.15), rate: this.breaths * this.lungs.range(0.9, 1.1) }
@@ -204,6 +210,7 @@ export class Life {
     const small = this.adjusting, { trunk } = this.moment.upper, upper = { ...this.moment.upper, trunk: { ...trunk, flex: trunk.flex - SMALL.trunk * small } }
     const hang = (arm: Arm, own: Hand, by: number): Arm => ({ ...arm, wrist: own.wrist! + SMALL.wrist * by, deviation: own.deviation, pronation: own.turn! + SMALL.turn * by, fist: SMALL.fist * by + 0.06 + 0.4 * own.curl + 0.1 * Math.min(1, (arm.elbow ?? 0) / 1.4) })
     const own = { ...upper, l: hang(upper.l, l, this.small.side === 'l' ? small : 0), r: hang(upper.r, r, this.small.side === 'r' ? small : 0) }, twist = this.turned(twistOf(frame, own, facing, taken), frame, own, dt)
+    this.apart = apart(frame, own, facing)
     this.learn()
     const arms = (this.arm = (this.unseen ? undefined : this.touch?.free(trunkOf(rig, frame, own, facing, taken, twist), own.l, own.r, hold, dt, near)) ?? own)
     const done = lay(rig, frame, { ...upper, l: arms.l, r: arms.r }, facing, taken, twist)
@@ -216,13 +223,15 @@ export class Life {
   }
 
   /** The chest goes round slowly while a hand lies on a hip, and slower still while trunk or legs draw at the shirt too; head and neck make up for it. */
-  private turned(to: number, { angles }: Frame, { trunk }: Upper, dt: number): number {
+  private turned(to: number, { angles, state }: Frame, { trunk }: Upper, dt: number): number {
     const { l, r } = this.moment.hold, held = Math.max(l.hip, r.hip), was = this.bent
+    const turn = angles.pelvis?.turn ?? 0, hips = state === 'stand' ? wrap(turn - this.hips) * (1 - held) : 0
+    this.hips = turn
     this.bent = [(angles.spine?.flex ?? 0) + trunk.flex * this.trunk.value, trunk.side, ...[angles.l, angles.r].flatMap((side) => [side?.leg?.flex ?? 0, side?.leg?.abd ?? 0].map((v) => v * SWINGS))]
-    if (!held || this.twist === undefined) return (this.twist = to)
-    const bends = Math.hypot(...this.bent.map((v, i) => v - was[i])) / dt, slow = Math.sqrt(Math.max(CHEST.held ** 2 - bends ** 2, deg ** 2))
-    const most = slow ** held * CHEST.free ** (1 - held) * dt, share = Math.min(1, CHEST.closing ** held * CHEST.at ** (1 - held) * dt)
-    return (this.twist += clamp((to - this.twist) * share, -most, most))
+    if (this.twist === undefined) return (this.twist = to)
+    const bends = Math.hypot(...this.bent.map((v, i) => v - was[i])) / dt, slow = Math.sqrt(Math.max(CHEST.held.most ** 2 - bends ** 2, deg ** 2)), loose = CHEST[state === 'stand' ? 'stands' : 'goes']
+    const most = slow ** held * loose.most ** (1 - held) * dt, share = Math.min(1, CHEST.held.closing ** held * loose.closing ** (1 - held) * dt)
+    return (this.twist += clamp((to - this.twist) * share, -most - hips, most - hips))
   }
 
   /** A leg that swings out in a turn meets the arm the engine lets hang. */

@@ -34,8 +34,9 @@ export class Soft {
     this.value = value
     this.pace = 6 / seconds
   }
-  step(to: number, dt: number): number {
-    const w = this.pace, gap = this.value - to, pull = this.speed + w * gap, fade = Math.exp(-w * dt)
+  /** `seconds`: how long it takes now, if not as long as ever. */
+  step(to: number, dt: number, seconds?: number): number {
+    const w = seconds ? 6 / seconds : this.pace, gap = this.value - to, pull = this.speed + w * gap, fade = Math.exp(-w * dt)
     this.speed = (this.speed - w * pull * dt) * fade
     return (this.value = to + (gap + pull * dt) * fade)
   }
