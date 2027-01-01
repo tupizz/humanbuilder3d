@@ -50,9 +50,14 @@ if (sheet.mood) {
   original.express(expressionOf(name, strength), (mood.lids ?? 0) * strength, { forehead: 0, frown: 0, eyes: 0, cheeks: 0, ...mood.lines })
 }
 
-const model = await new GLTFLoader().loadAsync(file + '.glb')
+const wardrobe = query.has('wardrobe')
+const model = await new GLTFLoader().loadAsync(file + (wardrobe ? '-close-stand.glb' : '.glb'))
 const before = query.has('before') ? await new GLTFLoader().loadAsync(file.replace('/pr/', '/before/') + '.glb') : undefined
 const stage = await createStage(document.querySelector('canvas')!, { forceWebGL: true, time: 0 })
+if (wardrobe) {
+  await stage.renderer.setAnimationLoop(null)
+  for (const lamp of stage.scene.children) if (lamp instanceof THREE.DirectionalLight && lamp.castShadow) lamp.shadow.mapSize.set(512, 512)
+}
 stage.scene.add(original.object)
 for (const glb of before ? [before, model] : [model]) {
   stage.scene.add(glb.scene)
@@ -64,6 +69,10 @@ const mixer = new THREE.AnimationMixer(model.scene)
 const previous = before && new THREE.AnimationMixer(before.scene)
 const lay = lying(worn, shape.body, measures, folds, whole.scale)
 const [walk] = await motions(person, measures, requested(await allowed(), sheet.move?.name === 'walk' ? sheet.move : { name: 'walk' }, []).selections, curve)
+if (wardrobe) {
+  const { views } = await import('./views.ts')
+  Object.assign(window, { wardrobe: views(file, stage, original, model, measures, rest, worn, walk, lay) })
+}
 const pause = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 async function show(picture: string, exported: boolean) {
   const shoulder = picture === 'shoulder' || picture === 'nape'

@@ -16,6 +16,13 @@ import { cc0Walk } from '../../src/motion/moves.ts'
 import { createRig } from '../../src/motion/solver.ts'
 import { measure } from '../../src/person/measure.ts'
 
+// --page takes the names produced by wardrobe.ts and never reads out/before.
+if (process.argv[2] === '--page') {
+  const { comparePage } = await import('./page.ts')
+  await comparePage(process.argv.slice(3), true)
+  process.exit(0)
+}
+
 const hz = 60, cycles = 3
 const sheet = readCharacter(readFileSync('out/pr/stand.character.json', 'utf8'))
 const person = personOf(sheet), m = measure(person), rest = restJoints(m)
