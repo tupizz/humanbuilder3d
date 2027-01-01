@@ -27,7 +27,10 @@ export function layers({ joined, rest }: Body, style: Style): Layers {
     const hose = cut(region, (a) => a.reduce((s, [v, w]) => s + w * (p[v * 3 + 1] - from(v)), 0))
     pattern = cut(hose, (a) => top - a.reduce((s, [v, w]) => s + w * p[v * 3 + 1], 0))
   }
-  const covered = (v: number) => v >= first ? style.shoe !== 'plain' : p[v * 3 + 1] < (sock ? top - 0.009 : boot && !style.short ? shaft - 0.008 : 0)
+  // On the far shin, shortening the skin at a low cuff can lift the
+  // cut edge above the sock. Keep the ankle row under the knit.
+  const overlap = style.short && style.sock === 'low' ? 0.055 : 0.009
+  const covered = (v: number) => v >= first ? style.shoe !== 'plain' : p[v * 3 + 1] < (sock ? top - overlap : boot && !style.short ? shaft - 0.008 : 0)
   const hidden = Uint8Array.from({ length: indices.length / 3 }, (_, t) => +(covered(indices[3 * t]) && covered(indices[3 * t + 1]) && covered(indices[3 * t + 2])))
   return { style, sock: pattern, hidden }
 }
