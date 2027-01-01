@@ -46,7 +46,7 @@ export function createMaking(hero: HTMLElement) {
   slide(0, 0)
   void hero.offsetWidth
   go('files', 0)
-  const said = hero.querySelector<HTMLElement>('.said')!
+  const said = hero.querySelector<HTMLElement>('[role=status]')!
   said.textContent = said.dataset.making!
   return {
     progress({ part, share }: { part: Part; share: number }): void {

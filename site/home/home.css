@@ -11,7 +11,7 @@ html:has(> .home) { scroll-padding-top: 0; }
 .home .bar .name { display: grid; place-items: center; height: 44px; }
 .home .bar nav > * { color: inherit; }
 .home .bar a:hover { text-decoration: underline; }
-.home :focus-visible { border-radius: 999px; }
+.home :is(a, button, input, summary):focus-visible { border-radius: 999px; }
 
 /* ---- the first screen, and the one below it: the same person, and what changes them comes up from under the cast */
 .hero { --panel: 232px; --c: min(100svh - clamp(88px, 14svh, 148px), 200vw); --band: calc(100svh - var(--c)); --letters: 64px; --tall: 44%; --free: 96px; position: relative; background: var(--field); color: var(--words); }
