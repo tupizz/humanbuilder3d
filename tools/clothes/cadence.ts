@@ -9,7 +9,7 @@ import { box, models, panel, type Combination } from './steps.ts'
 
 export const scenes = ['crouch', 'box', 'up', 'down', 'run'] as const
 export type Scene = typeof scenes[number]
-export const cadences = { '60': [1], '30': [2], '20': [3], irregular: [1, 2, 3] }
+export const cadences = { '60': [1], '30': [2], '20': [3], '10': [6], pause: [15], irregular: [1, 2, 3] }
 export type Rate = keyof typeof cadences
 
 export async function play(people: People, seed: number, cut: Combination, scene: Scene, rate: Rate,

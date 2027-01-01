@@ -224,8 +224,7 @@ export class Human {
         },
         tick() {
           human.mind.wear(dressed.lap)
-          const cut = dressed.outfit
-          human.mind.tick(cut && (cut.long || cut.ankle[0] < 0))
+          human.mind.tick()
           turn()
         },
         draw(share, seconds, camera) {

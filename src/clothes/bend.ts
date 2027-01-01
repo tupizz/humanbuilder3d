@@ -13,43 +13,6 @@ const unit = (x: number, y: number, z: number) => {
   return [x / n, y / n, z / n]
 }
 
-export interface Slide { valid: boolean; moving: boolean }
-
-// A panel stores only its own last fit relative to the pelvis. Learning,
-// previews and finishing passes all act on a separate drawing buffer.
-export function sliding(shirt: Tee, hem: number, slide: Slide) {
-  const panel: number[] = []
-  for (let v = 0; v < shirt.outer; v++) {
-    if (shirt.arm[v] < 0.45 && shirt.positions[3 * v + 1] < hem + 0.5) panel.push(3 * v)
-  }
-  const last = new Float32Array(3 * panel.length)
-  return (cloth: Float32Array, J: Vec3[], clear?: (i: number) => number) => {
-    const root = J[pelvis], next = slide.valid
-    slide.moving = false
-    const limit = (i: number, v: number, travel: number) => {
-      const dx = cloth[i] - root[0] - last[v], dy = cloth[i + 1] - root[1] - last[v + 1], dz = cloth[i + 2] - root[2] - last[v + 2]
-      const length = Math.sqrt(dx * dx + dy * dy + dz * dz)
-      if (length <= travel) return
-      slide.moving = true
-      const t = travel / length
-      cloth[i] = root[0] + last[v] + t * dx
-      cloth[i + 1] = root[1] + last[v + 1] + t * dy
-      cloth[i + 2] = root[2] + last[v + 2] + t * dz
-    }
-    for (let j = 0; j < panel.length; j++) {
-      const i = panel[j], v = 3 * j
-      if (next) limit(i, v, 0.026)
-      // The correction over a wide leg counts towards the same step.
-      const budget = clear?.(i)
-      if (budget && next) limit(i, v, budget)
-      last[v] = cloth[i] - root[0]
-      last[v + 1] = cloth[i + 1] - root[1]
-      last[v + 2] = cloth[i + 2] - root[2]
-    }
-    slide.valid = true
-  }
-}
-
 export function lapFit(shirt: Tee, trousers: Legs, hem: number, rest: Vec3[], short: boolean) {
   const lower = trousers.positions, upper = shirt.positions, hip = rest[left][1]
   const thigh = hip - rest[at('calf_l')][1], waist: number[] = [], inseam: number[] = []
@@ -217,17 +180,14 @@ export function lapSupport(J: Vec3[]) {
 
 /** In a two-legged squat the lower panel follows a tangent to the lap.
  * A quadratic turns from that tangent back to the shirt at the chest. */
-export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolean, sequence: boolean) {
-  const panel: number[] = [], chest: number[] = [], edge = new Float32Array(shirt.outer).fill(1)
+export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolean) {
+  const panel: number[] = [], chest: number[] = []
   for (let v = 0; v < shirt.outer; v++) {
     const i = v * 3, x = shirt.positions[i], h = shirt.positions[i + 1] - hem, z = shirt.positions[i + 2]
     if (Math.abs(h - 0.435) < 0.03 && z > 0 && Math.abs(x) < 0.06) chest.push(i)
     const w = smooth(0.46, 0.33, h) * smooth(-0.068, 0.085, z) * smooth(0.4, 0.1, shirt.arm[v])
     const underArm = smooth(0.21, 0.34, h) * smooth(0.065, 0.14, Math.abs(x))
-    if (w) {
-      panel.push(i, w, x, h, underArm)
-      edge[v] = h
-    }
+    if (w) panel.push(i, w, x, h, underArm)
   }
   return (high: Float32Array, low: Float32Array, J: Vec3[], lap: ReturnType<typeof lapSupport>) => {
     const L = J[left], R = J[right], K = J[at('calf_l')], Q = J[at('calf_r')]
@@ -250,8 +210,8 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     const ahead = Math.min(dot(sub(K, L), forward), dot(sub(Q, R), forward))
     const brush = short ? lap.brush * smooth(0.02, 0.08, ahead) * smooth(-0.96, -0.87, lean) * smooth(-0.32, -0.46, lean) : 0
     const contact = Math.max(resting, brush)
-    const moving = sequence ? (short ? lap.brush : smooth(0.08, 0.60, weight)) * smooth(0.025, 0.105, ahead) * smooth(-0.92, -0.76, lean) * smooth(0.16, 0, lean) : 0
-    if (!weight && !contact && !moving) return
+    const rim = (short ? lap.brush : smooth(0.08, 0.60, weight)) * smooth(0.025, 0.105, ahead) * smooth(-0.92, -0.76, lean) * smooth(0.16, 0, lean)
+    if (!weight && !contact && !rim) return
     if (!chest.length) return
     const project = (p: Float32Array, i: number, a: Vec3) => (p[i] - origin[0]) * a[0] + (p[i + 1] - origin[1]) * a[1] + (p[i + 2] - origin[2]) * a[2]
     const height = chest.reduce((sum, i) => sum + project(high, i, up), 0) / chest.length
@@ -272,7 +232,7 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     const support = new Float64Array(4), surface: number[] = [], raised: number[] = []
     for (let i = 0; i < trousers.outer * 3; i += 3) {
       const x = Math.abs(project(low, i, axis)), s = project(low, i, along)
-      if (moving && s > 0.08 && s < 0.4) raised.push(project(low, i, axis), s, project(low, i, up))
+      if (rim && s > 0.08 && s < 0.4) raised.push(project(low, i, axis), s, project(low, i, up))
       if (s < 0.155) continue
       if (s < 0.38) surface.push(project(low, i, axis), s, project(low, i, up))
       if (x < side - 0.05) continue
@@ -283,23 +243,20 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
         support[2 + end] = Math.max(support[2 + end], z)
       }
     }
-    // The hanging edge reaches nearer the hip than the settled panel.
-    // Test its actual position after sliding, without advancing the clock
-    // or letting the displaced edge outrun the rest of the panel.
-    const clear = (i: number, h: number, slide: boolean) => {
+    // The hem can meet a raised thigh closer to the hip than the rest of
+    // the panel. Check that smaller patch after lifting the whole panel.
+    const clear = (i: number, points: number[], nearHip: boolean, share: number) => {
       const a = project(high, i, axis), b = project(high, i, along), c = project(high, i, up)
-      const start = slide ? 0.05 : 0.125, low = slide ? 0.03 : 0.04
-      if (b < start || c < low) return 0
-      const points = slide ? raised : surface, margin = slide ? (short ? 0.008 : 0.005) : 0.007 + 0.002 * brush
+      const start = nearHip ? 0.05 : 0.125, low = nearHip ? 0.03 : 0.04
+      if (b < start || c < low) return
+      const margin = nearHip ? (short ? 0.008 : 0.005) : 0.007 + 0.002 * brush
       let push = 0
       for (let k = 0; k < points.length; k += 3) {
-        const d = points[k + 2] + margin - c - (slide && !short ? 24 : 17) * ((points[k] - a) ** 2 + (points[k + 1] - b) ** 2)
+        const d = points[k + 2] + margin - c - (nearHip && !short ? 24 : 17) * ((points[k] - a) ** 2 + (points[k + 1] - b) ** 2)
         push = Math.max(push, d)
       }
-      const share = slide ? moving * (short ? 1 : smooth(0.42, 0.52, -along[1])) * smooth(0.16, 0.09, h) : contact
-      const by = Math.min(slide ? 0.032 : 0.025, push) * share * smooth(start, start + 0.055, b) * smooth(low, slide ? 0.07 : 0.09, c)
+      const by = Math.min(nearHip ? 0.032 : 0.025, push) * share * smooth(start, start + 0.055, b) * smooth(low, nearHip ? 0.07 : 0.09, c)
       for (let k = 0; k < 3; k++) high[i + k] += by * up[k]
-      return by
     }
     // Preserve the arm clearance already fitted beside the chest when
     // the elbow hangs directly below the shoulder.
@@ -340,16 +297,8 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
         const amount = (k === 1 ? lap.drop : lap.reach) * (1 - pinned) + bend * pinned
         high[i + k] += amount * w * (1 - hold) * (origin[k] + axis[k] * spread + along[k] * s + up[k] * (y + lift) - high[i + k])
       }
-      if (contact && h < 0.2) clear(i, h, false)
-    }
-    if (moving) return (i: number) => {
-      const h = edge[i / 3]
-      if (h >= 0.16) return 0
-      clear(i, h, true)
-      // The wide leg can release the lower rows all at once as the
-      // knee drops. Ease both arrival and release over the same patch.
-      if (short) return 0.026 - 0.0148 * moving * smooth(0.16, 0.09, h)
-      return 0
+      if (contact && h < 0.2) clear(i, surface, false, contact)
+      if (rim && h < 0.16) clear(i, raised, true, rim * (short ? 1 : smooth(0.42, 0.52, -along[1])) * smooth(0.16, 0.09, h))
     }
   }
 }
