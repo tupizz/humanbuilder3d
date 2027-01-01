@@ -1,7 +1,7 @@
 /** The living person of the start, made with the library as anybody would: only its public names are used. */
 import { changePerson, clothesOf, createStudio, describe, People, personOf, weigh, weightLimits, type Clothes, type Human, type Studio } from 'humanbuilder3d/three'
 import { programFrom } from '../code.ts'
-import { drawn, fewerPixels, restOutOfSight } from '../ease.ts'
+import { drawn, pixelsOf, restOutOfSight } from '../ease.ts'
 import { paint } from '../paint.ts'
 import { createBackdrop } from './backdrop.ts'
 import { CAST, linkOf, type Said } from './cast.ts'
@@ -36,22 +36,38 @@ export function meet(human: Human, people: People, { camera }: Studio): void {
 const portuguese = document.documentElement.lang === 'pt-BR'
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
-export async function open(hero: HTMLElement, progress: Progress): Promise<() => void> {
+/** `fail` hears of what ends the scene later than this promise does. Once `end` is aborted nothing here works any more, whatever it was in the middle of. */
+export async function open(hero: HTMLElement, { progress, fail, end }: { progress: Progress; fail: (why: unknown) => void; end: AbortSignal }): Promise<() => void> {
   const canvas = hero.querySelector('canvas')!, studio = await createStudio(canvas, { forceWebGL: location.search.includes('gl=1') }), { renderer, camera, scene, controls } = studio
+  let people: People | undefined
+  const close = () => { people?.dispose(); studio.dispose() }
+  if (end.aborted) close()
+  end.throwIfAborted()
+  end.addEventListener('abort', close, { once: true })
+  // a browser may take the graphics card away, from a page that lay open for long or because of another one
+  const lost = renderer.onDeviceLost
+  renderer.onDeviceLost = (info) => {
+    lost.call(renderer, info)
+    fail(new Error(`The graphics card was taken away: ${info.message}`))
+  }
   // for whoever measures the page, as in the demo
   Object.assign(window, { PERSONVIEW: { stage: studio } })
   controls.enableZoom = false
-  // dark hair before a light word shows points of it with one pixel to one; whoever's graphics card is slow gives some back, as `fewerPixels` finds out
-  renderer.setPixelRatio(Math.max(2, renderer.getPixelRatio()))
+  // dark hair before a light word shows points of it with one pixel to one
+  const pixels = pixelsOf(canvas, studio, 2)
+  end.addEventListener('abort', pixels.end, { once: true })
   // a finger that goes up or down over the person moves the page, and one that goes aside turns them
   canvas.style.touchAction = 'pan-y'
-  const backdrop = createBackdrop(canvas, studio)
-  const people = await People.create({ renderer, camera, hold: true, progress: ({ share }) => progress({ part: 'files', share }) })
+  people = await People.create({ renderer, camera, hold: true, progress: ({ share }) => progress({ part: 'files', share }) })
+  if (end.aborted) people.dispose()
+  end.throwIfAborted()
   scene.add(people.object)
 
   // whoever was chosen while the page loaded is the one who comes
   const chosen = () => CAST.find(({ id }) => id === hero.querySelector<HTMLInputElement>('.cast :checked')!.value)!
   let star = chosen(), said: Said = {}, clothes: Clothes = clothesOf(star.character), person = personOf(star.character), walks = false
+  // from here on the color and the name in the scene are those of the page, whoever is chosen and whoever stands there
+  hero.querySelector('.cast')!.addEventListener('change', createBackdrop(canvas, studio), { signal: end })
   await people.prepare([person], { scene, clothes, sooner: true, progress: ({ share }) => progress({ part: 'people', share }) })
   const human: Human = await people.add(person, { clothes })
   // a finger may come as soon as the picture of the wait is gone
@@ -172,7 +188,11 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   let asked = 0, coming = false
   const follow = async () => {
     const next = person
-    await people.change(human, next, clothes)
+    try {
+      await people.change(human, next, clothes)
+    } catch (why) {
+      return fail(why)
+    }
     // a newer wish came first
     if (person !== next) return
     shown = next
@@ -203,11 +223,11 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     // back on the first screen they are framed for the height they have now
     measure()
     tell()
+    // whoever is on their way comes first as they are, and then goes after the finger: begun anew with every step of it, they would never be there. They may be the one who is made ahead, so that goes on too
+    if (coming) return
     // the body under the finger goes before anybody who may come later
     preparing.abort()
     clearTimeout(soon)
-    // whoever is on their way comes first as they are, and then goes after the finger: begun anew with every step of it, they would never be there
-    if (coming) return
     soon = window.setTimeout(() => void ahead(), 1200)
     void follow()
   }
@@ -243,16 +263,21 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     measure()
     if (walks) walk.click()
     else tell()
-    backdrop()
     const mine = ++asked, first = person
     coming = true
-    await people.change(human, first, clothes).catch((why) => console.error(why))
+    try {
+      await people.change(human, first, clothes)
+    } catch (why) {
+      // the one before them is still there, under the name of another
+      return fail(why)
+    }
     if (mine !== asked) return
     shown = first
     mark()
     coming = false
     if (person !== first) {
       // the finger was on them before they came: their picture goes when their body is as it was asked for, or nearly
+      preparing.abort()
       void follow()
       for (const until = performance.now() + 500; human.shown === first && mine === asked && performance.now() < until; ) await new Promise(requestAnimationFrame)
     }
@@ -263,16 +288,18 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     if (walks) void say()
     settle()
   }
-  hero.querySelector('.cast')!.addEventListener('change', () => void pick())
+  hero.querySelector('.cast')!.addEventListener('change', () => void pick(), { signal: end })
+  end.addEventListener('abort', () => { asked++; canvas.removeAttribute('tabindex') }, { once: true })
+  // somebody else was chosen while this one was made: their picture stays, and this one is never seen
+  if (star !== chosen()) root.classList.add('changing')
   return () => {
     live = true
     canvas.tabIndex = 0
-    restOutOfSight(canvas, studio)
-    fewerPixels(studio)
+    end.addEventListener('abort', restOutOfSight(canvas, studio), { once: true })
+    pixels.ease()
     tell()
     human.look(null)
     createGaze(hero, canvas, studio, human, () => tall)
-    // somebody else was chosen while this one was made
     if (star !== chosen()) return void pick()
     // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then,
     // but the one here learns to move first

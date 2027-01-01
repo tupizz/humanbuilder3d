@@ -17,14 +17,21 @@ addEventListener('scroll', () => root.classList.add('down'), { once: true, passi
 const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!
 hero.addEventListener('change', () => (theme.content = getComputedStyle(root).getPropertyValue('--field')))
 
+/** Now the line is free: everybody of the cast is there before they are asked for. */
+const rest = () => { for (const image of hero.querySelectorAll<HTMLImageElement>('.figure img[loading]')) image.loading = 'eager' }
+
 // after the first picture is on the screen
 requestAnimationFrame(() => setTimeout(async () => {
   soon()
   making.progress({ part: 'files', share: 0 })
-  const enough = setTimeout(() => void making.done().then(settle), LIMIT)
+  const enough = setTimeout(() => void making.done().then(settle), LIMIT), end = new AbortController()
+  let fail!: (why: unknown) => void
+  /** Ends in an error when the scene does, also long after it came. */
+  const broken = new Promise<never>((_, no) => (fail = no))
+  broken.catch(() => {})
   try {
     const { open } = await import('./scene.ts')
-    const show = await Promise.race([open(hero, making.progress), making.patience()])
+    const show = await Promise.race([open(hero, { progress: making.progress, fail, end: end.signal }), making.patience(), broken])
     clearTimeout(enough)
     // the picture is finished while the person comes in over it
     root.classList.add('shown')
@@ -36,19 +43,24 @@ requestAnimationFrame(() => setTimeout(async () => {
     making.ended(true)
     panel.inert = false
     Object.assign(window, { SHOWN: performance.now() })
+    rest()
+    await broken
   } catch (why) {
     clearTimeout(enough)
+    // what still stands there is behind the picture from now on, and nothing is drawn or made for it any more
+    root.classList.remove('shown', 'gone', 'changing')
+    end.abort(why)
+    panel.inert = true
     await making.done()
     settle()
     making.ended(false)
     // the pictures of the cast still change, and what needs the scene goes
-    root.classList.remove('moves', 'shown', 'gone', 'changing')
+    root.classList.remove('moves')
     failed.hidden = false
     failed.querySelector('button')!.onclick = () => location.reload()
     console.error(why)
+    rest()
   }
-  // now the line is free: everybody of the cast is there before they are asked for
-  for (const image of hero.querySelectorAll<HTMLImageElement>('.figure img[loading]')) image.loading = 'eager'
 }))
 
 // films play while somebody can see them, and stand still for whoever asked for less movement
