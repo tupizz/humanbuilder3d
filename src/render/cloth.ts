@@ -549,6 +549,9 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       if (!share) stood = undefined
     }
     if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
+    // A preview changes the cut at rest. Keep the correction from the
+    // standing fit until the wearer moves out of that pose.
+    if (split && base !== lay) for (let i = 0; i < cloth.length; i++) cloth[i] += base[i] - lay[i]
     // Transfers and learning start from the fit. The finishing passes below
     // belong to this picture only, even if the next pose is identical.
     laid ??= new Float32Array(cloth.length)
@@ -595,10 +598,13 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     passes: (pose) => !!start || since !== undefined || (!!stood && turned(stood, pose, BENDING) >= LEFT),
     carry(to, as) {
       trousers.drawAs(as)
-      for (let i = 0; i < to.length; i++) shift[i] = to[i] - lay[i]
+      if (!split) {
+        for (let i = 0; i < to.length; i++) shift[i] = to[i] - lay[i]
+        share = 1
+        since = stood = undefined
+      }
       base = to
-      share = 1
-      since = last = stood = undefined
+      last = undefined
     },
     handOver() {
       kept = true
