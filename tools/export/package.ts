@@ -33,7 +33,13 @@ try {
   writeFileSync(join(dir, 'example.ts'), `import { createCharacter, writeCharacter } from 'humanbuilder3d'
 import { exportGLB, boneMaps } from 'humanbuilder3d/export'
 import { writeFileSync } from 'node:fs'
-const who = createCharacter({ person: { seed: 141 }, move: { name: 'walk', speed: 1.5 } })
+const who = createCharacter({
+  person: { seed: 141 }, move: { name: 'walk', speed: 1.5 },
+  clothes: {
+    top: { piece: 'turtleneck', pattern: 'stripes' }, bottom: { piece: 'shorts', pattern: 'plaid' },
+    socks: { piece: 'knee' }, shoes: { piece: 'sneakers', pattern: 'blocks' },
+  },
+})
 const result = await exportGLB(who, { size: 'medium' })
 writeFileSync('from-api.glb', result.glb)
 writeFileSync('who.json', writeCharacter(who))
