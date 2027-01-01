@@ -227,7 +227,7 @@ export function yielding(g: Garment, arms: Ball[][], much: Float32Array, least: 
 }
 
 /** What lies over another garment gives way to it by `share`, level with the trunk, where the one beneath is drawn, and comes down on it by `lie`; `tell` is how much each point takes its neighbours along. */
-export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean): Generator<void, (top: Float32Array, low: Float32Array, down: Vec3, share: (v: number) => number, lie: (v: number) => number, tell: (v: number) => number) => void> {
+export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean): Generator<void, (top: Float32Array, low: Float32Array, down: Vec3, share: (v: number) => number, lie: (v: number) => number, tell: (v: number) => number, pelvis?: Vec3) => void> {
   const n = over.outer, P = over.positions, Q = below.positions, outer = over.indices.slice(0, over.outerIndices), drawn = [...new Set(worn)].filter((o) => o < below.outer), who: number[] = [], near: number[] = [], far = new Float64Array(NEAR), found = new Uint32Array(NEAR)
   for (let v = 0; v < n; v++) {
     if (!covers(v)) continue
@@ -254,11 +254,18 @@ export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers:
   const beside = kin.map((s) => [...s]), need = new Float32Array(who.length), weight = need.slice()
   let push = new Float32Array(who.length), next = push.slice()
   let way = new Float32Array(who.length * 3), turned = way.slice()
-  return (top, low, down, share, lie, tell) => {
+  return (top, low, down, share, lie, tell, pelvis) => {
     const face = vertexNormals(top.subarray(0, n * 3), outer), l = Math.hypot(...down)
     who.forEach((v, i) => {
-      const fall = (face[v * 3] * down[0] + face[v * 3 + 1] * down[1] + face[v * 3 + 2] * down[2]) / (l * l)
-      for (let k = 0; k < 3; k++) way[i * 3 + k] = face[v * 3 + k] - fall * down[k]
+      // When the front hem turns under, its projected normal can reverse.
+      // Keep the push facing out from the trunk as the shirt gathers.
+      const at = v * 3
+      if (pelvis) {
+        const w = 12 * smooth(-0.01, 0.06, P[at + 2])
+        for (let k = 0; k < 3; k++) face[at + k] += w * (top[at + k] - pelvis[k])
+      }
+      const fall = (face[at] * down[0] + face[at + 1] * down[1] + face[at + 2] * down[2]) / (l * l)
+      for (let k = 0; k < 3; k++) way[i * 3 + k] = face[at + k] - fall * down[k]
     })
     // neighbours give way side by side and never cross
     for (let round = 0; round < ROUNDS; round++) {
@@ -419,9 +426,10 @@ export function bent(hip: Vec3, knee: Vec3, down: Vec3): number {
   return smooth(Math.PI / 4, Math.PI / 2, angle(hip, knee, down))
 }
 
-/** A thigh that comes up, as on stairs, takes the front of the shirt along: 0 up to 30 degrees, 1 from 75. */
-export function raised(hip: Vec3, knee: Vec3, down: Vec3): number {
-  return smooth(0.52, 1.31, angle(hip, knee, down))
+/** A rising thigh draws up the front. With lap support, start gathering the hem before the waist folds over it. */
+export function raised(hip: Vec3, knee: Vec3, down: Vec3, supported: boolean): number {
+  const rise = angle(hip, knee, down)
+  return supported ? smooth(0.22, 1.45, rise) : smooth(0.52, 1.31, rise)
 }
 
 /** A calf that comes up against the thigh takes the back of a short leg with it: 0 up to 75 degrees, 1 from 120. */

@@ -246,7 +246,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
       drop[i](high, own, lifts[i])
       cuff[i](high, own, lifts[i])
     })
-    const [up, other] = legs.map(([hip, knee]) => raised(J[hip] as Vec3, J[knee] as Vec3, down))
+    const [up, other] = legs.map(([hip, knee]) => raised(J[hip] as Vec3, J[knee] as Vec3, down, supported))
     lap(high, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * up + (1 - left) * other })
     seat(high, () => both)
     level(high, matrices.subarray(pelvis * 12), 1 - both)
@@ -257,7 +257,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
     fall?.(low, J as Vec3[])
     // above the waistband the shirt finds its way back to the body, and a lap lifts it off only in front
     const clears = (v: number) => 1 - (1 - 0.15 * weight) * side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])
-    makeRoom(high, low, down, (v) => clears(v) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]), (v) => both * smooth(-0.07, -0.13, P[v * 3 + 2]) * smooth(hem + 0.12, hem + 0.02, P[v * 3 + 1]), (v) => Math.max(smooth(0, 0.6, clears(v)), smooth(hem + 0.03, hem + 0.08, P[v * 3 + 1])))
+    makeRoom(high, low, down, (v) => clears(v) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]), (v) => both * smooth(-0.07, -0.13, P[v * 3 + 2]) * smooth(hem + 0.12, hem + 0.02, P[v * 3 + 1]), (v) => Math.max(smooth(0, 0.6, clears(v)), smooth(hem + 0.03, hem + 0.08, P[v * 3 + 1])), supported ? J[pelvis] : undefined)
     yields(high, J as Vec3[], J[pelvis], J[chest], (v) => overSkin.room(high, v), overSkin.out)
     // Lifting both shoulders squeezes the skin beneath the folded collar.
     const lift = Math.max(...lifts)

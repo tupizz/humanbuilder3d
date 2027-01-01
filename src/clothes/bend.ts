@@ -163,19 +163,23 @@ export function lapSupport(J: Vec3[]) {
   // On a stair or during a running stride one thigh can be almost
   // horizontal. Only the lower of the two can establish a lap.
   const lowerThigh = angle(-Math.min(a[1], b[1]))
-  const weight = smooth(25 * Math.PI / 180, 43 * Math.PI / 180, lowerThigh) * smooth(0.02, 0.14, lead) * smooth(2 / 3, 0.70, rise / Math.max(0.25, fold)) * smooth(0.38, 0.18, lean)
+  // When the torso leans back, the thighs can rise faster than the hips
+  // fold. Fade the support through that part of a stair stride.
+  const share = rise / Math.max(0.25, fold)
+  const weight = smooth(0, Math.PI / 4, lowerThigh) * smooth(0.02, 0.14, lead)
+    * smooth(2 / 3, 0.70, share) * smooth(1.16, 0.96, share) * smooth(0.38, 0.18, lean)
 
-  // The free edge slides forward with the knees before it drops with the
+  // The free edge reaches forward with the knees before it drops with the
   // hips. Ease the drop as the knees pass 60 degrees to avoid adding the
   // whole descent of the cloth to the fastest part of the body's descent.
-  const slide = smooth(0.32, 1.86, flex * 0.85 + fold * 0.15)
-  const lower = smooth(0.51, 1.22, fold * 0.81 + flex * 0.19)
+  const reach = smooth(0.32, 1.86, flex * 0.85 + fold * 0.15)
+  const lower = smooth(0.32, 1.24, fold * 0.81 + flex * 0.19)
   const ease = smooth(0.81, 1.075, flex) * smooth(1.18, 1.075, flex)
   // Wide shorts can reach the hanging hem before the whole lap
   // supports it. Both knees still have to lead the bend. A leaning
   // torso or one foot on a stair cannot push the hem forward.
   const brush = smooth(0.28, 0.46, lowerThigh) * smooth(0.575, 0.625, lowerThigh / Math.max(0.25, fold))
-  return { weight, brush, reach: slide + 0.56 * slide * (1 - slide), drop: lower - 0.23 * lower * (1 - lower) - 0.028 * ease }
+  return { weight, brush, reach: reach + 0.56 * reach * (1 - reach), drop: lower - 0.23 * lower * (1 - lower) - 0.028 * ease }
 }
 
 /** In a two-legged squat the lower panel follows a tangent to the lap.
@@ -194,7 +198,7 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     const origin = lerp(L, R, 0.5), along = normalize(sub(lerp(K, Q, 0.5), origin))
     const axis = normalize(sub(L, R)), up = normalize(cross(along, axis))
     const lean = dot(normalize(sub(J[at('spine_03')], J[pelvis])), along)
-    const bend = smooth(-0.69, -0.51, lean)
+    const bend = smooth(-0.94, -0.32, lean)
     const { weight } = lap
     // At high hip flexion the lap tangent rises above the visible waistband.
     // Use the fit around the waistband for the last rows, keeping the
@@ -202,7 +206,7 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     // presses into the knees so the hem doesn't cover the whole fly.
     const fold = short ? 0 : smooth(0.16, 0.38, lean)
     // A straight line between the free and resting edges can pass through
-    // the thigh. Test the actual slide position until it reaches the lap.
+    // the thigh. Check the position after blending the two fits.
     const resting = smooth(0, 0.2, weight) * smooth(1, 0.9, weight * lap.reach) * smooth(-0.59, -0.42, lean)
     // Wide shorts can touch the free edge before the thighs support
     // the whole panel. Clear just those stitches, with both knees ahead.
@@ -259,9 +263,10 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
       for (let k = 0; k < 3; k++) high[i + k] += by * up[k]
     }
     // Preserve the arm clearance already fitted beside the chest when
-    // the elbow hangs directly below the shoulder.
-    const leftArm = smooth(0.09, 0.055, dot(sub(J[at('lowerarm_l')], J[at('upperarm_l')]), axis))
-    const rightArm = smooth(0.09, 0.055, dot(sub(J[at('upperarm_r')], J[at('lowerarm_r')]), axis))
+    // the elbow hangs directly below the shoulder. Release it across
+    // several centimetres as the arm swings away from the ribs.
+    const leftArm = smooth(0.12, 0.04, dot(sub(J[at('lowerarm_l')], J[at('upperarm_l')]), axis))
+    const rightArm = smooth(0.12, 0.04, dot(sub(J[at('upperarm_r')], J[at('lowerarm_r')]), axis))
     for (let j = 0; j < panel.length; j += 5) {
       const i = panel[j], x = panel[j + 2], h = panel[j + 3]
       const w = weight * panel[j + 1] * (1 - panel[j + 4] * (x > 0 ? leftArm : rightArm))
@@ -291,7 +296,7 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
       lift -= 0.001 * smooth(-0.12, -0.3, lean) * smooth(0, 0.08, h) * smooth(0.25, 0.14, h)
       const rise = fold ? y + lift - project(high, i, up) : 0
       const hold = fold * smooth(0.28, 0.015, h) * 0.11 / Math.max(0.11, rise)
-      // The next rows settle on the thigh while the hem can still slide.
+      // Anchor the rows above the hem as the hip closes.
       const pinned = smooth(0, 0.085, h) * bend
       for (let k = 0; k < 3; k++) {
         const amount = (k === 1 ? lap.drop : lap.reach) * (1 - pinned) + bend * pinned
