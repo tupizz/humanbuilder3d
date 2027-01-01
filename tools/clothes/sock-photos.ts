@@ -38,7 +38,7 @@ try {
       const top = Math.max(...joints.map(j => j[1])) + 0.12
       const z = joints.map(j => j[2]), near = Math.max(...z) + 0.16, far = Math.min(...z) - 0.14
       for (const angle of [0, 90, 180]) {
-        const spec: Shot = { who, pose, level, angle, aim: [0, (top - 0.06) / 2, (far + near) / 2], wide: Math.max(top + 0.1, angle === 90 ? (near - far) * 1.18 : 0.54) }
+        const spec: Shot = { who, pose, level, angle, aim: [0, (top - 0.06) / 2, (far + near) / 2], wide: Math.max(top + (['walk138', 'walk168', 'walk174'].includes(key) ? 0.22 : 0.1), angle === 90 ? (near - far) * 1.18 : 0.54) }
         const shot = await page.evaluate(s => window.show(s), spec)
         if (shot.levels[0] !== level) throw new Error('Level ' + shot.levels)
         const file = dir + '/sock-' + person.seed + '-' + level + '-' + key + '-' + angle + '.png'

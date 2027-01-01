@@ -17,7 +17,7 @@ import { skinMesh } from '../../src/render/bodyMesh.ts'
 import { clothe } from '../../src/render/cloth.ts'
 import { base, cut, data, folds, mark, plan } from '../levels/people.ts'
 import { exposure, type Exposure } from './exposure.ts'
-import type { Surface } from './ruler.ts'
+import { ruler, type Surface } from './ruler.ts'
 import { sockPoses, wearers } from './sock-poses.ts'
 
 await loadClothLevels()
@@ -52,7 +52,7 @@ function faces(indices: Uint32Array, keep: (v: number) => boolean) {
   return Uint32Array.from(list)
 }
 
-interface Reading { id: number; name: string; frame: number; level: number; pair: string; pieces: Record<string, Exposure> }
+interface Reading { id: number; name: string; frame: number; level: number; pair: string; indent: number; pieces: Record<string, Exposure> }
 const pairs: Style[] = [true, false].flatMap(short => ([undefined, 'low', 'high'] as const).flatMap(sock =>
   (['plain', 'trainer', 'boot'] as const).map(shoe => ({ short, long: false, shoe, sock }))))
 
@@ -108,7 +108,15 @@ export function inspectLegs(id: number, quick = false, styles = quick ? [7, 5, 1
             const region = faces(leg.indices, v => key === 'shorts' ? leg.rest[3 * v + 1] > knee - 0.14 : leg.rest[3 * v + 1] < knee + 0.13)
             pieces[key] = exposure({ ...leg, indices: region }, panel, all)
           }
-          readings.push({ id, name, frame, level, pair, pieces })
+          // The front can look sharply folded even when no skin shows.
+          // Compare the actual ribbing with the same posed knit before reduction.
+          let indent = 0
+          if (short && panels.high) {
+            const l = worn.layers[0], cuff = { ...panels.high, paired: true }
+            const front = (v: number) => l.trim[3 * v + 1] > 0.012 && l.trim[3 * v + 2] < 0.04
+            indent = Math.max(0, ruler(cuff)({ ...cuff, indices: l.lists[1] }, front).mm)
+          }
+          readings.push({ id, name, frame, level, pair, indent, pieces })
         }
       }
     } finally { clothes.dispose() }
