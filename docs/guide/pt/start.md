@@ -1,7 +1,7 @@
 # Comece em cinco minutos
 
 Você parte de uma pasta vazia e termina com uma pessoa no navegador que fica em pé, anda e depois muda.
-Você precisa do [Node.js](https://nodejs.org) 22.12 ou mais novo e de um navegador com WebGPU ou WebGL 2.
+Você precisa do [Node.js](https://nodejs.org) 22.18 ou mais novo e de um navegador com WebGPU ou WebGL 2.
 A biblioteca foi testada no Chrome em um Mac, e ainda não medimos nada em celular.
 
 ## Crie o projeto
@@ -13,11 +13,16 @@ mkdir people
 cd people
 npm init -y
 npm pkg set type=module
-npm install three@0.188 https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz
+git clone --depth 1 https://github.com/tupizz/humanbuilder3d ../humanbuilder3d
+npm ci --prefix ../humanbuilder3d
+npm run library --prefix ../humanbuilder3d
+npm config set install-links=true --location=project
+npm install three@0.188 ../humanbuilder3d/dist-lib
 npm install -D vite typescript @types/three@0.188
 ```
 
-A biblioteca ainda não está no npm, por isso o endereço é tão comprido.
+O pacote chega ao npm com a versão 0.1.0.
+Até lá, estes comandos põem o repositório ao lado de `people` e montam o pacote ali.
 
 Agora crie quatro arquivos na pasta `people`.
 O primeiro é a página, `index.html`:
