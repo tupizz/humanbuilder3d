@@ -59,7 +59,7 @@ export const view: View = {
       }))
     }
     /** The group just started, or another if the other side was asked for meanwhile, once it can be drawn. Nothing when nobody waits for it any more. */
-    const ready = async (people: Member[], stood: Stood[], story = 0): Promise<Group | undefined> => {
+    const ready = async (people: Member[], stood: Stood[], unwanted: AbortSignal, story = 0): Promise<Group | undefined> => {
       for (let group = next!; ; group = start(people, story)) {
         const missing = await group.ready
         if (gone || next !== group) return
@@ -68,7 +68,7 @@ export const view: View = {
         if (group.start.alive !== alive) continue
         if (!frozen || !alive) return group
         // one moment is the same on every visit: with the hands that they will have then
-        const made = await Promise.all(stood.map((one, i) => hands[i] ?? unknown(group, one, i).then((version) => (version === undefined ? undefined : worked(one, version)))))
+        const made = await Promise.all(stood.map((one, i) => hands[i] ?? unknown(group, one, i).then((version) => (version === undefined ? undefined : worked(one, version, unwanted)))))
         if (gone || next !== group) return
         const more = made.some((fit, i) => fit && !hands[i])
         hands = made
@@ -84,7 +84,7 @@ export const view: View = {
     const unknown = (group: Group, { built }: Stood, i: number) => group.unknown(i, markOf(built.whole.body, built.outfit))
     /** ends with the people on the stage, and the work on their hands with it */
     let leaving = new AbortController()
-    const worked = ({ built }: Stood, version: string): Promise<Fit | undefined> => fitted(built, version, leaving.signal).catch((error) => void console.error(error))
+    const worked = ({ built }: Stood, version: string, unwanted: AbortSignal): Promise<Fit | undefined> => fitted(built, version, unwanted).catch((error) => void console.error(error))
     /** Hands for those of whom nothing was kept, once they stand there with loose arms. */
     const making = new Set<Stood>()
     const settle = (group: Group) => {
@@ -94,7 +94,7 @@ export const view: View = {
         const version = await unknown(group, one, i)
         if (version === undefined || making.has(one) || gone || mine !== asked) return
         making.add(one)
-        const fit = await worked(one, version)
+        const fit = await worked(one, version, leaving.signal)
         making.delete(one)
         if (!fit || gone || mine !== asked) return
         hands[i] = fit
@@ -116,9 +116,11 @@ export const view: View = {
       stage.look([x, 0.88, z], wide ? CLOSE : Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
     }
 
-    /** whoever has come and does not stand on the stage yet */
-    let coming: Stood[] = []
+    /** whoever has come and does not stand on the stage yet, and what ends the work on their hands: those on the stage keep theirs */
+    let coming: Stood[] = [], giving = new AbortController()
     const release = () => {
+      giving.abort()
+      giving = new AbortController()
       for (const one of coming) leave(one, painted)
       coming = []
     }
@@ -126,6 +128,7 @@ export const view: View = {
     const gather = async (people: Member[]) => {
       const mine = ++asked, late = () => gone || mine !== asked
       release()
+      const { signal } = giving
       frame(people)
       hands = []
       start(people)
@@ -141,7 +144,7 @@ export const view: View = {
       let group: Group | undefined
       const stand: Figure[] = []
       try {
-        group = await ready(people, came)
+        group = await ready(people, came, signal)
         if (!group) return
         // the first pose, one at a time: whoever is on the stage goes on moving
         for (const [i, one] of came.entries()) {
@@ -152,7 +155,7 @@ export const view: View = {
           await pause()
           if (late()) return
         }
-        group = await ready(people, came)
+        group = await ready(people, came, signal)
         if (!group) return
       } catch (error) {
         console.error(error)
@@ -215,7 +218,7 @@ export const view: View = {
       if (shown !== asked || !figures.length) return false
       start(members, story)
       try {
-        const group = await ready(members, standing, story)
+        const group = await ready(members, standing, leaving.signal, story)
         if (!group) return false
         show(group)
         settle(group)
