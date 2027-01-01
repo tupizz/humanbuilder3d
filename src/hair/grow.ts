@@ -533,7 +533,7 @@ function growLong(g: Growth): Strand[] {
     push(column >= Column.coil ? points : round(points), width, column, column === Column.curl ? 1 - l.length / (width * 5 * spec.waves.turn) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, curly ? 0.8 : tipOf(spec, full ? 0.25 : cut || scalp.bangs(l.q) ? 0.5 : 0.3), 0.5 + 0.2 * drift(noise + 9, l.q, 16) + shade, undefined, endsOf(spec, ends) * (1 + 0.6 * own.tips * smoothstep(-1, 1, uneven.normal())))
     // Bends show on the outside and beside the face; what lies under at the back needs fewer points.
     if (!curly) out[out.length - 1].slack = l.rank > 0.55 || l.q[2] > 10 ? 0.45 : l.rank < 0.35 ? 2 : 1
-    if (own.tips && cut && !curly) halved(out, own.tips, uneven)
+    if (own.tips && cut && !curly) halved(out, own.tips, uneven, centre)
   }
   if (full) evenEnds(g, out, random, uneven)
   if (spec.cut !== 'long') for (const r of spread(g, 90, 'hair.stray', (q) => (scalp.inside(q) > 25 && scalp.inside(q) < 70 ? scalp.density(q) : 0))) {
@@ -1645,13 +1645,14 @@ function fronted(g: Growth, tallAt: (q: V3, length: number) => number): Strand[]
 }
 
 /** Two locks for the wide one laid last, side by side and not of one length: its cut end would be seen as a block. */
-function halved(out: Strand[], tips: number, random: Rng) {
+function halved(out: Strand[], tips: number, random: Rng, centre: V3) {
   const whole = out[out.length - 1], one: V3[] = [], count = whole.points.length / 3
   const uneven = random.next(), lift = random.next()
   if (whole.width < 0.0018 || count < 4) return
   for (let i = 0; i < count; i++) one.push([whole.points[i * 3], whole.points[i * 3 + 1], whole.points[i * 3 + 2]])
-  const [x, , z] = one[count >> 1], far = Math.hypot(x, z) || 1, by = 0.45 * whole.width, across: V3 = [(-z / far) * by, 0, (x / far) * by]
-  const shifted = (to: number) => one.map((p, i) => add(p, scale(across, to * smoothstep(0, 3, i))))
+  // Square to its way at every point, so that both stay where the whole one lay: moved level round the head one would stand out over the temple.
+  const across = one.map((p, i) => scale(normalize(cross(sub(one[Math.min(count - 1, i + 1)], one[Math.max(0, i - 1)]), sub(p, centre))), 0.45 * whole.width * smoothstep(0, 3, i)))
+  const shifted = (to: number) => one.map((p, i) => add(p, scale(across[i], to)))
   const other = shifted(1)
   cutBelow(other, other[count - 1][1] + (2 + 9 * uneven) * tips * mm)
   Object.assign(whole, { points: shifted(-1).flat(), width: 0.6 * whole.width })
