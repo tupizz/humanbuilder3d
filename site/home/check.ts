@@ -8,6 +8,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type BrowserContextOptions, type Page } from 'playwright'
 import { fromLink, personOf, weigh } from '../../src/index.ts'
+import { BY_NAME, ON_NPM } from '../../tools/library/install.ts'
+import { programFrom } from '../code.ts'
 import { serve } from '../serve.ts'
 import { CAST, FIRST, type CastMember } from './cast.ts'
 import { drawing } from './letters.ts'
@@ -732,7 +734,8 @@ const tasks: [string, () => Promise<void>][] = [
       await page.goto(server.base + path)
       await page.locator('.use .copy').first().click()
       const copied = await page.evaluate(() => navigator.clipboard.readText())
-      if (copied !== 'npm install humanbuilder3d three@0.188') wrong.push(`${path}: the button copied ${copied}`)
+      if (copied !== (ON_NPM ? BY_NAME : programFrom(FIRST).trimEnd())) wrong.push(`${path}: the button copied ${copied}`)
+      if (!ON_NPM && /npm install/.test(await page.locator('main').innerText())) wrong.push(`${path}: it installs a package that is not on npm`)
       say('what is copied', path, copied)
     }
     await context.close()

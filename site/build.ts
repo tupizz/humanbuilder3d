@@ -1,12 +1,13 @@
 /** Makes the pages of the site for Vite: in development when they are asked for, in the build all at once. The library is reached only by its public names. */
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
-import { INSTALL, REPO } from './address.ts'
+import { REPO } from './address.ts'
 import { docPage, searchIndex } from './docs/page.ts'
 import { examplesPage, MAIN } from './examples/page.ts'
 import { homePage } from './home/page.ts'
 import { demoPage } from './demo-page.ts'
 import { plain, read, root } from './markdown.ts'
+import { BY_NAME, ON_NPM } from '../tools/library/install.ts'
 import { schemaText } from '../tools/library/schema.ts'
 import { addressOf, docs, DOCS, EXAMPLES } from './pages.ts'
 
@@ -33,7 +34,7 @@ const TEXTS: Record<string, () => string> = {
 
 > A TypeScript library that makes 3D people for three.js in the browser. Adults from 18 to 90. It needs three.js 0.187 or 0.188 and a WebGPURenderer, which also runs on WebGL 2.
 
-Install: \`${INSTALL}\`
+${ON_NPM ? `Install: \`${BY_NAME}\`` : 'The package comes to npm with version 0.1.0. Until then, build it from the repository as [Install](/docs/install.md) says.'}
 
 ## Local MCP server
 
