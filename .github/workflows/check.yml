@@ -25,7 +25,7 @@ jobs:
       - run: npm ci --prefix agent --ignore-scripts
       - run: npx tsc -p agent
       - run: node --test agent/test/sheets.test.ts
-  # The tests are 115 minutes of work for one process. Four run at once on a machine, and tools/sequence.ts deals the files out by how long each takes.
+  # The tests are 155 minutes of work for one process. Four run at once on a machine, and tools/sequence.ts deals the files out by how long each takes.
   code:
     strategy:
       fail-fast: false
