@@ -81,6 +81,14 @@ Ctrl+Y works too.
 
 The die rolls all visible parts.
 **Randomize** changes only the open part.
+In **Clothes**, choosing a different garment keeps its color and pattern.
+Use **Randomize** on that tab to replace the outfit and clear its patterns.
+
+The editor prepares the next roll in the background.
+Tapping the die or picking a new cut on the current body gives the fitting priority over learning how clothes and eyelids move.
+Any caller can request the same priority with `people.prepare([person], { sooner: true })`, even if preparation has already started.
+Canceling a second request stops that caller's wait and leaves the original preparation available.
+
 **New face** changes the blend of facial features and keeps the skin tone.
 The current head model leaves the individual face fields in the file untouched.
 A file always holds the whole character, including hidden parts.

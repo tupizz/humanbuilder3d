@@ -201,14 +201,11 @@ export class Human {
           shown = next
           dressed = built
           settle()
-          if (same) replace(human.object, old, next)
-          else {
-            if (old) {
-              human.object.remove(old.object)
-              old.dispose()
-            }
-            human.object.add(next.object)
-          }
+          // A hidden tab may never draw the next two pictures that release the old figure.
+          if (old && globalThis.document?.hidden) {
+            human.object.remove(old.object).add(next.object)
+            old.dispose()
+          } else replace(human.object, old, next)
           handed = false
           feelings.wear(next, person, built.whole)
           body.draw(1, 0, undefined)
@@ -356,6 +353,20 @@ interface Prepared {
   sooner?: boolean
   wants?(wanted: Order['wanted']): void
 }
+
+/** One listener for all the waits in a request. A scene's signal can outlive many figures. */
+function interruptible(signal?: AbortSignal, stop?: () => void) {
+  let release = () => {}
+  const aborted = signal && new Promise<never>((_, reject) => {
+    const leave = () => { stop?.(); reject(signal.reason) }
+    if (signal.aborted) return leave()
+    signal.addEventListener('abort', leave, { once: true })
+    release = () => signal.removeEventListener('abort', leave)
+  })
+  const wait = <T>(work: Promise<T>) => aborted ? Promise.race([work, aborted]) : work
+  return { wait, release }
+}
+
 /** `onto` gives what a figure that is there already leaves to this one, once this one can take its place, and `puts` it there when it may. `hung` waits until the clothes hang as they do on who stands, `taught` until lids and clothes move as they will from then on. Whoever is only `expected` comes after all that somebody waits for, and `wants` is told how to say that they are waited for after all, or no more. */
 async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal?: AbortSignal, { onto, expected, sooner, wants }: Prepared = {}): Promise<Ready> {
   // what the workers say before there is a figure is kept for it: one that takes the place of another may have to wait for empty hands
@@ -391,14 +402,13 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
     },
   }, { expected, sooner })
   wants?.(order.wanted)
-  const stop = () => order.forget(), stopped = () => {
+  const { wait, release } = interruptible(signal, order.forget)
+  const stopped = () => {
     order.forget()
     lie()
     done()
   }
-  signal?.addEventListener('abort', stop, { once: true })
   try {
-    const given = signal && new Promise<never>((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true })), wait = <T>(what: Promise<T>) => (given ? Promise.race([what, given]) : what)
     const built = await wait(order.built)
     // clothes that never learnt to move cannot be taken over by the next ones
     if (onto && !onto.knows) await wait(hung)
@@ -419,7 +429,7 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
     }
     return onto ? await wait(onto.puts(make)) : make()
   } finally {
-    signal?.removeEventListener('abort', stop)
+    release()
   }
 }
 
@@ -547,23 +557,46 @@ export class People {
     }
     await Promise.all([...wanted].map(async ([key, person]) => {
       let ready = this.kept.get(key)
+      const joining = !!ready
+      const forget = () => { if (this.kept.get(key) === ready) this.kept.delete(key) }
       // asked for again, they are the last to go
       this.kept.delete(key)
       if (!ready) {
         let wanted: Order['wanted'] = () => {}, now!: () => void
         // whoever is asked for meanwhile learns while they are shown, as somebody new does
         const asked = new Promise<void>((yes) => (now = yes))
-        ready = this.finish(prepared(this.shop, person, clothes, until, { expected: true, sooner, wants: (own) => void (wanted = own) }), scene, sooner ? Promise.resolve() : asked, until, (part, share) => tell(key, part, share))
-        this.wants.set(ready, (yes) => { wanted(yes); if (yes) now() })
+        ready = this.finish(prepared(this.shop, person, clothes, until, { expected: true, sooner, wants: (own) => void (wanted = own) }), scene, asked, until, (part, share) => tell(key, part, share))
+        // A second selection can ask for this cut again before the canceled promise rejects.
+        until.addEventListener('abort', forget, { once: true })
+        // One caller leaving must not lower the priority for the others.
+        let waiting = 0
+        this.wants.set(ready, (yes) => {
+          waiting += yes ? 1 : -1
+          wanted(waiting > 0)
+          if (yes) now()
+        })
       }
       this.kept.set(key, ready)
-      ready.catch(() => this.kept.get(key) === ready && this.kept.delete(key))
+      // Every explicit sooner request has the priority of add/change, even for a prepared roll.
+      const wants = this.wants.get(ready)!
+      if (sooner) wants(true)
       for (const [old, one] of this.kept) {
         if (this.kept.size <= Math.max(KEPT, wanted.size)) break
         this.kept.delete(old)
         one.then(({ figure }) => figure.dispose(), () => {})
       }
-      await ready
+      // Only the original caller owns the work. Others may stop waiting independently.
+      const shared = joining && interruptible(until, () => { if (sooner) wants(false) })
+      try {
+        await (shared ? shared.wait(ready) : ready)
+        until.throwIfAborted()
+      } catch (why) {
+        if (!shared) forget()
+        throw why
+      } finally {
+        if (shared) shared.release()
+        else until.removeEventListener('abort', forget)
+      }
       // where a finger is followed, whoever comes next will be too
       if (this.held) this.shop.fit(orderFor(person, clothes.pieces))
       tell(key, 'upload', 1)
@@ -716,17 +749,14 @@ export class People {
     if (kept) {
       const wants = this.wants.get(kept)
       wants?.(true)
-      let leaves = () => {}
       // whoever nobody waits for any more goes back to where they were, behind those who are waited for
-      const gone = new Promise<never>((_, no) => { leaves = () => { this.kept.set(key, kept); wants?.(false); no(signal!.reason) } })
-      gone.catch(() => {})
-      signal?.addEventListener('abort', leaves, { once: true })
+      const { wait, release } = interruptible(signal, () => { this.kept.set(key, kept); wants?.(false) })
       try {
-        const next = await Promise.race([kept, gone])
+        const next = await wait(kept)
         signal?.throwIfAborted()
         return next
       } finally {
-        signal?.removeEventListener('abort', leaves)
+        release()
       }
     }
     const next = await prepared(this.shop, person, clothes, signal)
@@ -755,6 +785,7 @@ export class People {
       if (!scene) return ready
       tell('upload', 0.9)
       await drawn(this.renderer)
+      signal.throwIfAborted()
       return ready
     } catch (error) {
       ready.figure.dispose()
