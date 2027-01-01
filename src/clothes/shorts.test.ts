@@ -1,7 +1,8 @@
 /** The learned fit can lose a fold, the first preview can discard it, and
  * one edge of the hem can jump even when the shirt clears both legs. */
 import { Matrix4, Vector3, type SkinnedMesh } from 'three/webgpu'
-import { expect, test, vi } from 'vitest'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
+import { shortsProfile } from '../../tools/clothes/shorts.ts'
 import { models } from '../../tools/clothes/steps.ts'
 import { thigh } from '../../tools/clothes/thigh.ts'
 import { base, cut, data, folds, plan } from '../../tools/levels/people.ts'
@@ -58,21 +59,58 @@ test('the learned shorts reproduce their fitting poses', () => {
 
 const male = limits(30, 1)
 const thin = createPerson(16, { sex: 1, age: 22, height: 1.98, fat: male.fat[0], muscle: male.muscle[0] })
-for (const person of [...models.filter(p => p.seed === 7 || p.seed === 76), thin]) test('the shirt covers the shorts through a stride on ' + person.seed, async () => {
-  const people = await unseen()
-  try {
-    const human = await people.add(person, { clothes: { pieces: createCharacter({ person, clothes: shorts }).clothes } })
-    await human.ready
-    people.step(0)
-    const check = thigh(human)
-    human.do('walk')
-    let peak = 0
-    for (let i = 1; i <= 120; i++) {
-      people.step(1 / 60)
-      if (i >= 60 && i % 6 === 0) peak = Math.max(peak, check(true)[0])
+
+// In side view a step can show below a perfectly covered waistband.
+// Follow the leading knee and sample only up to the edge of the shirt.
+function frontProfile(human: Human) {
+  human.object.updateMatrixWorld(true)
+  const { body, built } = stage(human), worn = built.outfit!, point = new Vector3()
+  const J = body.mesh.skeleton.bones.map(b => point.setFromMatrixPosition(b.matrixWorld).toArray())
+  const [high, low] = garments(human).map(mesh => {
+    const position = mesh.geometry.getAttribute('position'), out = new Float32Array(position.count * 3)
+    for (let v = 0; v < position.count; v++) {
+      point.fromBufferAttribute(position, v)
+      mesh.applyBoneTransform(v, point).applyMatrix4(mesh.matrixWorld).toArray(out, v * 3)
     }
+    return out
+  })
+  const left = J[bone('calf_l')][2] > J[bone('calf_r')][2]
+  return shortsProfile({ worn, J, high, low }, left).traces[0]
+}
+
+for (const person of [...models.filter(p => p.seed === 7 || p.seed === 76), thin]) describe('walking on ' + person.seed, () => {
+  let peak = 0
+  const profiles: number[][] = []
+  beforeAll(async () => {
+    const people = await unseen()
+    try {
+      const human = await people.add(person, { clothes: { pieces: createCharacter({ person, clothes: shorts }).clothes } })
+      await human.ready
+      people.step(0)
+      const check = thigh(human)
+      human.do('walk')
+      for (let i = 1; i <= 123; i++) {
+        people.step(1 / 60)
+        if (i >= 60 && i % 6 === 0) peak = Math.max(peak, check(true)[0])
+        if ([60, 78, 96, 105, 114, 123].includes(i)) profiles.push(frontProfile(human))
+      }
+    } finally { people.dispose() }
+  }, 60_000)
+  test('the shirt covers the shorts through a stride', () => {
     expect(peak, 'visible penetration in mm').toBeLessThanOrEqual(0.5)
-  } finally { people.dispose() }
+  })
+  test('the shorts hang straight between the two hems in side view', () => {
+    // The samples are 20 mm apart. The tall lean walker bows furthest
+    // from the line between the visible ends (13.8 mm, 37 with the step).
+    expect(profiles).toHaveLength(6)
+    let worst = 0
+    for (const row of profiles) {
+      expect(row.length).toBeGreaterThan(5)
+      const slope = (row.at(-1)! - row[0]) / (row.length - 1)
+      row.forEach((z, i) => { worst = Math.max(worst, Math.abs(z - row[0] - slope * i)) })
+    }
+    expect(worst, 'deviation in mm').toBeLessThan(16)
+  })
 })
 
 test('the first weight preview moves the shorts and shirt with the skin', async () => {
