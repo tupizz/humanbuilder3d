@@ -17,6 +17,7 @@ import type { Person } from '../person/person.ts'
 import type { Vec3 as Point } from '../person/vec.ts'
 import { orderFor, styleOf } from '../clothes/style.ts'
 import { coloursOf, SHOES } from '../clothes/colors.ts'
+import { levelAt } from '../render/levels.ts'
 import { dye } from '../render/dye.ts'
 import { hairSpec } from '../hair/spec.ts'
 import { createFeelings, type Bring } from '../viewer/person/feelings.ts'
@@ -131,6 +132,7 @@ export class Human {
   private drawn!: Person
   private watched?: () => Vec3
   private removed = false
+  private reviewDetail = false
   private taught!: Promise<void>
   private called?: string
   private felt?: CharacterMood
@@ -234,7 +236,13 @@ export class Human {
           const seen = (at?: Vec3) => { if (!at) return undefined; const p = human.mind.inside(at); return rotate(back, [p[0] - from[0], p[1] - from[1], p[2] - from[2]]).map((v, k) => v + rest[HEAD][k]) as Point }
           const at = human.mind.pointing ?? human.watched?.(), viewer = camera && (camera.getWorldPosition(here).toArray() as Vec3)
           const look = gaze!.advance(seconds, { viewer: seen(viewer), finger: seen(at) }, feelings.advance(seconds))
+          // At the end of a camera move, choose once as for a newly shown portrait.
+          // Otherwise the lower detail used at a distance can persist inside the hysteresis band.
+          const level = shown.level, review = human.reviewDetail && level.fixed === undefined
+          if (review) level.fixed = levelAt(level.pixels, 0)
+          human.reviewDetail = false
           shown.pose({ ...pose, rotations: turnHead(pose.rotations, look.head) }, { belly: breath, ribs: breath })
+          if (review) level.fixed = undefined
           shown.look(look)
           shown.object.position.y = bones ? liftOf(bones, rest, pose) : 0
         },
@@ -261,6 +269,8 @@ export class Human {
 
   /** The whole record of this person. Pass it to `people.add` or `toQuery` to have them again. */
   get person(): Person { return this.worn.person }
+  /** @internal Reconsider detail from the last picture when the builder settles. */
+  reconsiderDetail(): void { this.reviewDetail = true }
   /** Whose body is drawn: `person`, or, while they follow a finger after `people.hold`, about who they are asked to become. */
   get shown(): Person { return this.drawn }
   /** The requested outfit, including pieces, patterns and color overrides. Read `human.character.clothes` for the full outfit with seed colors filled in. */
