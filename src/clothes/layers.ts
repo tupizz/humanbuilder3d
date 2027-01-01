@@ -164,8 +164,11 @@ export function underCollar(p: Float32Array, rest: readonly Vec3[], layer?: Laye
       // A plain shoe already fits the resting foot. Limit only the live
       // fold against its stiff front and back, leaving the width alone.
       const z = p[i + 2]
-      const amount = smooth(-0.05, -0.019, d) * smooth(0.012, 0.035, Math.abs(z))
-      if (amount) rim.push(2 * i, z, 0.016 * (1 - amount))
+      // Only press the instep inside the shoe. The tendon above the
+      // back can enter the shoe as the heel lifts on stairs.
+      const near = z > 0 ? smooth(0, 0.001, d) : smooth(-0.05, -0.019, d)
+      const amount = near * smooth(0.01, 0.029, Math.abs(z))
+      if (amount) rim.push(2 * i + 2, z, 0.016 * (1 - amount))
       continue
     }
     // Ease into the visible edge of the knit or trainer. Most of
@@ -177,14 +180,11 @@ export function underCollar(p: Float32Array, rest: readonly Vec3[], layer?: Laye
     p[i + 2] += (ankle[2] - p[i + 2]) * pressure
   }
   // Each live vertex has three offsets followed by three normals.
-  // The instep slopes back as it rises. At the tendon the wall is
-  // vertical. Clamping also works if the mixer reuses a previous fold.
+  // Clamping works even if the mixer reuses a previous fold.
   if (rim.length) return (live: Float32Array) => {
     for (let j = 0; j < rim.length; j += 3) {
       const i = rim[j], front = rim[j + 1] > 0, slack = rim[j + 2]
-      if (front) {
-        live[i + 2] = Math.min(live[i + 2], slack + 0.001 - 0.4 * Math.max(0, live[i + 1]))
-      } else live[i + 2] = Math.max(live[i + 2], -slack)
+      live[i] = front ? Math.min(live[i], slack) : Math.max(live[i], -slack)
     }
   }
 }

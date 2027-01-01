@@ -53,6 +53,10 @@ for (const [id, wearer] of [[0, '7'], [1, '76'], [4, '23'], [9, 'short heavy wom
       const stood = frames.find(f => f.pair === 'shorts/none/plain' && f.name === 'stop' && f.level === 0)
       expect(stood?.fill).toBeGreaterThan(0.65)
       expect(stood?.fit?.back).toBeLessThan(4.91)
+      // On the way down, pushing the whole instep back opens a notch.
+      // The same rim measured 4.37 mm around the uncompressed ankle.
+      const down = frames.find(f => f.pair === 'shorts/none/plain' && f.name === 'down' && f.level === 0)
+      expect(down?.fit?.gap).toBeLessThan(4.8)
       expect(frames.some(f => f.pair === 'pants/none/trainer')).toBe(true)
     }
     if (id === 9) {
