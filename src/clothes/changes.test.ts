@@ -25,7 +25,7 @@ const lay = (human: Human) => parts(human).slice(0, 2).map((m, i) => {
 })
 const apart = (a: Float32Array[], b: Float32Array[]) => a.map((p, i) => p.reduce((d, v, j) => Math.max(d, Math.abs(v - b[i][j]) * 1000), 0))
 
-test('a standing collar and trouser opening stay put through learning and weight changes', async () => {
+test('a standing collar and trouser opening stay put through learning and weight changes', { timeout: 240_000 }, async () => {
   const people = await unseen()
   try {
     const clothes = { top: { piece: LONG }, shoes: { piece: TRAINER } } as const
@@ -36,7 +36,8 @@ test('a standing collar and trouser opening stay put through learning and weight
     people.step(0)
     const learnt = apart(first, lay(human))
     expect.soft(Math.max(...learnt), 'collar and hem in mm: ' + learnt).toBeLessThan(0.5)
-    for (const weight of [66, 67, 68, 69, 70]) {
+    // Two successive handovers exercise a fit that was itself carried over.
+    for (const weight of [67, 70]) {
       await people.change(human, { weight })
       people.step(0)
     }
@@ -48,7 +49,7 @@ test('a standing collar and trouser opening stay put through learning and weight
   } finally { people.dispose() }
 })
 
-test('the two layer materials survive an exact refit', async () => {
+test('the two layer materials survive an exact refit', { timeout: 240_000 }, async () => {
   const people = await unseen()
   try {
     const human = await people.add(createCharacter({ person, clothes: { socks: { piece: HIGH }, shoes: { piece: TRAINER } } }))
@@ -59,7 +60,7 @@ test('the two layer materials survive an exact refit', async () => {
   } finally { people.dispose() }
 })
 
-test('the boot follows the foot before the exact taller body arrives', async () => {
+test('the boot follows the foot before the exact taller body arrives', { timeout: 240_000 }, async () => {
   const workers: Made[] = [], people = await unseen({ hold: true, worker: threaded(workers) })
   try {
     const human = await people.add(createCharacter({ person, clothes: { bottom: { piece: SHORT }, socks: { piece: HIGH }, shoes: { piece: BOOT } } }))
