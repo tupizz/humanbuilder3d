@@ -221,10 +221,21 @@ try {
         const before = character()
         await page.getByRole('slider', { name, exact: true }).scrollIntoViewIfNeeded()
         await drag(name, to)
-        const after = character(), values = after.person[group] as Record<string, number>, old = before.person[group] as Record<string, number>
-        assert.notEqual(values[key], old[key], name)
-        assert.deepEqual({ ...after.person, [group]: { ...values, [key]: old[key] } }, before.person)
-        observations.push({ slider: name, from: old[key], to: values[key] })
+        const after = character(), values = after.person[group] as Record<string, number>, old = { ...before.person[group] } as Record<string, number>, from = before.version === 1 ? 0 : old[key]
+        assert.equal(after.version, 2)
+        assert.notEqual(values[key], from, name)
+        const back = { ...after.person, [group]: { ...values, [key]: from } } as Record<string, unknown>
+        if (before.version === 1) {
+          // The people of the page were saved as version 1: the first slider adds the new numbers, every other one at rest.
+          const added = Object.entries({ ...back.face as object, ...back.sides as object })
+          assert.ok(added.length === 18 && added.every(([, v]) => v === 0), JSON.stringify(added))
+          for (const [k, v] of Object.entries(back.hair as object)) if (!(k in before.person.hair)) assert.ok(k === 'part' || v === 0, k)
+          back.hair = Object.fromEntries(Object.keys(before.person.hair).map((k) => [k, (back.hair as Record<string, unknown>)[k]]))
+          delete back.face, delete back.sides
+        }
+        const { face: _, ...same } = before.person as unknown as Record<string, unknown>
+        assert.deepEqual(back, before.version === 1 ? same : before.person)
+        observations.push({ slider: name, from, to: values[key] })
       }
       await only('Tip', 'face', 'noseTip', 0.9)
       await shot('face-shape')
