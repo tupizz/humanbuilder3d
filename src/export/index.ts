@@ -15,7 +15,7 @@ import { loadClothLevels, closeShirt, garmentLevels, reducedCloth } from '../clo
 import { styleOf } from '../clothes/style.ts'
 import { LAID, painted, rootOn, shapeWhole, underHair } from '../person/whole.ts'
 import { allowed, assets, copyright, curve } from './data.ts'
-import { dressedSkin, finishFit, tuckDistantSkin } from './dress.ts'
+import { dressedSkin, finishFit, rollingHem, tuckDistantSkin } from './dress.ts'
 import { face } from './face.ts'
 import { document, exportJoints } from './glb.ts'
 import { boneMaps } from './maps.ts'
@@ -114,7 +114,8 @@ export async function exportGLB(source: Character | string, options: ExportOptio
     { ...surface, indices: sole, material: doc.material('Soles', 0.8, linear(0xc9c6bf)) },
   ])
   const fitted = fitter(worn, body, measures)(pose, offset)
-  finishFit(worn, fitted, pose, world, matrices, clips.find(clip => clip.name === 'walk'))
+  const walk = clips.find(clip => clip.name === 'walk')
+  finishFit(worn, fitted, pose, world, matrices, walk)
   const maps = garmentLevels(worn, levels.slice(0, level))
   for (const key of ['shirt', 'trousers'] as const) {
     const g = worn[key], shirt = key === 'shirt', name = shirt ? 'top' : 'bottom'
@@ -128,6 +129,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
     if (piece.pattern) coords?.course.fit(posed, indices)
     if (level < 2) relief(worn, shirt, creased(world.position), normals, coords?.grain)
     const surface = { ...g, positions, indices, normals, ...seamCoordinates(positions, normals, indices, g.fromEdge) }
+    if (!shirt && !short && colors.pieces && walk) Object.assign(surface, rollingHem(worn))
     const finish = { doubleSided: true, normalMap: turned ? roll : hem }
     if (coords) {
       const sample = onCloth(piece, g.positions, posed, coords, !shirt, turned)
@@ -158,6 +160,6 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   await face(doc, whole, base, person, plan, onto ? thinned(head, onto.head) : head, posed, hair, level, materials, editable, character.mood)
   doc.clip({ name: poseName, poses: [pose, pose], metres: 0, sources: [] })
   for (const clip of clips) doc.clip(clip)
-  const walkSpeed = clips.find(clip => clip.name === 'walk')?.speed
+  const walkSpeed = walk?.speed
   return { glb: doc.finish(), credits, maps: boneMaps(), skipped, walkSpeed }
 }

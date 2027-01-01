@@ -1,4 +1,6 @@
 import { forward, skinMatrices, type Pose, type World } from '../body/pose.ts'
+import { bone } from '../body/skeleton.ts'
+import { smooth } from '../clothes/drape.ts'
 import { separate, underShorts } from '../clothes/bend.ts'
 import { neckFold, legOpening } from '../clothes/finish.ts'
 import { underCollar } from '../clothes/layers.ts'
@@ -52,4 +54,28 @@ export function tuckDistantSkin(body: JoinedPerson, worn: Outfit, bare: Uint32Ar
     const inset = covered[v] ? 0.003 : heel ? 0.001 : 0
     if (inset) for (let k = 3 * v; k < 3 * v + 3; k++) positions[k] -= inset * normal[k]
   }
+}
+
+/** The page lifts the front of a trouser leg clear of the tongue every step.
+ * In a clip the hem must roll with the foot. Blend back to the original shin
+ * weights above the ankle. Both initial poses have neutral ankles. */
+export function rollingHem({ trousers: { positions, skinIndex, skinWeight }, rest }: Outfit) {
+  const joints = skinIndex.slice(), weights = skinWeight.slice()
+  const left = bone('foot_l'), right = bone('foot_r')
+  for (let v = 0; v < positions.length / 3; v++) {
+    const foot = positions[3 * v] > 0 ? left : right, ankle = rest[foot][1]
+    const share = 0.68 * smooth(ankle + 0.18, ankle + 0.02, positions[3 * v + 1])
+    if (!share) continue
+    const row = 4 * v
+    let slot = row
+    for (let k = row; k < row + 4; k++) {
+      if (joints[k] === foot) { slot = k; break }
+      if (weights[k] < weights[slot]) slot = k
+    }
+    // Reuse the weakest slot if the foot is not already one of the four.
+    for (let k = row; k < row + 4; k++) weights[k] *= 1 - share
+    joints[slot] = foot
+    weights[slot] += share
+  }
+  return { skinIndex: joints, skinWeight: weights }
 }
