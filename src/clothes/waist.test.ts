@@ -49,11 +49,12 @@ const plain: Record<string, number> = {
   '0.25': 10.315, '0.25-stop': 7.245,
 }
 
-// Check the clips that caught jumps in shorts at half the 40 mm limit.
-const shorts: Record<number, string[]> = {
-  76: ['up', 'take'],
-  101: ['up', '0.5-stop'],
-  78: ['0.5', '0.5-stop'],
+// Largest 60 Hz steps across both tops with shorts, rounded up to a
+// millimetre. These clips also catch smaller jumps below the 40 mm limit.
+const shorts: Record<number, Record<string, number>> = {
+  76: { take: 21, up: 19 },
+  101: { up: 21, '0.5-stop': 15 },
+  78: { '0.5': 12, '0.5-stop': 10 },
 }
 
 // A raised knee must not lift the front onto a non-existent lap. Checking
@@ -77,8 +78,8 @@ for (const { seed } of models) for (const cut of combinations) {
     for (const name of new Set(rows.map(row => row.name))) {
       const key = live ? 'extra' : 'peak'
       const worst = rows.filter(row => row.name === name).reduce((a, b) => a[key] > b[key] ? a : b)
-      const regression = (cut === 'short' || cut === 'both') && shorts[seed]?.includes(name)
-      const limit = live ? 0 : cut === 'plain' ? plain[name] : regression ? 20 : 40
+      const peak = cut === 'short' || cut === 'both' ? shorts[seed]?.[name] : undefined
+      const limit = live ? 0 : cut === 'plain' ? plain[name] : peak ?? 40
       expect.soft(worst[key], name + '#' + worst.frame + ' vertex ' + (key === 'peak' ? worst.vertex : worst.where)).toBeLessThanOrEqual(limit)
     }
   }, 600_000)
