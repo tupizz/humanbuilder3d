@@ -42,6 +42,10 @@ The three legacy color overrides still work.
 Changing a color or a pattern keeps the mesh and the learned poses.
 Passing a complete outfit replaces the previous one, including any socks.
 Changing a cut sends a new fitting order to the worker.
+For the same person, the new outfit starts in the pose on screen.
+The body eases back to standing over 0.35 seconds, just as it does after a weight change.
+A drag preview belongs to the figure and cut that requested it.
+If the figure changes before the reply arrives, the renderer discards that reply and requests the latest preview for the new figure.
 
 ## Geometry and dye
 
@@ -68,15 +72,19 @@ During a height drag the four extremes of each sole move the entire upper, inclu
 The exact refit reuses the materials for each slot.
 The pose buffer holds the fit before collar, hem and leg adjustments so these changes apply once per frame.
 
-The T-shirt with long trousers fits the current pose directly, regardless of shoes, socks or print.
-With a turtleneck or shorts, the front slides over the lap at the 60 Hz simulation rate.
-The slide stores its last fit relative to the pelvis, before the renderer applies any weight preview or learned blend.
-A learned or hanging pose ends that slide.
-At 20 Hz, each picture spans three ticks.
-Only a tick that requires a new fit needs the intermediate skin folds.
-Up to five ticks can contribute to one picture.
-After a longer stall, visible cloth takes a single bounded step.
-A return to view, a call to `place` or a pose without a clock starts settled.
+The renderer fits each outfit to the body and pose in the current picture.
+A call to `people.step(0.1)` runs six simulation ticks and needs at most one fit per person.
+Between fits, the bones carry the cloth.
+The renderer can reuse a fit for small changes in pose or for motion that falls within the screen tolerance.
+A sideways glance leaves the collar on the neck bones until the next fit.
+A nod can trigger a fit of its own when the chin compresses the collar.
+
+With a turtleneck or shorts, the lower thigh and the forward reach of both knees determine how much of the shirt rests on the lap.
+Support fades as the torso leans back on the stairs or folds over the knees.
+The hem gathers as the legs rise, and the front clears the waist in a direction that points away from the trunk even when the edge curls under.
+The elbows release the sides gradually as the arms swing away.
+For shorts, the renderer smooths the weights of nearby walking poses as the hems move past each other.
+The distance to the nearest learned pose still determines when a new fit is necessary.
 
 The shader computes stripes, plaid and color blocks from the dye and the dimensions of each panel.
 For long sleeves the upper arm carries its own print coordinates.
@@ -126,7 +134,7 @@ sh tools/clothes/film.sh
 ```
 
 The cadence check compares every displayed front and side stitch relative to the pelvis at the same simulation tick.
-It uses 60 Hz as its reference and checks 30 Hz, 20 Hz and a repeating sequence of one, two and three ticks.
+It uses 60 Hz as its reference and checks 30, 20 and 10 Hz, a single 15-tick pause and a repeating sequence of one, two and three ticks.
 The crouch and run end at tick 150.
 The box is set down starting at tick 312.
 These commands land on shared ticks even if a job finished between pictures.
