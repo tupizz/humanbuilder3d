@@ -512,6 +512,18 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   }
   // as far from their rest as the last ones were from theirs: left where those lay, they would bare the skin that they hide, which is not drawn
   let start = before?.lay?.map((v, i) => v + lay[i] - before.rest[i]), now: Level = 0, bare = false
+  const drawFit = (cloth: Float32Array, pose: Pose, shirtOnly: boolean) => {
+    foldNeck(cloth, pose)
+    const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
+    if (!shirtOnly) {
+      opening?.(cloth.subarray(first), world.position as Vec3[])
+      split?.(cloth.subarray(first), world.position as Vec3[], matrices)
+    }
+    for (let i = 0; i < cloth.length; i++) moved[i] = cloth[i] - base[i]
+    live.set(creased(world.position as Vec3[]))
+    shirt.move(cloth.subarray(0, first), matrices, world)
+    if (!shirtOnly) trousers.move(cloth.subarray(first), matrices, world)
+  }
   /** `skin` works out the skin beneath */
   const laidOn = (skin: (slack: number) => boolean, pose: Pose, weights: Record<string, number>, slack: number): boolean => {
     const settling = since !== undefined
@@ -529,16 +541,16 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       share = 1 - t * t * (3 - 2 * t)
       if (t === 1) since = undefined
     }
-    if (waits || (last && !bare && !settling && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH))) {
-      if (!worn.long || !laid || foldNeck.shift(pose) < Math.max(slack, 0.0002)) return folded
-      // Reapply the fold to the untouched fit. The last torso pose still
-      // decides when the rest of the clothes have moved far enough to refit.
-      const top = out.subarray(0, first)
-      top.set(laid.subarray(0, first))
-      foldNeck(top, pose)
-      for (let i = 0; i < first; i++) moved[i] = top[i] - base[i]
-      const rest = measures.rest as Vec3[], world = forward(rest, pose)
-      shirt.move(top, skinMatrices(rest, world), world)
+    const still = waits || (last && !settling && (!bare || worn.long) && alike(last.pose, pose)
+      && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH))
+    if (still) {
+      if (!worn.long || !laid || (!bare && foldNeck.shift(pose) < Math.max(slack, 0.0002))) return folded
+      // Keep the torso fit through a nod, including a change of level.
+      // A nearer level needs both sets of normals, a nod only the shirt.
+      const cloth = bare ? out : out.subarray(0, first)
+      cloth.set(laid.subarray(0, cloth.length))
+      drawFit(cloth, pose, !bare)
+      bare = false
       return true
     }
     last = { pose: copied(pose), weights: { ...weights } }
@@ -563,14 +575,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     // belong to this picture only, even if the next pose is identical.
     laid ??= new Float32Array(cloth.length)
     laid.set(cloth)
-    foldNeck(cloth, pose)
-    const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
-    opening?.(cloth.subarray(first), world.position as Vec3[])
-    split?.(cloth.subarray(first), world.position as Vec3[], matrices)
-    for (let i = 0; i < cloth.length; i++) moved[i] = cloth[i] - base[i]
-    live.set(creased(world.position as Vec3[]))
-    shirt.move(cloth.subarray(0, first), matrices, world)
-    trousers.move(cloth.subarray(first), matrices, world)
+    drawFit(cloth, pose, false)
     return true
   }
   return {
