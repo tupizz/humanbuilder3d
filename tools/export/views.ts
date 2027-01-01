@@ -55,7 +55,7 @@ export function views(file: string, stage: Stage, page: Figure, first: GLTF, mea
     return { glb, position, name, step }
   }
   return async (mode: string) => {
-    const movie = mode === 'movie', sheet = mode === 'sheet'
+    const movie = mode === 'movie', sheet = mode === 'sheet' || mode === 'far'
     const width = sheet ? 94 : movie ? 288 : 420, high = sheet ? 172 : movie ? 448 : 396
     renderer.setDrawingBufferSize(width, high, 1)
     camera.aspect = width / high
@@ -91,6 +91,7 @@ export function views(file: string, stage: Stage, page: Figure, first: GLTF, mea
       }
     } else if (sheet) {
       for (const size of ['close', 'medium', 'far'] as const) {
+        if (mode === 'far' && size !== 'far') continue
         for (const [row, pose] of [stand, up, walk.poses[middle]].entries()) {
           const frame = await place(size, pose, row === 2 ? middle : 0)
           for (const [column, angle] of [0, 90, 180].entries()) {
@@ -123,7 +124,12 @@ export function views(file: string, stage: Stage, page: Figure, first: GLTF, mea
           pair(stride, stride.position[bone('calf_r')], 0.36, angle)
           save(angle < 0 ? 'knee-side' : 'knee-back')
         }
-      } else focus('hem', [x, y + 0.06, z], 0.36, 45)
+      } else {
+        focus('hem', [x, y + 0.06, z], 0.36, 45)
+        const t = 20, step = await place('close', walk.poses[t], t)
+        pair(step, step.position[bone('foot_l')], 0.35, 0)
+        save('boot-step')
+      }
       if (worn.long) {
         const on = await place('close', stand)
         pair(on, on.position[bone('hand_l')], 0.25, 62)

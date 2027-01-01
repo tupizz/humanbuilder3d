@@ -8,6 +8,8 @@ import { createServer } from 'vite'
 interface Result { pictures: Record<string, string>; references: Record<string, unknown>; maxMM: number }
 
 export async function comparePage(names: string[], movie: boolean) {
+  const distant = names.includes('--far')
+  names = names.filter(n => n !== '--far')
   const folder = 'out/pr/wardrobe'
   const server = await createServer({ optimizeDeps: { entries: ['tools/export/studio.html'] }, server: { host: '127.0.0.1', port: 0, watch: null, hmr: false }, logLevel: 'error' })
   await server.listen()
@@ -15,7 +17,7 @@ export async function comparePage(names: string[], movie: boolean) {
     const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
     try {
       for (const name of names.length ? names : ['3-summer', '3-winter']) {
-        const details = ['3-summer', '3-winter', '15-summer', '15-winter', '3-knit', '3-hiking'].includes(name)
+        const details = ['3-summer', '3-winter', '15-summer', '15-winter', '12-winter', '3-knit', '3-hiking'].includes(name)
         const page = await browser.newPage({ viewport: { width: 400, height: 480 } })
         const errors: string[] = []
         page.on('pageerror', e => { errors.push(e.message); console.error(e.stack) })
@@ -41,6 +43,7 @@ export async function comparePage(names: string[], movie: boolean) {
           console.log(name, mode, Object.keys(pictures).length, 'images, maximum joint error', maxMM, 'mm')
         }
         if (movie) await run('movie')
+        else if (distant) await run('far')
         else {
           await run('sheet')
           if (details) await run('details')

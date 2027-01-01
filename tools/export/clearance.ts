@@ -182,7 +182,10 @@ for (const name of process.argv.slice(2).filter(n => !n.startsWith('--'))) {
       if (!style.short) {
         const pants = ruler({ ...legs, paired: true }), foot = shoe
         if (sock) hits.cuff = pants(sock, v => sock!.rest[v * 3 + 1] > worn.ankle[0], [shoe])
+        // Keep the clothing suite's ankle region for comparison, but also
+        // check the padded tongue in front of that region during toe-off.
         hits.boot = pants(shoe, v => foot.rest[v * 3 + 1] > worn.ankle[0] && foot.rest[v * 3 + 2] < 0.075)
+        hits.upper = pants(shoe, v => foot.rest[v * 3 + 1] > worn.ankle[0])
       }
       for (const [part, error] of Object.entries(errors)) {
         const spread = !still && style.short && part === 'bottom'
