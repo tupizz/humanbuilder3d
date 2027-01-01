@@ -230,6 +230,8 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const digits = (closed: number[], fist: number, share = 1): Arm => Object.fromEntries(DIGITS.map((d, i) => [d, share * (closed[i] - fist)]))
 /** how far on its way a hand that goes to an elbow or leaves it is open for it: closing any nearer, its thumb goes through the forearm */
 const OPEN = 0.5
+/** how much of their bend fingers hooked round an elbow lose halfway there, to take it and to let go of it */
+const STRAIGHTENS = 0.6
 const opening = (open: number[], share = 1): Arm => Object.fromEntries(DIGITS.map((d, i) => [d, -share * open[i]]))
 const dots = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0)
 const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b))
@@ -807,7 +809,8 @@ export class Touch {
     const clasp = this.clasps?.[share === propped ? 'propped' : 'folded']
     if (!clasp || !share) return {}
     const tips = this.tips(this.limb(scene, q, i), this.limb(scene, q, 1 - i)), closed = clasp.closed.map((v, d) => v + (d ? clamp((tips[d - 1] - clasp.tips[d - 1] - ROOMY * propped) / TRAVEL, -0.3, 0.03) : 0))
-    return { ...digits(closed, q[i * N + FIST] / QUARTER, share), ...(propped && { stretch: propped * this.spread }) }
+    const way = clamp((1 - own.cross) / (1 - OPEN), 0, 1), bent = 1 - STRAIGHTENS * 4 * way * (1 - way) * touching(other.face)
+    return { ...digits(closed.map((v) => v * bent), q[i * N + FIST] / QUARTER, share), ...(propped && { stretch: propped * this.spread }) }
   }
 
   /** What the rule of a hand on the hip says for one digit, or after them for the palm. */
