@@ -35,10 +35,14 @@ function outsideHand(p: Vec3, balls: Ball[], first = 0): number {
   if (far > 0.25) return far - 0.15
   let best = 1
   for (const [i, k] of JOINED) {
-    const a = balls[first + i], b = balls[first + k], way = less(b.at, a.at), t = clamp(dot(less(p, a.at), way) / dot(way, way), 0, 1)
-    best = Math.min(best, long(less(p, along(a.at, b.at, t))) - a.radius - (b.radius - a.radius) * t)
+    const { at: a, radius } = balls[first + i], { at: b, radius: end } = balls[first + k], x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], u = p[0] - a[0], v = p[1] - a[1], w = p[2] - a[2]
+    const t = clamp((u * x + v * y + w * z) / (x * x + y * y + z * z), 0, 1), dx = u - x * t, dy = v - y * t, dz = w - z * t
+    best = Math.min(best, Math.sqrt(dx * dx + dy * dy + dz * dz) - radius - (end - radius) * t)
   }
-  for (let k = first; k < balls.length; k++) best = Math.min(best, long(less(p, balls[k].at)) - balls[k].radius)
+  for (let k = first; k < balls.length; k++) {
+    const { at, radius } = balls[k], x = p[0] - at[0], y = p[1] - at[1], z = p[2] - at[2]
+    best = Math.min(best, Math.sqrt(x * x + y * y + z * z) - radius)
+  }
   return best
 }
 
@@ -105,26 +109,20 @@ function spread(points: Vec3[], carried: number[], { low, middle }: Outline): Fl
   })
 }
 
-/** What an outline carries at a point, for each of the things it carries. */
-function carriedAt({ low, middle }: Outline, carry: Float32Array[][], p: Vec3): number[] {
-  const at = clamp((p[1] - low) / LEVEL, 0, middle.length - 1.001), i = Math.floor(at), f = at - i
-  const turn = (Math.atan2(p[0], p[2] - middle[i]) / (2 * Math.PI)) * TURNS + TURNS, k = Math.floor(turn), g = turn - k
-  const row = (r: Float32Array) => r[k % TURNS] * (1 - g) + r[(k + 1) % TURNS] * g
-  return carry.map((rows) => row(rows[i]) * (1 - f) + row(rows[i + 1]) * f)
-}
-
-/** Metres outside the outline, less than nothing inside. Above and below it: far away, or with `capped` round the end. */
-function outside({ low, middle, reach, most, centre }: Outline, p: Vec3, capped = false): number {
+/** Metres outside the outline, less than nothing inside. Above and below it: far away, or with `capped` round the end. Asked many thousand times a second, so it goes without a list. */
+function outside({ low, middle, reach, most, centre }: Outline, x: number, y: number, deep: number, capped = false): number {
   // well away from it, only how wide it can be matters
-  const round = Math.sqrt(p[0] * p[0] + (p[2] - centre) * (p[2] - centre))
+  const round = Math.sqrt(x * x + (deep - centre) * (deep - centre))
   if (capped && round > most + 0.1) return round - most
-  const last = reach.length - 1.001, wanted = (p[1] - low) / LEVEL, at = clamp(wanted, 0, last)
+  const last = reach.length - 1.001, wanted = (y - low) / LEVEL, at = clamp(wanted, 0, last)
   if (at !== wanted && !capped) return 1
   const i = Math.floor(at), f = at - i, z = middle[i] * (1 - f) + middle[i + 1] * f
-  const turn = (Math.atan2(p[0], p[2] - z) / (2 * Math.PI)) * TURNS + TURNS, k = Math.floor(turn), g = turn - k
-  const row = (r: Float32Array) => r[k % TURNS] * (1 - g) + r[(k + 1) % TURNS] * g
-  const from = Math.sqrt(p[0] * p[0] + (p[2] - z) * (p[2] - z)), over = Math.abs(wanted - at) * LEVEL, wide = row(reach[i]) * (1 - f) + row(reach[i + 1]) * f
-  if (over) return Math.hypot(Math.max(0, from - wide), over)
+  const turn = (Math.atan2(x, deep - z) / (2 * Math.PI)) * TURNS + TURNS, k = Math.floor(turn), g = turn - k, a = k % TURNS, b = (k + 1) % TURNS, under = reach[i], above = reach[i + 1]
+  const from = Math.sqrt(x * x + (deep - z) * (deep - z)), over = Math.abs(wanted - at) * LEVEL, wide = (under[a] * (1 - g) + under[b] * g) * (1 - f) + (above[a] * (1 - g) + above[b] * g) * f
+  if (over) {
+    const aside = Math.max(0, from - wide)
+    return Math.sqrt(aside * aside + over * over)
+  }
   // near an end the way out is through that end: no step there for a search to be caught on
   return capped ? Math.max(from - wide, -Math.min(wanted, last - wanted) * LEVEL) : from - wide
 }
@@ -133,36 +131,89 @@ function outside({ low, middle, reach, most, centre }: Outline, p: Vec3, capped 
 export interface Ball { at: Vec3; radius: number }
 /** A turned place: takes points of the world into its own frame. */
 class Frame {
-  private readonly at: Vec3
-  private readonly x: Vec3
-  private readonly y: Vec3
-  private readonly z: Vec3
-  constructor(at: Vec3, turn: Quat) {
+  readonly at: Vec3
+  readonly x: Vec3
+  readonly y: Vec3
+  readonly z: Vec3
+  constructor(at: Vec3, [x, y, z, w]: Quat) {
     this.at = at
-    this.x = rotate(turn, [1, 0, 0])
-    this.y = rotate(turn, [0, 1, 0])
-    this.z = rotate(turn, [0, 0, 1])
+    this.x = [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)]
+    this.y = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)]
+    this.z = [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)]
   }
   local(p: Vec3): Vec3 {
-    const d = less(p, this.at)
-    return [dot(d, this.x), dot(d, this.y), dot(d, this.z)]
+    const { at, x, y, z } = this, a = p[0] - at[0], b = p[1] - at[1], c = p[2] - at[2]
+    return [a * x[0] + b * x[1] + c * x[2], a * y[0] + b * y[1] + c * y[2], a * z[0] + b * z[1] + c * z[2]]
   }
   /** back into the world */
-  out([a, b, c]: Vec3): Vec3 {
-    const { at, x, y, z } = this
+  out(p: Vec3): Vec3 {
+    const { at, x, y, z } = this, a = p[0], b = p[1], c = p[2]
     return [at[0] + a * x[0] + b * y[0] + c * z[0], at[1] + a * x[1] + b * y[1] + c * z[1], at[2] + a * x[2] + b * y[2] + c * z[2]]
   }
 }
 
-/** Where each part of an arm is; `sign` is 1 on the left, `bend` the two looks it is between, `point` metres from the elbow to its point. */
-export interface Limb { sign: number; shoulder: Vec3; elbow: Vec3; wrist: Vec3; upper: Frame; fore: Frame; hand: Frame; bend: { looks: Form['arms']; share: number }; point: number; pronation: number; balls: Ball[] }
+/** Where each part of an arm is; `sign` is 1 on the left, `bend` the two looks it is between, `point` metres from the elbow to its point. Most questions are about a few of these only, so what stands round the bones is found when somebody asks. */
+export class Limb {
+  readonly sign: number
+  readonly shoulder: Vec3
+  readonly elbow: Vec3
+  readonly wrist: Vec3
+  readonly hand: Frame
+  readonly bend: { looks: Form['arms']; share: number }
+  readonly point: number
+  readonly pronation: number
+  private readonly bones: Bones
+  private readonly piece: (k: number) => Ball
+  private known: { upper?: Frame; fore?: Frame; along?: Ball[]; balls?: Ball[] } = {}
+  private readonly found: Ball[] = []
+
+  constructor(bones: Bones, sign: number, looks: Form['arms'], share: number, piece: (k: number) => Ball) {
+    this.sign = sign
+    this.shoulder = bones.shoulder
+    this.elbow = bones.elbow
+    this.wrist = bones.wrist
+    this.hand = bones.hand
+    this.bend = { looks, share }
+    this.point = mix(looks[0].point, looks[1].point, share)
+    this.pronation = bones.pronation
+    this.bones = bones
+    this.piece = piece
+  }
+
+  get upper(): Frame {
+    return (this.known.upper ??= new Frame(this.shoulder, this.bones.upper))
+  }
+
+  get fore(): Frame {
+    return (this.known.fore ??= new Frame(this.elbow, this.bones.fore))
+  }
+
+  /** The pieces of the forearm. */
+  get along(): Ball[] {
+    const { looks, share } = this.bend
+    return (this.known.along ??= FORE.map((t, i) => ({ at: along(this.elbow, this.wrist, t), radius: mix(looks[0].thick[i], looks[1].thick[i], share) })))
+  }
+
+  /** One piece of the hand, in the order of `HAND`. */
+  of(k: number): Ball {
+    return (this.found[k] ??= this.piece(k))
+  }
+
+  /** The pieces of the forearm and then those of the hand. */
+  get balls(): Ball[] {
+    return (this.known.balls ??= [...this.along, ...this.bend.looks[0].hand.map((_, k) => this.of(k))])
+  }
+}
+interface Bones { shoulder: Vec3; elbow: Vec3; wrist: Vec3; upper: Quat; fore: Quat; hand: Frame; pronation: number }
 /** Takes a point of something into the world, wherever that is now. */
 export type Carrier = (p: Vec3) => Vec3
-/** Where trunk and head are, and how far what covers the trunk reaches just now. */
-export interface Trunk { spine: Frame[]; thighs: Frame[]; head: Frame; outline: Outline }
+/** Where trunk and head are, and how far what covers the trunk reaches just now. `back`: for each bone of the spine and each thigh the twelve numbers that take a point of the world to where that bone had it at rest. */
+export interface Trunk { spine: Frame[]; thighs: Frame[]; head: Frame; outline: Outline; back: Float64Array[] }
 
 /** the pieces of a hand by name, in the order of `Shape.hand` */
 export const HAND = { palm: 0, knuckle: 1, finger: 2, index: 3, middle: 4, little: 5, small: 6, thumb: 7, root: 9, ring: 12 } as const
+/** how many there are with the unnamed ones: eight named, seventeen more round bones and palm, five ends of digits, and 26 where the skin would be bare */
+export const PIECES = 56
 /** the pieces that skin joins: the palm to each finger, then the finger to its end */
 const JOINED = [[18, 1], [18, 15], [18, 16], [18, 5], [20, 9], [1, 14], [14, 2], [2, 3], [15, 10], [10, 4], [16, 11], [11, 12], [5, 17], [17, 13], [13, 6], [18, 9], [9, 8], [8, 7]]
 /** where the skin of the forearm is asked, from the elbow */
@@ -378,7 +429,7 @@ export function formOf(rest: Vec3[], skin: Skin): Form {
     cover(ends.reduce((a, i) => (long(less(open.skin[i], root)) > long(less(open.skin[a], root)) ? i : a)), by)
   }
   // where the skin is furthest from all of them, open or half closed
-  for (let i = 0; i < 26; i++) {
+  while (open.hand.length < PIECES) {
     const bare = own.map((_, v) => Math.max(...arms.slice(0, 3).map(({ hand, skin }) => outsideHand(skin[v], hand)))), v = bare.indexOf(Math.max(...bare)), gaps = open.hand.map((b) => long(less(open.skin[v], b.at)) - b.radius)
     cover(v, gaps.indexOf(Math.min(...gaps)))
   }
@@ -427,16 +478,41 @@ const THIGHS = ['thigh_l', 'thigh_r'].map(bone)
 const SPINE = ['pelvis', 'spine_01', 'spine_02', 'spine_03'].map(bone)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
+/** What covers the trunk, and the legs and holds that it is for: the sine of each leg's lean. */
+export interface Cover { leans: number[]; held: { reach: Reach; share: number; mirrored: boolean }[]; outline: Outline }
+/** how far a leg may lean from there, as a sine, with the cloth within a tenth of a millimetre */
+const STILL = 5e-4
+/** metres from skin to skin from which on `nearArm` and `nearHand` do not look closer */
+export const NEARLY = 0.05
+/** metres that the outlines of an arm go on beyond its joints */
+const BEYOND = 0.04
+/** Metres from a point to a straight piece. */
+function past(a: Vec3, b: Vec3, p: Vec3): number {
+  const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], u = p[0] - a[0], v = p[1] - a[1], w = p[2] - a[2], t = clamp((u * x + v * y + w * z) / (x * x + y * y + z * z), 0, 1), dx = u - x * t, dy = v - y * t, dz = w - z * t
+  return Math.sqrt(dx * dx + dy * dy + dz * dz)
+}
+
 export class Shape {
   readonly form: Form
+  /** metres from the line between two joints of an arm within which all of its skin is */
+  private readonly girth: number
+  /** the same round the line up through the head */
+  private readonly skull: number
+  /** metres from the middle of the palm within which the whole hand is */
+  private readonly span: number
 
   constructor(form: Form) {
     this.form = form
+    const wide = ({ middle, most }: Outline) => most + Math.max(...middle.map(Math.abs))
+    this.girth = BEYOND + Math.max(...form.arms.flatMap(({ above, below, point }) => [point, wide(above), wide(below)]))
+    this.skull = wide(form.head)
+    this.span = Math.max(...form.arms.flatMap(({ hand }) => hand.map(({ at, radius }) => long(less(at, hand[HAND.palm].at)) + radius)))
   }
 
   trunkOf(world: World): Trunk {
-    const frame = (b: number) => new Frame(world.position[b], world.rotation[b])
-    return { spine: SPINE.map(frame), thighs: THIGHS.map(frame), head: frame(HEAD), outline: this.form.trunk }
+    const frame = (b: number) => new Frame(world.position[b], world.rotation[b]), spine = SPINE.map(frame), thighs = THIGHS.map(frame)
+    const back = [...SPINE, ...THIGHS].map((b, k) => { const { at, x, y, z } = [...spine, ...thighs][k]; return Float64Array.from([x, y, z].flatMap((way, c) => [...way, this.form.rest[b][c] - dot(way, at)])) })
+    return { spine, thighs, head: frame(HEAD), outline: this.form.trunk, back }
   }
 
   /** How far a leg goes sideways from the pelvis, as a sine. */
@@ -474,10 +550,11 @@ export class Shape {
     return seen.map(({ lean, reach }, i) => [lean, reach.map((row, y) => row.map((v, k) => (k <= TURNS / 2 ? v : seen[seen.length - 1 - i].reach[y][k])))])
   }
 
-  /** The trunk with what covers it while hands lie on it: `share` of each reach, `mirrored` when it was measured with the arms the other way round. */
-  covered(trunk: Trunk, held: { reach: Reach; share: number; mirrored: boolean }[]): Trunk {
-    if (!held.length) return trunk
+  /** What covers the trunk while hands lie on it, or `was` while that still holds: `share` of each reach, `mirrored` when it was measured with the arms the other way round. */
+  covered(trunk: Trunk, held: { reach: Reach; share: number; mirrored: boolean }[], was?: Cover): Cover {
     const leans = [this.lean(trunk, 0), this.lean(trunk, 1)], { form } = this
+    // legs that hardly moved leave the cloth where it was
+    if (was && was.held.length === held.length && held.every((h, i) => h.reach === was.held[i].reach && h.share === was.held[i].share && h.mirrored === was.held[i].mirrored) && leans.every((v, i) => Math.abs(v - was.leans[i]) < STILL)) return was
     const cells = Array.from({ length: TURNS }, (_, k) => {
       const left = clamp(0.5 + 1.5 * Math.sin((2 * Math.PI * k) / TURNS), 0, 1), lean = mix(leans[1], leans[0], left)
       return held.map(({ reach: seen, mirrored }) => {
@@ -485,11 +562,17 @@ export class Shape {
         return { from: mirrored ? (TURNS - k) % TURNS : k, at, t: clamp((lean - a) / (b - a), at ? 0 : -over, at === last ? 1 + over : 1) }
       })
     })
-    const reach = form.trunk.reach.map((row, y) => row.map((v, k) => held.reduce((sum, { reach: seen, share }, i) => {
-      const { from, at, t } = cells[k][i]
-      return sum + share * (mix(seen[at][1][y][from], seen[at + 1][1][y][from], t) - v)
-    }, v)))
-    return { ...trunk, outline: { ...form.trunk, reach, most: reach.reduce((most, row) => row.reduce((m, v) => Math.max(m, v), most), 0) } }
+    const reach = form.trunk.reach.map((bare, y) => {
+      const row = bare.slice()
+      held.forEach(({ reach: seen, share }, i) => {
+        for (let k = 0; k < TURNS; k++) {
+          const { from, at, t } = cells[k][i]
+          row[k] += share * (mix(seen[at][1][y][from], seen[at + 1][1][y][from], t) - bare[k])
+        }
+      })
+      return row
+    })
+    return { leans, held, outline: { ...form.trunk, reach, most: reach.reduce((most, row) => row.reduce((m, v) => Math.max(m, v), most), 0) } }
   }
 
   /** Where the shoulder is once the arm is raised: the girdle goes up with it. */
@@ -517,24 +600,24 @@ export class Shape {
 
   /** The same with everything round them. */
   limb(trunk: Trunk, chest: Quat, q: number[], at: number, sign: number): Limb {
-    const { shoulder, elbow, wrist, upper, fore, hand, pronation } = this.bones(trunk, chest, q, at, sign)
-    const bend = q[at + 3], k = BENDS.findLastIndex((b, i) => i < BENDS.length - 1 && (!i || bend >= b)), g = clamp((bend - BENDS[k]) / (BENDS[k + 1] - BENDS[k]), 0, 1), looks = [this.form.arms[k], this.form.arms[k + 1]]
-    const balls = FORE.map((t, i): Ball => ({ at: along(elbow, wrist, t), radius: mix(looks[0].thick[i], looks[1].thick[i], g) }))
-    const closed = clamp(q[at + 7] / QUARTER / FISTS[1], 0, FISTS.length - 1.001), i = Math.floor(closed), f = closed - i, [open, shut] = [this.form.arms[i].hand, this.form.arms[i + 1].hand]
-    open.forEach((b, k) => {
-      const p = along(b.at, shut[k].at, f)
-      balls.push({ at: hand.out([sign * p[0], p[1], p[2]]), radius: b.radius + (shut[k].radius - b.radius) * f })
+    const bones = this.bones(trunk, chest, q, at, sign), bend = q[at + 3], fist = q[at + 7], { arms } = this.form
+    const k = BENDS.findLastIndex((b, i) => i < BENDS.length - 1 && (!i || bend >= b)), share = clamp((bend - BENDS[k]) / (BENDS[k + 1] - BENDS[k]), 0, 1)
+    const closed = clamp(fist / QUARTER / FISTS[1], 0, FISTS.length - 1.001), i = Math.floor(closed), f = closed - i, { hand: open } = arms[i], { hand: shut } = arms[i + 1]
+    return new Limb(bones, sign, [arms[k], arms[k + 1]], share, (n) => {
+      const from = open[n], to = shut[n], p = along(from.at, to.at, f)
+      p[0] *= sign
+      return { at: bones.hand.out(p), radius: from.radius + (to.radius - from.radius) * f }
     })
-    return { sign, shoulder, elbow, wrist, upper: new Frame(shoulder, upper), fore: new Frame(elbow, fore), hand, bend: { looks, share: g }, point: mix(looks[0].point, looks[1].point, g), pronation, balls }
   }
 
   /** Metres from a point to the skin of the trunk, of the head, and of the parts of an arm. */
   fromTrunk(trunk: Trunk, p: Vec3): number {
-    return outside(trunk.outline, this.atRest(trunk, p))
+    const [x, y, z] = this.atRest(trunk, p)
+    return outside(trunk.outline, x, y, z)
   }
   /** Metres from the skin round the elbow, wherever it is nearest, to that of the trunk. */
   elbow(trunk: Trunk, limb: Limb): number {
-    const elbow = limb.balls[0].at, frame = trunk.spine[1], middle = frame.out([0, 0, 0]), [x, , z] = frame.local(elbow), far = Math.hypot(x, z) || 1e-6
+    const elbow = limb.along[0].at, frame = trunk.spine[1], middle = frame.out([0, 0, 0]), [x, , z] = frame.local(elbow), far = Math.hypot(x, z) || 1e-6
     if (far > trunk.outline.most + 2 * AWAY || this.fromTrunk(trunk, elbow) > 2 * AWAY) return AWAY
     return Math.min(...INWARDS.map(([cos, sin]) => {
       const way = less(frame.out([(sin * z - cos * x) / far, 0, (-sin * x - cos * z) / far]), middle), wide = 0.01 - this.fromFore(limb, plus(elbow, way.map((v) => v * 0.01) as Vec3))
@@ -542,27 +625,32 @@ export class Shape {
     }))
   }
   fromHead(trunk: Trunk, p: Vec3): number {
-    const { head, jaw, rest, chin } = this.form, q = plus(trunk.head.local(p), rest[HEAD])
-    if (long(less(q, chin)) > JAW.wide - 0.015) return outside(head, q)
-    let far = Infinity, gap = 0
-    for (const { at, out } of jaw) {
-      const way = less(q, at), l = dot(way, way)
-      if (l < far) (far = l), (gap = dot(way, out))
+    const { head, jaw, rest, chin } = this.form, q = plus(trunk.head.local(p), rest[HEAD]), [x, y, z] = q
+    if (long(less(q, chin)) > JAW.wide - 0.015) return outside(head, x, y, z)
+    let far = Infinity, nearest = jaw[0]
+    for (const point of jaw) {
+      const { at } = point, u = x - at[0], v = y - at[1], w = z - at[2], l = u * u + v * v + w * w
+      if (l < far) (far = l), (nearest = point)
     }
-    return gap
+    return dot(less(q, nearest.at), nearest.out)
+  }
+  /** No piece of the hand is near enough to head and chin to touch them. */
+  clearOfHead(trunk: Trunk, limb: Limb): boolean {
+    const { head, rest, chin } = this.form, q = plus(trunk.head.local(limb.of(HAND.palm).at), rest[HEAD]), up = head.low + head.reach.length * LEVEL
+    return long(less(q, chin)) > this.span + JAW.wide && past([0, head.low, 0], [0, up, 0], q) - this.skull > this.span + NEARLY
   }
   fromUpper(limb: Limb, p: Vec3): number {
     const [x, y, z] = limb.upper.local(p)
-    return this.bent(limb, 'above', [limb.sign * x, y, z])
+    return this.bent(limb, 'above', limb.sign * x, y, z)
   }
-  private bent({ bend: { looks: [a, b], share } }: Limb, part: 'above' | 'below', p: Vec3): number {
-    return mix(outside(a[part], p, true), outside(b[part], p, true), share)
+  private bent({ bend: { looks, share } }: Limb, part: 'above' | 'below', x: number, y: number, z: number): number {
+    return mix(outside(looks[0][part], x, y, z, true), outside(looks[1][part], x, y, z, true), share)
   }
   fromFore(limb: Limb, p: Vec3): number {
     const q = limb.fore.local(p), x = limb.sign * q[0]
     // the skin of the forearm goes round with the hand, more and more towards the wrist
     const a = limb.pronation * clamp(-q[1] / this.form.fore, 0, 1), sin = Math.sin(a), cos = Math.cos(a)
-    return this.bent(limb, 'below', [x * cos + q[2] * sin, q[1], q[2] * cos - x * sin])
+    return this.bent(limb, 'below', x * cos + q[2] * sin, q[1], q[2] * cos - x * sin)
   }
   /** The whole arm above the hand, with the elbow that no straight piece knows of. */
   fromArm(limb: Limb, p: Vec3): number {
@@ -571,6 +659,20 @@ export class Shape {
   /** Metres from a point to the skin of the hand. */
   fromHand({ balls }: Limb, p: Vec3): number {
     return outsideHand(p, balls, FORE.length)
+  }
+  /** The same two for what only matters where they touch: further off than `NEARLY` they say no more than that it is at least as far. */
+  nearArm(limb: Limb, p: Vec3): number {
+    const far = Math.min(past(limb.shoulder, limb.elbow, p), past(limb.elbow, limb.wrist, p)) - this.girth
+    return far > NEARLY ? far : this.fromArm(limb, p)
+  }
+  nearHand(limb: Limb, p: Vec3): number {
+    const far = long(less(p, limb.of(HAND.palm).at)) - this.span
+    return far > NEARLY ? far : this.fromHand(limb, p)
+  }
+  /** No piece of the hand of `a` is as near as that to the arm of `b`, or to its hand. */
+  farFrom(a: Limb, b: Limb): { arm: boolean; hand: boolean } {
+    const { at } = a.of(HAND.palm), most = this.span + NEARLY
+    return { arm: Math.min(past(b.shoulder, b.elbow, at), past(b.elbow, b.wrist, at)) - this.girth > most, hand: long(less(at, b.of(HAND.palm).at)) - this.span > most }
   }
   /** Metres between the skin of one forearm and that of the other upper arm and forearm, where they come nearest. */
   forearms(a: Limb, b: Limb): [upper: number, fore: number] {
@@ -591,20 +693,23 @@ export class Shape {
   }
 
   /** From the world to where the point was on the trunk at rest. */
-  atRest({ spine, thighs }: Trunk, p: Vec3): Vec3 {
-    const { rest, trunk, carry } = this.form, ways = spine.map((frame, i) => plus(frame.local(p), rest[SPINE[i]]))
-    let out = ways[1]
-    for (let i = 0; i < 3; i++) {
-      const share = carriedAt(trunk, carry, out), side = Number(out[0] < 0), all: Vec3 = [0, 0, 0]
-      share.forEach((w, k) => {
-        if (w < 0.005) return
-        const way = k < 4 ? ways[k] : plus(thighs[side].local(p), rest[THIGHS[side]])
+  atRest({ back }: Trunk, p: Vec3): Vec3 {
+    const { trunk: { low, middle }, carry } = this.form, px = p[0], py = p[1], pz = p[2], first = back[1]
+    let x = first[0] * px + first[1] * py + first[2] * pz + first[3], y = first[4] * px + first[5] * py + first[6] * pz + first[7], z = first[8] * px + first[9] * py + first[10] * pz + first[11]
+    for (let round = 0; round < 3; round++) {
+      const side = x < 0 ? 1 : 0, at = clamp((y - low) / LEVEL, 0, middle.length - 1.001), i = Math.floor(at), f = at - i
+      const turn = (Math.atan2(x, z - middle[i]) / (2 * Math.PI)) * TURNS + TURNS, k = Math.floor(turn), g = turn - k, a = k % TURNS, b = (k + 1) % TURNS
+      x = y = z = 0
+      for (let part = 0; part < carry.length; part++) {
+        const under = carry[part][i], above = carry[part][i + 1], w = (under[a] * (1 - g) + under[b] * g) * (1 - f) + (above[a] * (1 - g) + above[b] * g) * f
+        if (w < 0.005) continue
+        const m = back[part < 4 ? part : 4 + side], across = m[0] * px + m[1] * py + m[2] * pz + m[3]
         // between two legs apart, the other half of the body is no part of this leg
-        const across = k === 4 && Number(way[0] < 0) !== side ? 0 : way[0]
-        ;(all[0] += w * across), (all[1] += w * way[1]), (all[2] += w * way[2])
-      })
-      out = all
+        if (part < 4 || (across < 0 ? 1 : 0) === side) x += w * across
+        y += w * (m[4] * px + m[5] * py + m[6] * pz + m[7])
+        z += w * (m[8] * px + m[9] * py + m[10] * pz + m[11])
+      }
     }
-    return out
+    return [x, y, z]
   }
 }

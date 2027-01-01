@@ -10,7 +10,7 @@ import type { Measures } from '../person/measure.ts'
 import { clamp, type Person } from '../person/person.ts'
 import { Attend, feetHeading } from './attend.ts'
 import { createChance, deg, Soft, wrap, type Chance } from './chance.ts'
-import { lay, twistOf, withArms, type Upper } from './lay.ts'
+import { lay, trunkOf, twistOf, withArms, type Upper } from './lay.ts'
 import { mannerOf, type Manner } from './manner.ts'
 import { Notice, type Seen } from './notice.ts'
 import type { Ball } from './shape.ts'
@@ -51,6 +51,8 @@ export class Life {
   private readonly wait: Wait
   private moment: Moment
   private touch?: Touch
+  /** people beside each other have their arms worked out in turns */
+  private readonly turn: number
   /** what is newly known of this body, until both hands hang, and the arms of the tick before */
   private known?: Fit
   private arm?: { l: Arm; r: Arm }
@@ -71,7 +73,8 @@ export class Life {
     this.stance = new Stance(person.seed, id, person.age)
     this.wait = new Wait(person, id, beside.map((b) => b.rest))
     this.moment = this.wait.step(0, false)
-    if (fit) this.touch = new Touch(fit)
+    this.turn = beside.length
+    if (fit) this.touch = new Touch(fit, this.turn)
     this.notice = new Notice(person.seed, id, person.age, attention)
     this.attend = new Attend(person.seed, id, person.age, attention, this.manner)
     this.ease = createChance(person.seed, `${id}/ease`)
@@ -96,7 +99,7 @@ export class Life {
 
   private learn(): void {
     if (!this.known || this.wait.holding) return
-    this.touch = new Touch(this.known)
+    this.touch = new Touch(this.known, this.turn)
     if (this.arm) this.touch.take(this.arm.l, this.arm.r)
     this.known = undefined
     this.wait.anywhere()
@@ -198,9 +201,9 @@ export class Life {
     // bent arms close the fingers a little
     const small = this.adjusting, { trunk } = this.moment.upper, upper = { ...this.moment.upper, trunk: { ...trunk, flex: trunk.flex - SMALL.trunk * small } }
     const hang = (arm: Arm, own: Hand, by: number): Arm => ({ ...arm, wrist: own.wrist! + SMALL.wrist * by, deviation: own.deviation, pronation: own.turn! + SMALL.turn * by, fist: SMALL.fist * by + 0.06 + 0.4 * own.curl + 0.1 * Math.min(1, (arm.elbow ?? 0) / 1.4) })
-    const own = { ...upper, l: hang(upper.l, l, this.small.side === 'l' ? small : 0), r: hang(upper.r, r, this.small.side === 'r' ? small : 0) }, twist = this.turned(twistOf(frame, own, facing, taken), frame, own, dt), first = lay(rig, frame, own, facing, { ...taken, arms: 1 }, twist)
+    const own = { ...upper, l: hang(upper.l, l, this.small.side === 'l' ? small : 0), r: hang(upper.r, r, this.small.side === 'r' ? small : 0) }, twist = this.turned(twistOf(frame, own, facing, taken), frame, own, dt)
     this.learn()
-    const arms = (this.arm = this.touch?.free(first.world, own.l, own.r, hold, dt, near) ?? own)
+    const arms = (this.arm = this.touch?.free(trunkOf(rig, frame, own, facing, taken, twist), own.l, own.r, hold, dt, near) ?? own)
     const done = lay(rig, frame, { ...upper, l: arms.l, r: arms.r }, facing, taken, twist)
     const x = done.com[0] - frame.com[0], z = done.com[2] - frame.com[2], sin = Math.sin(facing), cos = Math.cos(facing)
     // on the way round the engine has its own balance

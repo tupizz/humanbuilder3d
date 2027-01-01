@@ -1,6 +1,7 @@
 /** Lays trunk, head and arms of a learned moment over the pose the engine made. The legs and the hips stay the engine's. */
 import { localRotations, type Angles, type Arm } from '../body/joints.ts'
-import { forward } from '../body/pose.ts'
+import { forward, type World } from '../body/pose.ts'
+import { BONES } from '../body/skeleton.ts'
 import type { Frame } from '../motion/mover.ts'
 import { centreOfMass, type Rig } from '../motion/solver.ts'
 import { clamp } from '../person/person.ts'
@@ -30,7 +31,17 @@ export const mixArm = (own: Arm, learned: Arm, t: number): Arm => {
 export const twistOf = (frame: Frame, upper: Upper, facing: number, taken: Taken): number =>
   mix(frame.angles.spine?.twist ?? 0, upper.trunk.twist - ((frame.angles.pelvis?.turn ?? 0) - facing), taken.head)
 
-export function lay(rig: Rig, frame: Frame, upper: Upper, facing: number, taken: Taken, twist = twistOf(frame, upper, facing, taken)): Frame {
+export const lay = (rig: Rig, frame: Frame, upper: Upper, facing: number, taken: Taken, twist?: number): Frame => posed(rig, frame, laid(frame, upper, facing, taken, twist))
+
+/** The pelvis, the spine, the head and both thighs, each after the bone it hangs from. */
+const TRUNK = BONES.flatMap((name, i) => (/^(root|pelvis|spine_0\d|neck_0\d|head|thigh_[lr])$/.test(name) ? [i] : []))
+/** The same for trunk, head and thighs alone: all that arms have to know of their body. */
+export function trunkOf(rig: Rig, frame: Frame, upper: Upper, facing: number, taken: Taken, twist?: number): World {
+  const { l, r, ...angles } = laid(frame, upper, facing, taken, twist)
+  return forward(rig.rest, { ...frame.pose, rotations: localRotations(rig.measures, { ...angles, l: { leg: l?.leg }, r: { leg: r?.leg } }) }, TRUNK)
+}
+
+function laid(frame: Frame, upper: Upper, facing: number, taken: Taken, twist = twistOf(frame, upper, facing, taken)): Angles {
   const own = frame.angles, hips = own.pelvis ?? {}, back = own.spine ?? {}, neck = own.neck ?? {}, head = own.head ?? {}
   const flex = upper.trunk.flex * taken.trunk
   const side = mix(back.side ?? 0, upper.trunk.side + (hips.list ?? 0), taken.trunk)
@@ -41,7 +52,7 @@ export function lay(rig: Rig, frame: Frame, upper: Upper, facing: number, taken:
   // looking down, the head tilts on top of the neck: the engine bends both, which carries the face ahead
   const down = (hips.tilt ?? 0) + (back.flex ?? 0) + (neck.flex ?? 0) + (head.flex ?? 0)
   const top = clamp((down - 8 * deg) * 0.8, 0, Math.max(0, NOD - (head.flex ?? 0))) * (1 - taken.head)
-  const angles: Angles = {
+  return {
     ...own,
     spine: { flex: (back.flex ?? 0) + flex, side, twist },
     neck: { flex: (neck.flex ?? 0) + nod - top, side: lean(neck.side ?? 0), twist: round(neck.twist ?? 0) },
@@ -49,7 +60,6 @@ export function lay(rig: Rig, frame: Frame, upper: Upper, facing: number, taken:
     l: { leg: own.l?.leg, arm: mixArm(own.l?.arm ?? {}, upper.l, taken.arms) },
     r: { leg: own.r?.leg, arm: mixArm(own.r?.arm ?? {}, upper.r, taken.arms) },
   }
-  return posed(rig, frame, angles)
 }
 
 /** The same moment in other angles. */
