@@ -16,7 +16,8 @@ import { cast } from './cast.ts'
 import { deg } from './chance.ts'
 import { skinOf } from './skin.ts'
 import { Shape } from './shape.ts'
-import { fit, WAYS } from './touch.ts'
+import { changesOf, lived, windows } from './testing-arms.ts'
+import { fit } from './touch.ts'
 import { Wait } from './wait.ts'
 import { Waiting } from './waiting.ts'
 
@@ -139,21 +140,7 @@ test.each([0, 1, 2, 3, 4, 5, 6, 7])('the furthest sways of the recordings topple
   expect(sunk).toBeLessThan(0.05)
 }, 120_000)
 
-/** What both hands do, one word for the two, and from which second on. What lasts less than 0.7 s belongs to the one before, as in the recordings. */
-type Pose = { hands: string[]; from: number; to: number }
-const poses = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((number) => {
-  const waiting = new Waiting(cast(number), true, undefined, undefined, here), out: Pose[][] = waiting.people.map(() => [])
-  for (let i = 0; i < 66 * 60; i++) {
-    waiting.step()
-    if (i >= 360) waiting.people.forEach((p, k) => {
-      const hold = p.life!['moment'].hold, t = i / 60 - 6, last = out[k].at(-1)
-      const hands = (['l', 'r'] as const).map((s) => WAYS.find((w) => hold[s][w] > 0.5) ?? '')
-      if (last?.hands.join() === hands.join()) last.to = t
-      else out[k].push({ hands, from: t, to: t })
-    })
-  }
-  return out
-})
+const poses = [0, 1, 2, 3, 4, 5, 6, 7].flatMap(lived)
 
 test('no hand waits halfway: what takes two hands never has one alone for longer than the change itself', () => {
   const alone = ([a, b]: string[]) => (a === 'cross') !== (b === 'cross') && a !== 'face' && b !== 'face'
@@ -161,19 +148,10 @@ test('no hand waits halfway: what takes two hands never has one alone for longer
 })
 
 test('arms are left alone for as long as in the recordings', () => {
-  const changes = poses.map((one) => {
-    const kept: Pose[] = []
-    for (const p of one) {
-      const last = kept.at(-1)
-      if (last && (p.to - p.from < 0.7 || last.hands.join() === p.hands.join())) last.to = p.to
-      else kept.push({ ...p })
-    }
-    return kept.slice(1).map((p) => p.from)
-  })
-  const windows = (seconds: number) => changes.flatMap((at) => Array.from({ length: 60 - seconds }, (_, a) => at.filter((t) => t >= a && t < a + seconds).length))
+  const changes = poses.map(changesOf)
   const share = (all: number[], is: (n: number) => boolean) => all.filter(is).length / all.length
   // of the fifty people: 59 of 100 stretches of five seconds have no change, 42 of 100 of ten seconds, and 4 of 100 of five seconds have three or more
-  expect(Math.abs(share(windows(5), (n) => !n) - 0.59)).toBeLessThan(0.08)
-  expect(Math.abs(share(windows(10), (n) => !n) - 0.42)).toBeLessThan(0.08)
-  expect(share(windows(5), (n) => n >= 3)).toBeLessThan(0.045)
+  expect(Math.abs(share(windows(changes, 5), (n) => !n) - 0.59)).toBeLessThan(0.08)
+  expect(Math.abs(share(windows(changes, 10), (n) => !n) - 0.42)).toBeLessThan(0.08)
+  expect(share(windows(changes, 5), (n) => n >= 3)).toBeLessThan(0.045)
 })

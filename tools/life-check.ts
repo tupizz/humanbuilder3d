@@ -1,6 +1,7 @@
 /**
- * node tools/life-check.ts [rests,turns,together,floor]  -  the numbers of people waiting, from the finished poses.
+ * node tools/life-check.ts [rests,arms,turns,together,floor]  -  the numbers of people waiting, from the finished poses.
  *   rests     hours of standing with a stub in place of the engine: time on one leg, shifts, arms, no hidden beat
+ *   arms      how often both arms of 24 people change what they do, in a minute each
  *   turns     when head, chest, hips and feet start after the ball moved, over many people
  *   together  how often two of three heads start as one
  *   floor     slide, sinking, force and limbs over ninety seconds of the real three, with taps
@@ -9,6 +10,7 @@ import { bone } from '../src/body/skeleton.ts'
 import { cast } from '../src/life/cast.ts'
 import { wrap } from '../src/life/chance.ts'
 import { Life, type Seen } from '../src/life/life.ts'
+import { changesOf, lived, windows } from '../src/life/testing-arms.ts'
 import { TICK } from '../src/life/tick.ts'
 import { Waiting } from '../src/life/waiting.ts'
 import { here, moves, groundForce, intrusion, slip, type Moment } from '../src/motion/analyse.ts'
@@ -21,7 +23,7 @@ import { outfitOf } from './worn.ts'
 
 
 const deg = Math.PI / 180
-const wanted = (process.argv[2] ?? 'rests,turns,together,floor').split(',')
+const wanted = (process.argv[2] ?? 'rests,arms,turns,together,floor').split(',')
 const say = (name: string, value: Record<string, unknown>) => {
   console.log(name.padEnd(16), Object.entries(value).map(([k, v]) => `${k} ${typeof v === 'number' ? Number(v.toFixed(2)) : v}`).join(' | '))
 }
@@ -75,6 +77,11 @@ if (wanted.includes('rests')) for (const [name, age] of [['young', 30], ['old', 
     worst = Math.max(worst, beat(minute, 0.5).share)
   }
   say(`rests ${name}`, { 'on one leg %': (100 * leg) / ticks, 'shifts a minute': (shifts / ticks) * 3600, 'arms change a minute': (arms / ticks) * 3600, 'events under 2 s apart': crowded, 'without a reason': silent, 'strongest beat share': worst })
+}
+
+if (wanted.includes('arms')) {
+  const people = [0, 1, 2, 3, 4, 5, 6, 7].flatMap(lived).map(changesOf), share = (seconds: number, is: (n: number) => boolean) => { const all = windows(people, seconds); return (100 * all.filter(is).length) / all.length }
+  say('arms', { people: people.length, 'changes a minute': people.flat().length / people.length, 'none in 5 s %': share(5, (n) => !n), 'none in 10 s %': share(10, (n) => !n), 'three or more in 5 s %': share(5, (n) => n >= 3) })
 }
 
 interface Start { head: number; chest: number; hips: number; first: number; second: number; steps: number; seconds: number }
