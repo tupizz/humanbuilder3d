@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -10,6 +10,9 @@ test('the package build rejects compressed data without a source', () => {
   try {
     for (const file of ['src', 'docs', 'node_modules', 'tsconfig.json', 'package.json', 'README.md', 'LICENSE', 'NOTICE'])
       symlinkSync(join(root, file), join(copy, file))
+    mkdirSync(join(copy, 'tools'))
+    // The package takes entries from other folders of tools too. Only the builder itself has to run from the copy.
+    for (const tool of readdirSync(join(root, 'tools'))) if (tool !== 'library') symlinkSync(join(root, 'tools', tool), join(copy, 'tools', tool))
     cpSync(import.meta.dirname, join(copy, 'tools/library'), { recursive: true, filter: path => !path.endsWith('/try') })
     const file = 'src/clothes/front.i16.gz'
     writeFileSync(join(copy, 'THIRD_PARTY.md'), readFileSync(join(root, 'THIRD_PARTY.md'), 'utf8').replace(file, ''))
