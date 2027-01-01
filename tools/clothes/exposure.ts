@@ -1,13 +1,38 @@
 /** Orthographic area of visible breakthroughs in mm² by azimuth, starting at +Z.
- * Measure depth along the skin face normal, as in ruler.ts. Clip the fabric
- * triangle to the prism behind the skin triangle before testing visibility.
+ * Clip each fabric triangle to the prism behind a skin face, then measure
+ * visible skin to the nearest point on the outside of the garment.
  * This includes slivers with no skin vertex or face centre in them. */
-import { Vector3 } from 'three'
+import { Triangle, Vector3 } from 'three'
 import type { Surface } from './ruler.ts'
 
 export interface Exposure { area: number[]; mm: number; point: number[] }
 const directions = Array.from({ length: 8 }, (_, i) => new Vector3(Math.sin(i * Math.PI / 4), 0, Math.cos(i * Math.PI / 4)))
 const vertex = (s: Surface, i: number, out: Vector3) => out.fromArray(s.positions, s.indices[i] * 3)
+
+// Test the last nearest face first. A single point on the garment closer
+// than the running maximum is enough to rule out almost every sample.
+function distanceTo(s: Surface) {
+  const face = new Triangle(), near = new Vector3()
+  let last = 0
+  return (sample: Vector3, best: number) => {
+    const limit = (best / 1000) ** 2
+    let distance = Infinity
+    for (let i = -3; i < s.indices.length; i += 3) {
+      const t = i < 0 ? last : i
+      const a = vertex(s, t, face.a), b = vertex(s, t + 1, face.b), c = vertex(s, t + 2, face.c)
+      const x = Math.max(0, Math.min(a.x, b.x, c.x) - sample.x, sample.x - Math.max(a.x, b.x, c.x))
+      const y = Math.max(0, Math.min(a.y, b.y, c.y) - sample.y, sample.y - Math.max(a.y, b.y, c.y))
+      if (x * x + y * y >= distance) continue
+      const d = face.closestPointToPoint(sample, near).distanceToSquared(sample)
+      if (d < distance) {
+        distance = d
+        last = t
+        if (d <= limit) return 0
+      }
+    }
+    return Math.sqrt(distance) * 1000
+  }
+}
 
 // A horizontal ray can only meet faces in the same horizontal strip.
 function shadows(surfaces: Surface[]) {
@@ -69,6 +94,7 @@ function clip(poly: Vector3[], distance: (p: Vector3) => number) {
 export function exposure(leg: Surface, cloth: Surface, others: Surface[]): Exposure {
   const result: Exposure = { area: directions.map(() => 0), mm: 0, point: [] }
   let blocked: ReturnType<typeof shadows> | undefined
+  let nearest: ReturnType<typeof distanceTo> | undefined
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3(), u = new Vector3(), v = new Vector3()
   const p = new Vector3(), q = new Vector3(), r = new Vector3(), m = new Vector3(), d = new Vector3(), sample = new Vector3()
   // Only the local, outward-facing panel belongs to this leg. Exclude a
@@ -99,12 +125,19 @@ export function exposure(leg: Surface, cloth: Surface, others: Surface[]): Expos
     const depth = d.subVectors(a, sample).dot(n)
     sample.addScaledVector(n, depth)
     blocked ??= shadows([leg, cloth, ...others].filter((s, i, all) => !all.slice(i + 1).some(next => next.positions === s.positions)))
+    let visible = false
     for (let i = 0; i < 8; i++) {
       const cosine = n.dot(directions[i])
       if (cosine < 1e-9 || blocked(sample, directions[i])) continue
       result.area[i] += area * cosine
-      if (depth * 1000 > result.mm) {
-        result.mm = depth * 1000
+      visible = true
+    }
+    // The normal ray can meet a distant fold. Its length is only an upper bound.
+    if (visible && depth * 1000 > result.mm) {
+      nearest ??= distanceTo(cloth)
+      const mm = nearest(sample, result.mm)
+      if (mm > result.mm) {
+        result.mm = mm
         result.point = sample.toArray()
       }
     }
@@ -119,8 +152,9 @@ export function exposure(leg: Surface, cloth: Surface, others: Surface[]): Expos
     vertex(leg, t + 2, c)
     n.crossVectors(u.subVectors(b, a), v.subVectors(c, a)).normalize()
     const x = (leg.rest[j] + leg.rest[k] + leg.rest[l]) / 3
-    const left = Math.min(a.x, b.x, c.x) - 0.02, right = Math.max(a.x, b.x, c.x) + 0.02
-    const back = Math.min(a.z, b.z, c.z) - 0.02, front = Math.max(a.z, b.z, c.z) + 0.02
+    // Search the same 50 mm neighbourhood along the inward normal.
+    const left = Math.min(a.x, b.x, c.x) - Math.max(0, n.x) * 0.05, right = Math.max(a.x, b.x, c.x) - Math.min(0, n.x) * 0.05
+    const back = Math.min(a.z, b.z, c.z) - Math.max(0, n.z) * 0.05, front = Math.max(a.z, b.z, c.z) - Math.min(0, n.z) * 0.05
     for (let row = Math.floor(lo * 20); row <= hi * 20; row++) for (const i of rows.get(row) ?? []) {
       if (seen[i] === t || x * rest[3 * fabric[i]] < 0) continue
       seen[i] = t
@@ -130,7 +164,7 @@ export function exposure(leg: Surface, cloth: Surface, others: Surface[]): Expos
       if (Math.min(p.x, q.x, r.x) > right || Math.max(p.x, q.x, r.x) < left ||
         Math.min(p.z, q.z, r.z) > front || Math.max(p.z, q.z, r.z) < back) continue
       const depth = (w: Vector3) => d.subVectors(a, w).dot(n)
-      if (Math.max(depth(p), depth(q), depth(r)) <= 0 || Math.min(depth(p), depth(q), depth(r)) >= 0.02) continue
+      if (Math.max(depth(p), depth(q), depth(r)) <= 0 || Math.min(depth(p), depth(q), depth(r)) >= 0.05) continue
       m.crossVectors(u.subVectors(q, p), v.subVectors(r, p))
       if (m.dot(n) < 0.4 * m.length()) continue
       let poly = [p, q, r]
@@ -141,7 +175,7 @@ export function exposure(leg: Surface, cloth: Surface, others: Surface[]): Expos
       }
       if (!poly.length) continue
       poly = clip(poly, depth)
-      if (poly.length) poly = clip(poly, w => 0.02 - depth(w))
+      if (poly.length) poly = clip(poly, w => 0.05 - depth(w))
       for (let j = 2; j < poly.length; j++) measure(poly[0], poly[j - 1], poly[j])
     }
   }
