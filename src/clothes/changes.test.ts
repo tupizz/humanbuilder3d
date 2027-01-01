@@ -3,7 +3,7 @@
 import type { SkinnedMesh } from 'three/webgpu'
 import { expect, test, vi } from 'vitest'
 import { createCharacter } from '../character/character.ts'
-import { BOOT, HIGH, LONG, SHORT, TRAINER } from '../character/lists.ts'
+import { BOOT, HIGH, LONG, LOW, SHORT, TRAINER } from '../character/lists.ts'
 import type { Human } from '../three/people.ts'
 import { threaded, unseen, type Made } from '../three/testing.ts'
 
@@ -84,5 +84,41 @@ test('the boot follows the foot before the exact taller body arrives', { timeout
     await change
     expect(during).toBeGreaterThan(before + 15)
     expect(Math.abs(during - length())).toBeLessThan(6)
+  } finally { people.dispose() }
+})
+
+test('the last height preview fits the same ankle inside the sock as the exact cut', { timeout: 120_000 }, async () => {
+  const workers: Made[] = [], people = await unseen({ hold: true, worker: threaded(workers) })
+  try {
+    const clothes = { bottom: { piece: SHORT }, socks: { piece: LOW }, shoes: { piece: TRAINER } } as const
+    const human = await people.add(createCharacter({ person: { ...person, height: 1.51 }, clothes }))
+    const skin = () => {
+      let points: Float32Array | undefined
+      human.object.traverse(o => {
+        const m = o as SkinnedMesh
+        if (m.isSkinnedMesh && m.geometry.hasAttribute('liveOffset') && Array.isArray(m.material)) points = position(m)
+      })
+      if (!points) throw new Error('Missing skin')
+      return points.slice()
+    }
+    people.hold(human)
+    await vi.waitFor(() => expect(workers.some(w => w.said.some(m => m.what === 'holds'))).toBe(true), { timeout: 30_000 })
+    let done = false, preview: Float32Array | undefined
+    const change = people.change(human, { height: 1.98 }).then(() => { done = true })
+    while (!done) {
+      people.step(0)
+      if (human.shown !== human.person) preview = skin()
+      await new Promise(resolve => setTimeout(resolve, 8))
+    }
+    await change
+    const exact = skin()
+    expect(preview?.length).toBe(exact.length)
+    let mm = 0, count = 0
+    for (let i = 0; i < exact.length; i += 3) if (exact[i + 1] < 0.3) {
+      count++
+      mm = Math.max(mm, Math.hypot(exact[i] - preview![i], exact[i + 1] - preview![i + 1], exact[i + 2] - preview![i + 2]) * 1000)
+    }
+    expect(count).toBeGreaterThan(100)
+    expect(mm).toBeLessThan(3)
   } finally { people.dispose() }
 })
