@@ -53,38 +53,50 @@ export const view: View = {
     let next: Group | undefined
     const start = (people: Member[], story = 0): Group => {
       next?.stop()
-      next = new Group({
+      return (next = new Group({
         members: story ? people.map((m) => ({ ...m, id: `${m.id}${story}` })) : people,
-        alive, from: BEFORE + (frozen ? frames : 0), dressed: !painted, measuring,
-      })
-      hands.forEach((fit, i) => fit && next!.hands(i, fit))
-      return next
+        alive, from: BEFORE + (frozen ? frames : 0), dressed: !painted, measuring, fits: [...hands],
+      }))
+    }
+    /** The group just started, or another if the other side was asked for meanwhile, once it can be drawn. Nothing when nobody waits for it any more. */
+    const ready = async (people: Member[], stood: Stood[], story = 0): Promise<Group | undefined> => {
+      for (let group = next!; ; group = start(people, story)) {
+        const missing = await group.ready
+        if (gone || next !== group) return
+        // without the curves they are shown standing, and the page says why
+        if (missing) failed(`${say('O movimento não carregou')} (${missing}).`)
+        if (group.start.alive !== alive) continue
+        if (!frozen || !alive) return group
+        // one moment is the same on every visit: with the hands that they will have then
+        const made = await Promise.all(stood.map((one, i) => hands[i] ?? unknown(group, one, i).then((version) => (version === undefined ? undefined : worked(one, version)))))
+        if (gone || next !== group) return
+        const more = made.some((fit, i) => fit && !hands[i])
+        hands = made
+        if (!more && group.start.alive === alive) return group
+      }
     }
     const show = (group: Group) => {
       waiting?.stop()
       waiting = group
       next = undefined
     }
+    /** The version to keep the hands of somebody by, or nothing when the group knows how they lie. */
+    const unknown = (group: Group, { built }: Stood, i: number) => group.unknown(i, markOf(built.whole.body, built.outfit))
+    const worked = ({ built }: Stood, version: string): Promise<Fit | undefined> => fitted(built, version).catch((error) => void console.error(error))
     /** Hands for those of whom nothing was kept, once they stand there with loose arms. */
     const making = new Set<Stood>()
     const settle = (group: Group) => {
       const mine = asked
-      if (alive) standing.forEach(async (one, i) => {
-        const { whole, outfit } = one.built
+      if (alive && !frozen) standing.forEach(async (one, i) => {
         if (hands[i] || making.has(one)) return
-        const version = await group.unknown(i, markOf(whole.body, outfit))
+        const version = await unknown(group, one, i)
         if (version === undefined || making.has(one) || gone || mine !== asked) return
         making.add(one)
-        try {
-          const fit = await fitted(one.built, version)
-          if (gone || mine !== asked) return
-          hands[i] = fit
-          for (const g of [waiting, next]) g?.hands(i, fit)
-        } catch (error) {
-          console.error(error)
-        } finally {
-          making.delete(one)
-        }
+        const fit = await worked(one, version)
+        making.delete(one)
+        if (!fit || gone || mine !== asked) return
+        hands[i] = fit
+        for (const g of [waiting, next]) g?.hands(i, fit)
       })
     }
     const failed = (why: string) => void (gone || panel.replaceChildren(why))
@@ -102,49 +114,57 @@ export const view: View = {
       stage.look([x, 0.88, z], wide ? CLOSE : Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
     }
 
+    /** whoever has come and does not stand on the stage yet */
+    let coming: Stood[] = []
+    const release = () => {
+      for (const one of coming) leave(one, painted)
+      coming = []
+    }
+
     const gather = async (people: Member[]) => {
       const mine = ++asked, late = () => gone || mine !== asked
+      release()
       frame(people)
       hands = []
-      let group = start(people), came: Stood[]
-      try {
-        came = await Promise.all(people.map((m) => take(m.person, painted)))
-      } catch (error) {
-        console.error(error)
+      start(people)
+      const taken = await Promise.allSettled(people.map((m) => take(m.person, painted))), came = taken.flatMap((t) => (t.status === 'fulfilled' ? [t.value] : []))
+      if (late()) return came.forEach((one) => leave(one, painted))
+      coming = came
+      const lost = taken.find((t) => t.status === 'rejected')
+      if (lost) {
+        console.error(lost.reason)
+        release()
         return failed(`${say('As pessoas não carregaram')}.`)
       }
-      const drop = () => came.forEach((one) => leave(one, painted))
-      if (late()) return drop()
-      // the other side may have been asked for meanwhile
-      if (group.start.alive !== alive) group = start(people)
+      let group: Group | undefined
+      const stand: Figure[] = []
       try {
-        // without the curves they are shown standing, and the page says why
-        const missing = await group.ready
-        if (missing) failed(`${say('O movimento não carregou')} (${missing}).`)
+        group = await ready(people, came)
+        if (!group) return
+        // the first pose, one at a time: whoever is on the stage goes on moving
+        for (const [i, one] of came.entries()) {
+          stand.push(figure(one.built, one.figure))
+          await one.figure.prepared()
+          if (late()) return
+          stand[i].pose(group.before.people[i], group.now.people[i], 1, 0, {})
+          await pause()
+          if (late()) return
+        }
+        group = await ready(people, came)
+        if (!group) return
       } catch (error) {
         console.error(error)
-        failed(`${say('As pessoas não carregaram')}.`)
-        return drop()
+        if (late()) return
+        release()
+        return failed(`${say('O movimento não carregou')} (${(error as Error).message}).`)
       }
-      if (late()) return drop()
-      // the first pose, one at a time: whoever is on the stage goes on moving
-      const stand: Figure[] = []
-      for (const [i, one] of came.entries()) {
-        stand.push(figure(one.built, one.figure))
-        await one.figure.prepared()
-        if (late()) return drop()
-        stand[i].pose(group.before.people[i], group.now.people[i], 1, 0, {})
-        await pause()
-      }
-      if (late()) return drop()
-      if (group.start.alive !== alive) await (group = start(people)).ready
-      if (late()) return drop()
       const first = !figures.length
       clear()
       show(group)
       shown = mine
       members = people
       standing = came
+      coming = []
       figures = stand
       places = people.map(({ spot }, i) => {
         const place = new THREE.Group()
@@ -184,15 +204,23 @@ export const view: View = {
       return { finger: place.worldToLocal(places[looking].localToWorld(eyes)).toArray() }
     }
 
-    const side = async (now: boolean, story = 0) => {
+    /** True once the group asked for is on the stage. */
+    const side = async (now: boolean, story = 0): Promise<boolean> => {
       alive = now
       // people on their way come on the side asked for last
-      if (shown !== asked || !figures.length) return
-      const group = start(members, story)
-      await group.ready
-      if (gone || next !== group) return
-      show(group)
-      settle(group)
+      if (shown !== asked || !figures.length) return false
+      start(members, story)
+      try {
+        const group = await ready(members, standing, story)
+        if (!group) return false
+        show(group)
+        settle(group)
+        return true
+      } catch (error) {
+        console.error(error)
+        failed(`${say('O movimento não carregou')} (${(error as Error).message}).`)
+        return false
+      }
     }
     const marked = () => (waiting ? waiting.now.time - BEFORE : 0)
     const test = blind ? proof(panel, { side, roll: (x, z) => waiting?.roll(x, z), run: (on) => (running = on), marked }) : undefined
@@ -250,6 +278,7 @@ export const view: View = {
       stop()
       waiting?.stop()
       next?.stop()
+      release()
       canvas.removeEventListener('pointerdown', press)
       canvas.removeEventListener('pointerup', lift)
       clear()

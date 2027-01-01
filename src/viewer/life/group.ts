@@ -14,8 +14,9 @@ export class Group {
   now!: Tick
   share = 0
   readonly start: Start
-  /** there is something to draw; what comes with it is why they can only stand */
+  /** there is something to draw, or never will be since the group was stopped; what comes with it is why they can only stand */
   readonly ready: Promise<string | undefined>
+  private halt!: () => void
   private readonly worker = new Worker(new URL('./group.worker.ts', import.meta.url), { type: 'module' })
   private next: Tick[] = []
   private coming = 0
@@ -24,6 +25,7 @@ export class Group {
   constructor(start: Start) {
     this.start = start
     this.ready = new Promise((done, fail) => {
+      this.halt = () => done(undefined)
       this.worker.onerror = ({ message }) => fail(new Error(message))
       this.worker.onmessage = ({ data }: MessageEvent<Sent>) => {
         if ('who' in data) return this.asked.get(data.who)?.(data.unknown)
@@ -39,6 +41,8 @@ export class Group {
         done(missing)
       }
     })
+    // whoever waits for it hears of a failure, even if they begin to wait later
+    this.ready.catch(() => {})
     this.tell({ start })
   }
 
@@ -60,7 +64,7 @@ export class Group {
     this.tell({ roll: [x, z] })
   }
 
-  /** Whether what was kept of one of them is of this very body and these clothes; if not, the version to keep a new fit by. No answer once stopped. */
+  /** Whether what was kept of one of them is of this very body and these clothes, or the group was stopped; if not, the version to keep a new fit by. */
   unknown(who: number, mark: number[]): Promise<string | undefined> {
     return new Promise((done) => {
       this.asked.set(who, done)
@@ -75,5 +79,7 @@ export class Group {
 
   stop(): void {
     this.worker.terminate()
+    this.halt()
+    for (const answer of this.asked.values()) answer()
   }
 }
