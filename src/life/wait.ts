@@ -333,6 +333,8 @@ export class Wait {
       let to = Number(this.way(s, ahead) === w)
       // a hand goes under an elbow once that arm is up
       if (w === 'cross' && !hold[s].cross && this.way(other(s), ahead) === 'face' && hold[other(s)].face < 0.6) to = 0
+      // and is out from under it before that arm comes down
+      if (w === 'face' && hold[s].face === 1 && hold[other(s)].cross > 0.5 && this.way(other(s), ahead) !== 'cross') to = 1
       hold[s][w] = clamp(hold[s][w] + (to ? dt : -dt) / travel, 0, 1)
     }
   }

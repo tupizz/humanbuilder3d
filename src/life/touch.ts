@@ -228,6 +228,8 @@ const touching = (progress: number) => (progress > 0.55 ? ease((progress - 0.55)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 /** What each of `DIGITS` needs on top of the fist to be this closed. */
 const digits = (closed: number[], fist: number, share = 1): Arm => Object.fromEntries(DIGITS.map((d, i) => [d, share * (closed[i] - fist)]))
+/** how far on its way a hand that goes to an elbow or leaves it is open for it: closing any nearer, its thumb goes through the forearm */
+const OPEN = 0.5
 const opening = (open: number[], share = 1): Arm => Object.fromEntries(DIGITS.map((d, i) => [d, -share * open[i]]))
 const dots = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0)
 const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b))
@@ -800,7 +802,7 @@ export class Touch {
 
   /** The digits of an arm that holds the other one: they follow it as it moves in the hand. */
   private clasping(scene: Scene, q: number[], i: number): Arm {
-    const { hold } = scene, own = hold[SIDES[i]], other = hold[SIDES[1 - i]], propped = touching(own.cross) * touching(other.face)
+    const { hold } = scene, own = hold[SIDES[i]], other = hold[SIDES[1 - i]], propped = ease(clamp(own.cross / OPEN, 0, 1)) * touching(other.face)
     const folded = hold.over === SIDES[i] ? touching(own.cross) * touching(other.cross) : 0, share = Math.max(propped, folded)
     const clasp = this.clasps?.[share === propped ? 'propped' : 'folded']
     if (!clasp || !share) return {}

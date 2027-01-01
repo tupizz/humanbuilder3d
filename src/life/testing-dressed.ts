@@ -101,46 +101,48 @@ export const arrives = (when: string, group: number, turns: number, from: number
 /** millimetres and seconds that an arm may be in cloth, skin or the other arm on its way */
 const PASSING = 15, BRIEFLY = 0.35
 /** seconds with arms that hang, in which every hand has arrived, after which they come down again and in which they have */
-const HANGING = 3, ARRIVED = 2.4, UNTIL = HANGING + ARRIVED + 0.6, DOWN = 2
+const HANGING = 3, ARRIVED = 2.4, DOWN = 2
 
-/** The people of the page go from hanging arms to a hold and back. */
-export const takenUp = (way: keyof typeof HOLDS) => test(`${way}: the people of the page take it up from hanging arms and let it go, round the body and each other`, () => {
-  const hold = HOLDS[way]
+/** The people of a group, 0 being the page, go from hanging arms to a hold and back. `from`: the second in which they begin. */
+export const takenUp = (way: keyof typeof HOLDS, group = 0, from = HANGING) => test(`${way}: the people of group ${group} take it up from hanging arms and let it go, round the body and each other`, () => {
+  const hold = HOLDS[way], until = from + ARRIVED + 0.6
   const own = Wait.prototype as unknown as { way(side: 'l' | 'r', ahead: number): string; begin(): void; anywhere(): void }, { way: asked, begin, anywhere } = own
   let now = 0
   own.way = function (side) {
-    return now < HANGING || now > UNTIL ? '' : Object.entries(hold[side]).find(([, share]) => share)![0]
+    return now < from || now > until ? '' : Object.entries(hold[side]).find(([, share]) => share)![0]
   }
   own.begin = function () {
     begin.call(Object.assign(this, { hanging: true, rest: 'hang' }))
+    // the arm of a hand at the chin is over the one that props it
+    if (way === 'face') (this as unknown as { hold: Hold }).hold.over = 'l'
   }
   own.anywhere = () => {}
-  const members = cast(0), people = members.map((m) => {
+  const members = cast(group), people = members.map((m) => {
     const body = onPage(m.person), outfit = outfitOf(body)
     return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03) }
   })
   const seen = members.map(() => ({ passing: 0, seconds: 0, there: 0, leaving: 0, left: 0 })), EVERY = 2
   try {
     const waiting = new Waiting(members, true, undefined, people.map((p) => p.fit), here)
-    for (let i = 0; i < (UNTIL + DOWN) * 60; i++) {
+    for (let i = 0; i < (until + DOWN) * 60; i++) {
       now = i / 60
       waiting.step()
-      if (now < HANGING || i % EVERY) continue
+      if (now < from || i % EVERY) continue
       waiting.people.forEach(({ frame }, k) => {
         const deep = Math.max(...people[k].gap(people[k].put(frame.pose)).flatMap(({ hand, fore }) => [-hand, -fore])), was = seen[k]
-        if (now > UNTIL) {
+        if (now > until) {
           was.leaving = Math.max(was.leaving, deep)
           if (deep > LIMIT) was.left += EVERY / 60
           return
         }
         was.passing = Math.max(was.passing, deep)
         if (deep > LIMIT) was.seconds += EVERY / 60
-        if (now > HANGING + ARRIVED) was.there = Math.max(was.there, deep)
+        if (now > from + ARRIVED) was.there = Math.max(was.there, deep)
       })
     }
   } finally {
     Object.assign(own, { way: asked, begin, anywhere })
   }
-  console.log('takes up', way, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(1)) : v)))
+  console.log('takes up', way, group, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(1)) : v)))
   expect(seen.filter(({ passing, seconds, there, leaving, left }) => Math.max(passing, leaving) > PASSING || Math.max(seconds, left) > BRIEFLY || there > LIMIT)).toEqual([])
 }, 900_000)
