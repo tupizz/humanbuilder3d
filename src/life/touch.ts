@@ -77,6 +77,8 @@ const SOON = 25
 const LIFTING = 0.004, SURFACING = 0.01, ARRIVING = 0.06, BURIED = 0.003, LIFT = 0.015
 /** metres from where a hand rests at which it begins to be put there, and at which it is */
 const FROM = 0.1, UPON = 0.03
+/** seconds further off than that, when it should long rest there, after which it is not going to get there: it is caught behind the body */
+const LOST = 1.5
 /** seconds in which it is */
 const SETTLING = 0.25
 /** how fast an arm is drawn to what is worked out for it, as the strength of a spring that never swings past, a second: it gets faster and slower little by little whatever the answer does */
@@ -779,7 +781,8 @@ export class Touch {
   /** A hand is put on its place only once it is beside it, 0 to 1: from further off the way there leads through whatever is between. */
   private near({ hand }: Limb, { touch, at }: Rest, i: number): number {
     const from = FROM + REACHES * Math.max(0, this.late[i] - CAUGHT_FOR)
-    return clamp((from - long(less(hand.out(touch), at))) / (FROM - UPON), 0, 1)
+    this.far[i] = long(less(hand.out(touch), at))
+    return clamp((from - this.far[i]) / (FROM - UPON), 0, 1)
   }
 
   /** Where a hand rests, as far out as the cloth is now. */
@@ -956,6 +959,9 @@ export class Touch {
   private hold?: Hold
   /** seconds that each hand should have been where it rests and is not */
   private late = [0, 0]
+  /** metres from each hand to where it rests, and seconds that it was too many for it to be put there */
+  private far = [0, 0]
+  private astray = [0, 0]
   /** seconds that every hand has rested */
   private rested = FINDING
   /** how far the arm on top was folded in the tick before, and how much it is on its way out, 0 to 1 */
@@ -1277,6 +1283,7 @@ export class Touch {
     this.unfolding = clamp(this.unfolding + (folded < this.folded ? tick : -tick) / UNFOLDS, 0, 1)
     this.folded = folded
     const wish = this.wish(numbers(l, r), hold), shown = (q: number[], scene: Scene) => ({ l: this.shutting({ ...l, ...armOf(q, 0), ...this.digits(scene, q, 0) }, 0, tick), r: this.shutting({ ...r, ...armOf(q, N), ...this.digits(scene, q, 1) }, 1, tick) })
+    this.astray = this.astray.map((s, i) => (this.far[i] > FROM && WAYS.some((w) => hold[SIDES[i]][w] === 1) ? s + tick : 0))
     this.tick++
     this.since += tick
     const turn = this.tick % (this.rested > FINDING && !changes && !this.stirs ? CALMLY : EVERY)
@@ -1315,6 +1322,11 @@ export class Touch {
     // the digits close round what they hold as the arm is seen, in every tick
     const { l: left, r: right } = shown(calm, scene), arms = this.handed(calm, dt)
     return { l: { ...left, ...armOf(arms, 0) }, r: { ...right, ...armOf(arms, N) } }
+  }
+
+  /** A hand does not find the way to where it should rest. */
+  get lost(): boolean {
+    return Math.max(...this.astray) > LOST
   }
 
   /** Whether every hand that is asked to rest does, and one is. */

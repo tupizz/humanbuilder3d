@@ -160,6 +160,7 @@ export class Life {
       wait.hang()
     } else if (turning && !attend.turning) this.goOn(stance.settle(frame, attend.face))
 
+    if (this.touch?.lost) wait.hang()
     this.moment = wait.step(dt, quiet && !this.began && !attend.busy && !attend.turning, beside, crowded)
     if (wait.began) this.start(wait.why)
     const stand = stance.step(dt, frame, this.moment, crowded, stepping)
