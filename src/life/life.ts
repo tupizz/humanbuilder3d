@@ -209,7 +209,7 @@ export class Life {
       this.arm = undefined
       this.twist = undefined
       // nothing learned is left to see, and it is laid all the same: `lay` also tilts a head that looks down
-      return this.clear(rig, lay(rig, frame, this.moment.upper, facing, { trunk: 0, head: 0, arms: 0 }))
+      return this.clear(rig, lay(rig, frame, this.moment.upper, facing, { trunk: 0, head: 0, arms: 0 }), dt)
     }
     // bent arms close the fingers a little
     const small = this.adjusting, { trunk } = this.moment.upper, upper = { ...this.moment.upper, trunk: { ...trunk, flex: trunk.flex - SMALL.trunk * small } }
@@ -224,7 +224,7 @@ export class Life {
     const settled = taken.trunk ** 2
     this.carried[0].step((x * cos - z * sin) * settled, dt)
     this.carried[1].step((x * sin + z * cos) * settled, dt)
-    return taken.arms > 0.999 ? done : this.clear(rig, done)
+    return this.clear(rig, done, dt, taken.arms > 0.999)
   }
 
   /** The chest goes round slowly while a hand lies on a hip, and slower still while trunk or legs draw at the shirt too; head and neck make up for it. */
@@ -240,9 +240,9 @@ export class Life {
     return (this.twist += clamp((to - this.twist) * share, -most - hips, most - hips))
   }
 
-  /** A leg that swings out in a turn meets the arm the engine lets hang. */
-  private clear(rig: Rig, frame: Frame): Frame {
-    const arms = this.unseen ? undefined : this.touch?.outside(frame.world, frame.angles.l?.arm ?? {}, frame.angles.r?.arm ?? {}, this.moment.hold)
+  /** A leg that swings out in a turn meets the arm the engine lets hang. `own`: the arms are those of the learned wait, which are in nothing. */
+  private clear(rig: Rig, frame: Frame, dt: number, own = false): Frame {
+    const l = frame.angles.l?.arm ?? {}, r = frame.angles.r?.arm ?? {}, arms = this.unseen ? undefined : own ? this.touch?.back(l, r, dt) : this.touch?.outside(frame.world, l, r, this.moment.hold, dt)
     return arms ? withArms(rig, frame, arms) : frame
   }
 

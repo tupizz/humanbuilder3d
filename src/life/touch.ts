@@ -941,6 +941,9 @@ export class Touch {
 
   /** what somebody else's arms were moved by in the tick before */
   private moved: number[] = new Array(2 * N).fill(0)
+  /** the same as it is drawn, and how fast each joint goes over to it, radians a second */
+  private aside: number[] = new Array(2 * N).fill(0)
+  private swerve: number[] = new Array(2 * N).fill(0)
   /** metres that each hand on the trunk is further out than where it was laid */
   private lift = [0, 0]
   /** how far each hand was put on its place in the tick before */
@@ -1439,14 +1442,31 @@ export class Touch {
     return q.map((v, i) => mix(last[i], v, share[i < N ? 0 : 1]))
   }
 
-  /** Somebody else's arms, with whatever of them is in the trunk or a thigh taken out. */
-  outside(world: World, l: Arm, r: Arm, hold: Hold): { l: Arm; r: Arm } | undefined {
+  /** Somebody else's arms, with whatever of them is in the trunk or a thigh taken out, softly: a leg that swings by is there and gone in a few ticks. */
+  outside(world: World, l: Arm, r: Arm, hold: Hold, dt: number): { l: Arm; r: Arm } | undefined {
     const given = numbers(l, r), scene = this.scene(world, given, hold)
     // where no way out is found, the one of the tick before still holds
     const deep = (q: number[], i: number) => this.sunk(scene, this.limb(scene, q, i), i), before = given.map((v, i) => v + this.moved[i]), found = this.clear(scene, given)
     const stuck = [0, 1].map((i) => deep(found, i) > SUNKEN && deep(before, i) < deep(found, i)), q = found.map((v, i) => (stuck[i < N ? 0 : 1] ? before[i] : v))
     this.moved = q.map((v, i) => v - given[i])
-    return q.every((v, i) => v === given[i]) ? undefined : { l: { ...l, ...armOf(q, 0) }, r: { ...r, ...armOf(q, N) } }
+    return this.swerved(l, r, dt)
+  }
+
+  /** The arms are this body's own again: nothing takes them aside any more, and what is left of that goes. */
+  back(l: Arm, r: Arm, dt: number): { l: Arm; r: Arm } | undefined {
+    this.moved.fill(0)
+    return this.swerved(l, r, dt)
+  }
+
+  private swerved(l: Arm, r: Arm, dt: number): { l: Arm; r: Arm } | undefined {
+    const { moved, aside, swerve } = this
+    moved.forEach((to, i) => {
+      const [off, speed] = sprung(aside[i] - to, swerve[i], dt), there = Math.abs(off) < ALIKE && Math.abs(speed) < ALIKE / dt
+      ;(aside[i] = there ? to : to + off), (swerve[i] = there ? 0 : speed)
+    })
+    if (aside.every((v) => !v)) return
+    const q = numbers(l, r).map((v, i) => v + aside[i])
+    return { l: { ...l, ...armOf(q, 0) }, r: { ...r, ...armOf(q, N) } }
   }
 
   /** How deep each piece of an arm is in trunk and head, metres. */
