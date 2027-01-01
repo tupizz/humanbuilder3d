@@ -9,7 +9,7 @@ import type { Group } from './group.ts'
 import type { Start, Tick, Told } from './group.worker.ts'
 
 /** milliseconds until a group can be drawn, alive and still, until a person is made, and until their hands are worked out */
-const TAKES = { alive: 1400, still: 300, person: 600, hands: 900 }
+const TAKES = { alive: 1400, still: 300, person: 600, hands: 900 }, SLOW = 8000
 const people = vi.hoisted(() => ({ made: 0, drawn: 0 }))
 
 vi.mock('../person/builder.ts', () => ({
@@ -55,7 +55,7 @@ class Thread {
     this.onmessage?.({ data })
   }
   postMessage(told: Told | { all?: true }) {
-    if (!this.group) return void ('all' in told && this.after(TAKES.hands, () => this.say({ fit: 'hands' })))
+    if (!this.group) return void ('all' in told && this.after(TAKES.hands, () => (this.say({ fit: 'hands' }), this.after(1, () => this.say({ done: true })))))
     if ('start' in told) {
       this.start = told.start
       this.time = told.start.from + told.start.later - 1 / 60
@@ -143,6 +143,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   device = 'knows'
   threads = []
+  TAKES.hands = 900
   people.made = people.drawn = 0
   Object.assign(globalThis, { window: globalThis, Worker: Thread, document: { createElement: (tag: string) => new Element(tag), querySelector: () => null }, requestAnimationFrame: (then: () => void) => setTimeout(then, 16) })
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -246,6 +247,53 @@ it('shows one moment of people it does not know only once their hands are known,
   // from its first second on, not handed to it afterwards
   expect(page.group!.start.fits).toEqual(['hands', 'hands', 'hands'])
   expect(threads.filter((t) => !t.group)).toHaveLength(3)
+})
+
+/** the threads that still work out hands */
+const working = () => threads.filter((t) => !t.group && !t.ended).length
+
+it('works out no hands any more once somebody has left the tab', async () => {
+  device = 'new'
+  TAKES.hands = SLOW
+  const page = await tab('&n=3')
+  page.enter()
+  await wait(TAKES.person + TAKES.alive + 300)
+  expect(working()).toBe(3)
+  page.leave()
+  await wait(100)
+  expect(working()).toBe(0)
+})
+
+it.each([['', 1], ['&t=4', 0]] as const)('works out hands for three people at a time, however often another three are asked for: %s', async (query, arrived) => {
+  device = 'new'
+  TAKES.hands = SLOW
+  const page = await tab(`&n=3${query}`)
+  page.enter()
+  let most = 0
+  const pass = async (ms: number) => { for (let at = 0; at < ms; at += 50) (await wait(50), (most = Math.max(most, working()))) }
+  // each three are asked for as the hands of those before are worked out
+  for (let i = 0; i < 3; i++) {
+    await pass(TAKES.person + TAKES.alive + 300)
+    expect(working()).toBe(3)
+    expect(page.arrivals).toBe(arrived * (i + 1))
+    page.press('Outras três')
+  }
+  await pass(SLOW + 5000)
+  expect(most).toBe(3)
+  expect(working()).toBe(0)
+  expect(page.group!.start.members[0].person.seed).toBe((await import('../../life/cast.ts')).cast(6)[0].person.seed)
+})
+
+it('goes on with the hands of those on the stage when another three do not come', async () => {
+  device = 'new'
+  TAKES.hands = SLOW
+  const page = await tab('&n=3')
+  page.enter()
+  await wait(TAKES.person + TAKES.alive + 300)
+  device = 'fails'
+  page.press('Outras três')
+  await wait(TAKES.person + 100)
+  expect(working()).toBe(3)
 })
 
 it('people who move do not wait for their hands', async () => {
