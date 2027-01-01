@@ -478,7 +478,7 @@ function growLong(g: Growth): Strand[] {
     const byEar = (p: V3) => { const q = scalp.local(p); return smoothstep(56, 64, Math.abs(q[0])) * smoothstep(-50, -30, q[1]) * smoothstep(50, 34, q[1]) * smoothstep(-50, -35, q[2]) * smoothstep(30, 15, q[2]) }
     const clear = () => {
       for (let i = 1; i < points.length; i++) {
-        const p = points[i], ear = curly ? 0 : byEar(p), want = above(spec, 0.0008) + 0.006 * ear + (full ? (0.0015 + 0.004 * l.rank) * smoothstep(chin, chin - 0.06, p[1]) : 0)
+        const p = points[i], ear = curly && !owned ? 0 : byEar(p), want = above(spec, 0.0008) + 0.006 * ear + (full ? (0.0015 + 0.004 * l.rank) * smoothstep(chin, chin - 0.06, p[1]) : 0)
         // Over the ear it is lifted straight out: the slope of the rim would send one lock before it and the next behind it, and the ear would look out between them.
         if (ear > 0) for (let k = 0; k < 4; k++) p[0] += Math.sign(p[0]) * ear * Math.max(0, want - field.distance(...p))
         field.clear(p, want)
@@ -615,7 +615,7 @@ function growLong(g: Growth): Strand[] {
   single(10100 + 7000 * bared, 'hair.front', (q) => { const d = scalp.inside(q); return d > -1 && d < 14 ? bared * smoothstep(-1, 7, d) * (1 - whisker(spec, q)) : 0 }, g.edge)
   if (spec.way === 'back') sideburns(g, push, random)
   fineHairs(g, push, random)
-  return [...(curly ? out : tucked(g, mended(g, spec.bangs !== 'none' ? out : closed(g, out)))), ...shutting(g, mass, reach)]
+  return [...(curly ? (owned && !springs ? mended(g, out) : out) : tucked(g, mended(g, spec.bangs !== 'none' ? out : closed(g, out)))), ...shutting(g, mass, reach)]
 }
 
 /** The hair that closes the parting towards the forehead or the bangs: ever more of it where the others leave the line open. It has a draw of its own, or every lock at the side of the face would hang another way. */
@@ -719,14 +719,15 @@ function evenEnds(g: Growth, strands: Strand[], random: Rng, uneven: Rng) {
 
 /** With a lock laid between any two that part beside the ear, where skin and ear would show in the slit. */
 function mended(g: Growth, strands: Strand[]): Strand[] {
-  const { scalp, field } = g, random = createRng(g.seed, 'hair.mended')
+  const { scalp, field } = g, random = createRng(g.seed, 'hair.mended'), curly = g.spec.curl === 'curly'
+  const whole = ({ column }: Strand) => column < Column.hair || (curly && (column === Column.curl || column === Column.coil))
   const pathOf = (s: Strand) => Array.from({ length: s.points.length / 3 }, (_, i): V3 => [s.points[i * 3], s.points[i * 3 + 1], s.points[i * 3 + 2]])
   // One that folds over the side of the shoulder on its way to the back stands off from all others there, a cut ribbon with a hole beside it.
   if (g.spec.cut === 'long') strands = strands.filter((s) => {
     if (s.column >= Column.hair || scalp.local([s.points[s.points.length - 3], s.points[s.points.length - 2], s.points[s.points.length - 1]])[2] > -100) return true
     return !kinks(pathOf(s), g.at.chin[1], 0.92, (p) => { const q = scalp.local(p); return Math.abs(q[0]) > 60 && q[1] > -150 })
   })
-  const hung = (s: Strand, path = pathOf(s)) => ({ s, path, local: path.map((p) => scalp.local(p)) }), all = strands.filter((s) => s.column < Column.hair && s.width > 0.001).map((s) => hung(s)), added: Strand[] = []
+  const hung = (s: Strand, path = pathOf(s)) => ({ s, path, local: path.map((p) => scalp.local(p)) }), all = strands.filter((s) => whole(s) && s.width > 0.001).map((s) => hung(s)), added: Strand[] = []
   type Hung = (typeof all)[number]
   /** where along a lock, 0..1, it passes a level on its way down */
   const passes = ({ local }: Hung, level: number) => { const i = local.findIndex((b, k) => k > 0 && b[1] <= level && local[k - 1][1] > level); return i < 1 ? undefined : { i, f: (local[i - 1][1] - level) / (local[i - 1][1] - local[i][1]) } }
@@ -734,7 +735,7 @@ function mended(g: Growth, strands: Strand[]): Strand[] {
   for (const side of [-1, 1]) {
     const here = all.filter(({ local }) => local.some((b) => b[0] * side > 40))
     for (const level of [70, 55, 40, 25, 10, -5, -20, -35]) {
-      const row = here.flatMap((l) => { const at = passes(l, level); if (!at) return []; const b = lerpTo(l.local[at.i - 1], l.local[at.i], at.f); return b[0] * side > 40 && b[2] > -40 ? [{ l, z: b[2], half: l.s.width * 1000 * 0.8 }] : [] }).sort((a, b) => b.z + b.half - a.z - a.half)
+      const row = here.flatMap((l) => { const at = passes(l, level); if (!at) return []; const b = lerpTo(l.local[at.i - 1], l.local[at.i], at.f); return b[0] * side > 40 && b[2] > -40 ? [{ l, z: b[2], half: l.s.width * 1000 * (curly ? 0.5 : 0.8) }] : [] }).sort((a, b) => b.z + b.half - a.z - a.half)
       let last = row[0]
       for (const next of row.slice(1)) {
         const gap = last.z - last.half - next.z - next.half
@@ -744,7 +745,7 @@ function mended(g: Growth, strands: Strand[]): Strand[] {
             const points = Array.from({ length: 16 }, (_, i) => lerpTo(along(last.l.path, i / 15), along(next.l.path, i / 15), k / (count + 1)))
             for (const p of points.slice(1)) field.clear(p, 0.002)
             smooth(points)
-            const s: Strand = { ...last.l.s, points: points.flat(), width: (gap / count + 5) / 2000, column: Column.full, random: lerp(last.l.s.random, next.l.s.random, k / (count + 1)) + 0.1 * (random.next() - 0.5), slack: 0.45 }
+            const s: Strand = { ...last.l.s, points: points.flat(), width: (gap / count + 5) / 2000, column: curly ? last.l.s.column : Column.full, random: lerp(last.l.s.random, next.l.s.random, k / (count + 1)) + 0.1 * (random.next() - 0.5), slack: 0.45 }
             added.push(s)
             const lock = hung(s, points)
             here.push(lock)
