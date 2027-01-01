@@ -108,9 +108,8 @@ export function fitter(worn: Outfit, joined: JoinedPerson, measures: Measures, f
     for (let i = 0; i < count; i++) bent[i] = joined.positions[i] + offset[i]
     skin(bent, joined.skinIndex, joined.skinWeight, matrices, skinned)
     vertexNormals(skinned, joined.indices, normals)
-    const shirt = out.subarray(0, first)
     const q = fit(skinned, normals, offset, matrices, world)
-    unbent(worn.shirt, q.shirt, matrices, shirt)
+    unbent(worn.shirt, q.shirt, matrices, out.subarray(0, first))
     unbent(worn.trousers, q.trousers, matrices, out.subarray(first))
     return out
   }
@@ -145,16 +144,24 @@ export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures
     seen.forEach((s, t) => { const w = vectors[t][e] * l; for (let i = 0; i < size; i++) shape[i] += w * s[i] })
     return shape
   })
-  // straight lines between the known poses, as a thin plate through them all
-  const known = poses.map(read), rows = known.map((a, t) => [...known.map((b, u) => apart(a, b) - (t === u ? 1e-3 : 0)), 1, ...main.map((e) => vectors[t][e] * Math.sqrt(values[e]))])
+  // Rounding makes neighbouring poses more alike. A larger diagonal
+  // keeps nearly coincident samples from acquiring large opposite weights.
+  const short = worn.ankle[0] < 0, ridge = short ? 1e-2 : 1e-3
+  const known = poses.map(read), rows = known.map((a, t) => [
+    ...known.map((b, u) => distance(apart(a, b), short) - (t === u ? ridge : 0)),
+    1, ...main.map((e) => vectors[t][e] * Math.sqrt(values[e])),
+  ])
   rows.push([...known.map(() => 1), 0, ...main.map(() => 0)])
-  return { short: worn.ankle[0] < 0, mean, shapes, poses: known, weights: solved(rows).map((r) => Float32Array.from(r)) }
+  return { short, mean, shapes, poses: known, weights: solved(rows).map((r) => Float32Array.from(r)) }
 }
 
 /** How far a pose may lie from all the known ones, in radians over all joints, before the cloth no longer knows it, and where it has to be fitted. */
 const KNOWN = 0.5, STRANGE = 0.7
-/** Angular radius in radians over all joints for blending the hems of shorts. */
+/** The hems of shorts part and meet within one stride. Round the same
+ * distance curve when solving for the weights and when applying them.
+ * The actual angular distance still decides when a pose needs a new fit. */
 const STRIDE = 0.75
+const distance = (radians: number, short = false) => short ? Math.hypot(radians, STRIDE) : radians
 
 /** Where the shapes reach furthest, a few points for each: whoever asks how far the cloth would move looks only there. No point was found to move further than `OVER` times what they say. */
 const ASKED = 12, OVER = 1.1
@@ -185,12 +192,8 @@ export function moving({ short, mean, shapes, poses, weights }: Moves): Moving {
     poses.forEach((p, t) => {
       const far = apart(at, p)
       nearest = Math.min(nearest, far)
-      // The two hems of shorts part and meet within a walking stride.
-      // Round the tip of each distance curve to spread that change across
-      // the range of poses covered by the learned fit. Only the actual
-      // distance decides when to refit.
-      const distance = short ? Math.sqrt(far * far + STRIDE ** 2) : far
-      for (let k = 0; k < much.length; k++) much[k] += distance * weights[t][k]
+      const d = distance(far, short)
+      for (let k = 0; k < much.length; k++) much[k] += d * weights[t][k]
     })
     return smooth(KNOWN, STRANGE, nearest)
   }
