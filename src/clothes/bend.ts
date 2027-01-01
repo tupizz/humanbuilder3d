@@ -136,11 +136,11 @@ export function underShorts({ positions, skinIndex }: JoinedPerson, legs: Legs, 
   target.set(positions)
   for (let v = 0; v < positions.length; v += 3) {
     const x = positions[v], y = positions[v + 1] - hem, z = Math.abs(positions[v + 2])
-    if (y < -0.056 || y > 0.115 || Math.abs(x) > 0.048 || z > 0.092) continue
+    if (y < -0.056 || y > 0.115 || Math.abs(x) > 0.06 || z > 0.11) continue
     const name = BONES[skinIndex[v / 3 * 4]]
     const side = name.endsWith('_l') ? 1 : name.endsWith('_r') ? -1 : 0
-    const d = 0.025 - side * x
-    const pressure = smooth(-0.056, -0.007, y) * smooth(0.115, 0.056, y) * smooth(0.092, 0.045, z)
+    const d = 0.036 - side * x
+    const pressure = smooth(-0.056, -0.007, y) * smooth(0.115, 0.056, y) * smooth(0.11, 0.08, z)
     target[v] += side * pressure * (Math.max(0, d) + Math.max(0, 0.016 - Math.abs(d)) ** 2 / 0.064)
   }
   return target
