@@ -22,9 +22,14 @@ export async function found(key: string, version: string): Promise<Kept | undefi
   return kept?.version === version ? kept : undefined
 }
 
+/** Done once it is on the device: the thread that keeps it ends right after. */
 export async function keep(key: string, mark: number[], fit: Fit, version: string): Promise<void> {
   const store = await shelf('readwrite')
   store.put({ key, mark, fit, version, at: Date.now() })
   const all = await asked<{ key: string; version: string; at: number }[]>(store.getAll()), fresh = all.filter((k) => k.version === version).sort((a, b) => b.at - a.at)
   for (const { key } of [...all.filter((k) => k.version !== version), ...fresh.slice(MOST)]) store.delete(key)
+  await new Promise<void>((done, failed) => {
+    store.transaction.oncomplete = () => done()
+    store.transaction.onabort = () => failed(store.transaction.error)
+  })
 }
