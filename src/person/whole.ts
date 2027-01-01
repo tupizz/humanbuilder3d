@@ -22,7 +22,6 @@ import { vertexNormals } from './part.ts'
 import type { Person } from './person.ts'
 import { solve } from './solve.ts'
 import { targets, type Measures } from './targets.ts'
-import { faceTraits } from './traits.ts'
 
 export interface Whole {
   body: JoinedPerson
@@ -46,8 +45,8 @@ export type Shape = Omit<Whole, 'paint' | 'moles'>
 /** A head on its neck: what is known of it, and its skin as it is worn. */
 type Worn = Pick<Shape, 'head' | 'worn'>
 /** For the head of a shape the same one before it came to rest, which hair and moles are drawn on. It is made when somebody asks, since who only moves a face needs none, and it never leaves the thread it was made in. */
-const before = new WeakMap<Head, () => Worn & { shaped?: Head }>()
-const firstOf = (shape: Worn): Worn & { shaped?: Head } => before.get(shape.head)?.() ?? shape
+const before = new WeakMap<Head, () => Worn & { shift?: Float32Array }>()
+const firstOf = (shape: Worn): Worn & { shift?: Float32Array } => before.get(shape.head)?.() ?? shape
 
 export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Shape {
   const asked = targets(person), solution = solve(person, asked), body = learnedSkin(data, solution), measures = learnedMeasures(person, asked, solution)
@@ -69,8 +68,9 @@ export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
     return { head, worn: { positions, normals } }
   }
   const { head, worn } = wear(built.head), parts = Object.fromEntries(Object.entries(built.parts).map(([name, part]) => [name, { ...part, positions: place(part.positions) }]))
-  let first: (Worn & { shaped?: Head }) | undefined
-  before.set(head, () => (first ??= { ...wear(make.before()), shaped: faceTraits(person) && wear(make.before(true)).head }))
+  let first: (Worn & { shift?: Float32Array }) | undefined
+  const shifted = () => { const by = make.shift(), still = point([0, 0, 0]); return by && place(by).map((v, i) => v - still[i % 3]) }
+  before.set(head, () => (first ??= { ...wear(make.before()), shift: shifted() }))
   return { body, measures, scale: solution.scale, worn, head, parts, size: at.scale, irisPlane: built.irisPlane }
 }
 
@@ -138,12 +138,12 @@ export interface LidMoves { position: Record<Lid, Float32Array>; normal: Record<
 
 /** What the hair rests on: the skin of the head as it is worn, the body below it, and the shirt over that. */
 export function underHair(plan: NeckPlan, shape: Shape, outfit?: Outfit): Ground {
-  const { body } = shape, { head, worn, shaped } = firstOf(shape)
+  const { body } = shape, { head, worn, shift } = firstOf(shape)
   const skins = [
     { ...body, indices: body.indices.filter((_, i) => !plan.hidden[(i / 3) | 0] && !outfit?.shirt.hidden[(i / 3) | 0]) },
     { ...worn, indices: plan.indices },
   ]
-  return outfit ? { ...joined([...skins, outside(outfit, 0)]), head, shaped, collar: () => joined([...skins, outside(outfit, CUTOFF.proud), lip(outfit)]) } : { ...joined(skins), head, shaped }
+  return outfit ? { ...joined([...skins, outside(outfit, 0)]), head, shift, collar: () => joined([...skins, outside(outfit, CUTOFF.proud), lip(outfit)]) } : { ...joined(skins), head, shift }
 }
 
 /** The side of the shirt that is seen, lifted by the thickness of the cloth, and by so much more where the band of the collar lies on it. */

@@ -77,7 +77,7 @@ export function buildHair(person: Person, head: Head, body: Ground): HairData {
     return !at.isEar(at.indices[t * 3]) && Math.abs(q[0]) > 40 && Math.abs(scalp.inside(q)) < 26
   })
   const grown = growHead({ at, spec, scalp, field, close: () => (touch ??= closeTo(body, at.ear.bottom, low)), skin: scalpSkin, edge, ear, seed: person.seed })
-  if (body.shaped) carry(grown, at.positions, body.shaped.positions)
+  if (body.shift) carry(grown, at.positions, body.shift)
   const strands = {
     head: grown,
     brows: brows(seen, spec, person.seed, face),

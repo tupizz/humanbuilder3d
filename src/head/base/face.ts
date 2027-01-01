@@ -373,10 +373,10 @@ export const buildBaseHead = (base: Base, person: Person, expression: Expression
 
 /**
  * One person, ready to be built with any expression; every build has the same vertices in the same order.
- * `before` is the head as years and weight left it, before the rest took any of that back and without what the controls of the face add. `shaped` leaves that in. Hair and moles find their places there: drawn on the face as it rests,
+ * `before` is the head as years and weight left it, before the rest took any of that back and without what the controls of the face add. `shift` is how far those move each vertex of the skin. Hair and moles find their places there: drawn on the face as it rests,
  * a millimetre at the mouth would draw every one of them anew. Its mouth is not fitted, for nothing grows in there.
  */
-export function poser(base: Base, person: Person): ((expression?: Expression) => Built) & { before(shaped?: boolean): Head } {
+export function poser(base: Base, person: Person): ((expression?: Expression) => Built) & { before(): Head; shift(): Float32Array | undefined } {
   const { tables } = base, identity = identityOf(base, person), drawn = new Float32Array(tables.template.data.length)
   add(drawn, tables.template, 0, 1)
   addAll(drawn, tables.identity, Array.from(tables.kept.data, (mode) => identity[mode]))
@@ -397,11 +397,11 @@ export function poser(base: Base, person: Person): ((expression?: Expression) =>
     const { head, all } = pose(base, person, calm, seen, resting, expression), { cornea, upper, lower, gums, tongue } = base.surfaces
     return { head, irisPlane: 13.1, parts: { cornea: partOf(all, cornea), upper: partOf(all, upper), lower: partOf(all, lower), gums: partOf(all, gums), tongue: partOf(all, tongue), ...wetEye(head, 0.9) } }
   }, {
-    before: (shaped = false) => {
+    before: () => {
       const first = aged(base, person, drawn.slice(), eyes, false)
-      if (shaped && addTraits(tables, person, first.calm)) seal(first.calm, base.seal)
       return pose(base, person, first.calm, eyes, first.resting, {}).head
     },
+    shift: () => { const all = new Float32Array(drawn.length); return addTraits(tables, person, all) ? partOf(all, base.surfaces.skin).positions : undefined },
   })
 }
 

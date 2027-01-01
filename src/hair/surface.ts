@@ -8,7 +8,7 @@ export interface Surface { positions: Float32Array; normals: Float32Array; indic
  * What hair rests on, and the same with the collar as it is drawn, for what is laid on it with care: the band stands over the cloth, and its fold is thinner than the cells of the grid, where hair would fall through both its sides.
  * `head` is the head of this skin when it is not the one that is shown: hair is drawn on the face as it was before it came to rest.
  */
-export interface Ground extends Surface { collar?: () => Surface; head?: Head; /** the same head with what the controls of the face add, if they add anything: where its skin has moved the hair goes along */ shaped?: Head }
+export interface Ground extends Surface { collar?: () => Surface; head?: Head; /** how far the controls of the face move each vertex of that head's skin, if they move any: the hair goes along */ shift?: Float32Array }
 
 export function joined(layers: Surface[]): Surface {
   const count = layers.reduce((sum, l) => sum + l.positions.length, 0), all: Surface = { positions: new Float32Array(count), normals: new Float32Array(count), indices: new Uint32Array(layers.reduce((sum, l) => sum + l.indices.length, 0)) }
