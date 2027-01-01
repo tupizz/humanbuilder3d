@@ -34,7 +34,8 @@ npm run library
 sh tools/library/try/setup.sh ../humanbuilder3d-projects
 ```
 
-The second command installs it in every project of `examples` and in some more, in a folder outside the repository.
+The second command types what the README, the guide and the examples tell people to type, in a folder outside the repository, and installs the package in some more projects there.
+For that it clones your last commit, so commit first.
 
 Then run every piece of code in the documentation, on a computer with a graphics card:
 

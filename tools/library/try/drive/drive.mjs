@@ -150,18 +150,35 @@ const bad = (heard) => heard.filter((h) => !/favicon|Failed to load resource/.te
 
 // the examples exactly as they are, in development and built: a picture that moves, and nothing in the console
 extra.examples = async (browser) => {
-  const E = P + 'examples/', dev = (name, port, ...args) => () => run(E + name, 'npx', [...args, String(port)], port), kinds = {
+  const E = P + 'follow/examples/humanbuilder3d/examples/', dev = (name, port, ...args) => () => run(E + name, 'npx', [...args, String(port)], port), kinds = {
     'vite-dev': [4901, dev('vite', 4901, 'vite', '--strictPort', '--port')], 'vite-build': [4902, () => files(E + 'vite/dist', 4902)], 'own-lights-dev': [4903, dev('own-lights', 4903, 'vite', '--strictPort', '--port')], 'own-lights-build': [4904, () => files(E + 'own-lights/dist', 4904)],
     'react-three-fiber-dev': [4905, dev('react-three-fiber', 4905, 'vite', '--strictPort', '--port')], 'react-three-fiber-build': [4906, () => files(E + 'react-three-fiber/dist', 4906)], 'next-dev': [4907, dev('next', 4907, 'next', 'dev', '-p')], 'next-build': [4908, dev('next', 4908, 'next', 'start', '-p')], html: [4909, dev('html', 4909, 'serve', '.', '-l')],
+    'builder-dev': [4910, dev('builder', 4910, 'vite', '--strictPort', '--port')], 'builder-build': [4911, () => files(E + 'builder/dist', 4911)], 'react-builder': [4912, () => files(E + 'react-three-fiber/dist', 4912), 'builder.html'],
   }, out = {}
   // next build and next dev share a folder, so the built one is served first
-  await inTurn(3, ['next-build', 'vite-dev', 'vite-build', 'own-lights-dev', 'own-lights-build', 'react-three-fiber-dev', 'react-three-fiber-build', 'html', 'next-dev'], async (_, name) => {
-    const [port, start] = kinds[name]; let end, page
+  await inTurn(3, ['next-build', 'vite-dev', 'vite-build', 'own-lights-dev', 'own-lights-build', 'react-three-fiber-dev', 'react-three-fiber-build', 'html', 'next-dev', 'builder-dev', 'builder-build', 'react-builder'], async (_, name) => {
+    const [port, start, path = ''] = kinds[name]; let end, page
     try {
-      end = await start(); page = await browser.newPage({ viewport: { width: 900, height: 700 } }); const heard = listening(page); await page.goto(`http://localhost:${port}/`)
+      end = await start(); page = await browser.newPage({ viewport: { width: 900, height: 700 } }); const heard = listening(page); await page.goto(`http://localhost:${port}/${path}`)
       const shot = () => page.locator('canvas').first().screenshot(); await page.locator('canvas').first().waitFor(); await page.waitForTimeout(6000)
       const one = await shot(); await page.waitForTimeout(1500); const two = await shot(); await page.waitForTimeout(2500); writeFileSync(`${P}shots/example-${name}.png`, await shot()); out[name] = { moves: !one.equals(two), heard: bad(heard) }
     } catch (e) { out[name] = { FAILED: e.message.slice(0, 300) } } finally { await page?.close(); end?.() }
+  })
+  return out
+}
+// the projects that somebody gets who types what the README and the guide say: the code of the README comes to its end, and with a graphics card a person moves in both
+extra.follow = async (browser) => {
+  const out = {}
+  await inTurn(2, [['readme', 4930, 'follow/readme/project/dist'], ['guide', 4931, 'follow/guide/people/dist']], async (_, [name, port, folder]) => {
+    if (process.env.SOFT && name === 'guide') return // she walks, which needs many pictures
+    const end = await files(P + folder, port), page = await browser.newPage({ viewport: process.env.SOFT ? { width: 96, height: 96 } : { width: 900, height: 700 } }), heard = listening(page)
+    try {
+      await page.goto(`http://localhost:${port}/`, { waitUntil: 'commit', timeout: 120000 })
+      if (name === 'readme') await page.waitForFunction(() => globalThis.DONE, null, { timeout: 120000 })
+      const shot = () => page.locator('canvas').screenshot({ timeout: 120000 }); out[name] = { heard: bad(heard) }
+      if (process.env.SOFT) return
+      await page.waitForTimeout(6000); const one = await shot(); await page.waitForTimeout(1500); const two = await shot(); writeFileSync(`${P}shots/follow-${name}.png`, two); out[name] = { moves: !one.equals(two), heard: bad(heard) }
+    } catch (e) { out[name] = { FAILED: e.message.slice(0, 300), heard } } finally { await page.close(); end() }
   })
   return out
 }
@@ -217,5 +234,5 @@ for (const name of names) {
   console.log(name, JSON.stringify(found[name]))
 }
 await browser.close(); writeFileSync(P + 'shots/found.json', JSON.stringify(found, null, 1))
-const wrong = Object.entries(found).filter(([name, f]) => f.FAILED || f.said?.some((s) => s.startsWith('THROWN')) || (name === 'snippets' && Object.keys(f.wrong).length) || (name === 'examples' && Object.entries(f).some(([k, e]) => k !== 'said' && (e.FAILED || !e.moves || e.heard.length))))
+const wrong = Object.entries(found).filter(([name, f]) => f.FAILED || f.said?.some((s) => s.startsWith('THROWN')) || (name === 'snippets' && Object.keys(f.wrong).length) || (['examples', 'follow'].includes(name) && Object.entries(f).some(([k, e]) => k !== 'said' && (e.FAILED || e.moves === false || e.heard.length))))
 if (wrong.length) { console.error(`wrong: ${wrong.map(([name]) => name).join(', ')}`); process.exitCode = 1 }
