@@ -247,11 +247,11 @@ Object.assign(window, { STUDIO: {
     calm()
     await drawn()
   },
-  async stand(list: [PersonOptions, number, Clothes?, number?][], [at, height, side]: [[number, number, number] | null, number, number], mood?: [Mood, number]) {
+  async stand(list: [PersonOptions, number, Clothes?, number?, number?][], [at, height, side]: [[number, number, number] | null, number, number], mood?: [Mood, number]) {
     for (const human of people.humans.values()) people.remove(human)
     // time stands until all are here: whoever came first would blink by then
     still = true
-    for (const [who, x, clothes, z = 0] of list) await people.add(who, { at: [x, 0, z], clothes })
+    for (const [who, x, clothes, z = 0, y = 0] of list) await people.add(who, { at: [x, y, z], clothes })
     studio.look(at ?? heads(), height, side)
     if (mood) {
       for (const human of people.humans.values()) {

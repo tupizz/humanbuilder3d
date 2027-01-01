@@ -9,7 +9,7 @@ import { escape, paint } from '../paint.ts'
 import { CAST, FIRST, linkOf, type CastMember } from './cast.ts'
 import { drawing, lettering } from './letters.ts'
 import { nameOf } from './name.ts'
-import { FILMS, RANGES, type Poster } from './posters.ts'
+import { FILMS, RANGES, type Poster, type Range } from './posters.ts'
 import { tonesOf, type Tones } from './tones.ts'
 
 /** Where everybody stands in their picture: written by site/media.ts together with it. */
@@ -64,9 +64,9 @@ const film = (one: Poster, lang: Lang) => {
   const { word, title } = one[lang], [file, still] = ['mp4', 'webp'].map((kind) => `/site/media/${one.id}-${lang}.${kind}`)
   return `<section class="film ${one.id}" style="${vars(tonesOf(one.color))}"><h2 class="said">${word}</h2><img src="${still}" alt="" width="${one.size[0]}" height="${one.size[1]}" loading="lazy" /><video src="${file}" width="${one.size[0]}" height="${one.size[1]}" muted loop playsinline preload="none" aria-label="${title}"></video></section>`
 }
-const range = (one: Poster, lang: Lang) => {
+const range = (one: Range, lang: Lang) => {
   const { width, height } = drawing(one[lang].word)
-  return `<section class="range ${one.id}" style="${vars(tonesOf(one.color))};--high:${(height / width).toFixed(4)}">${heading(one[lang].word, one[lang].title)}<div class="row"><img src="/site/media/${one.id}.webp" alt="" width="${one.size[0]}" height="${one.size[1]}" loading="lazy" /></div></section>`
+  return `<section class="range ${one.id}" style="${vars(tonesOf(one.color))};--high:${(height / width).toFixed(4)}">${heading(one[lang].word, one[lang].title)}<picture class="row"><source media="(max-width: 699px)" srcset="/site/media/${one.id}-narrow.webp" width="${one.narrow.size[0]}" height="${one.narrow.size[1]}" /><img src="/site/media/${one.id}.webp" alt="" width="${one.size[0]}" height="${one.size[1]}" loading="lazy" /></picture></section>`
 }
 
 export function homePage(lang: Lang): string {

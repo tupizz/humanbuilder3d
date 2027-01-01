@@ -77,28 +77,31 @@ const NEAR: Record<string, Near> = {
 }
 /** Metres from where somebody walks to at which they are photographed: in the middle of a step, and of the picture. */
 const STEP = 0.5
-/** People before the large words of the start. The words lie behind them on the page, so the pictures have no ground. `[options, x, clothes, z]` for each person, then where the camera looks, how many metres it shows and from which side. */
-type Stand = [who: object, x: number, clothes?: object, z?: number]
+/** People before the large words of the start. The words lie behind them on the page, so the pictures have no ground. `[options, x, clothes, z, y]` for each person, then where the camera looks and from which side; `metres` in posters.ts says how much it shows. */
+type Stand = [who: object, x: number, clothes?: object, z?: number, y?: number]
 const DRESS = [['#f4efe4', '#3a4a3c'], ['#2340d9', '#2d2c33'], ['#d8433b', '#404a63'], ['#f4c93a', '#27324f'], ['#2f7d6d', '#28282e'], ['#20222b', '#c9b896'], ['#ff7d6b', '#20304a'], ['#5a35c9', '#c9b896'], ['#8fc7e8', '#2c2f45'], ['#e8e2d4', '#5a3a2e']].map(([shirt, trousers]) => ({ shirt, trousers }))
 /** Where shoulders would touch, every second person stands a little behind. */
 const row = (list: object[], apart: number, dress = 0): Stand[] => list.map((who, i) => [who, (i - (list.length - 1) / 2) * apart, DRESS[(i + dress) % DRESS.length], apart < 0.5 && i % 2 ? -0.24 : 0])
-const POSTERS: Record<string, { people: Stand[]; look: [at: [number, number, number] | null, height: number, side: number]; mood?: [string, number] }> = {
-  body: {
-    people: row([
-      { seed: 1020, sex: 'female', age: 24, height: 1.55, weight: 50, origins: { eastAsia: 1 }, skin: { melanin: 0.2 }, hair: { style: 'bob', type: 'straight', color: 'black' } },
-      { seed: 927, sex: 'male', age: 31, height: 1.9, weight: 86, origins: { africa: 1 }, skin: { melanin: 0.8 }, hair: { style: 'coilfade', type: 'coily', loss: 'none', beard: 'stubble' } },
-      { seed: 947, sex: 'female', age: 66, height: 1.58, weight: 66, origins: { europe: 1 }, skin: { melanin: 0.08 }, hair: { style: 'pixie', type: 'wavy', color: 'gray' } },
-      { seed: 1007, sex: 'male', age: 45, height: 1.78, weight: 112, origins: { westAsia: 1 }, skin: { melanin: 0.38 }, hair: { style: 'quiff', type: 'straight', color: 'darkbrown', loss: 'none', beard: 'stubble' } },
-      { seed: 21, sex: 'female', age: 71, height: 1.4, weight: 44, origins: { americas: 1 }, skin: { melanin: 0.45 }, hair: { style: 'pixie', type: 'straight', color: 'gray' } },
-      { seed: 1047, sex: 'male', age: 23, height: 2.08, weight: 98, origins: { africa: 1, europe: 1 }, skin: { melanin: 0.55 }, hair: { style: 'curlytop', type: 'curly', color: 'black', loss: 'none', beard: 'none' } },
-      { seed: 980, sex: 'female', age: 35, height: 1.74, weight: 84, origins: { africa: 1 }, skin: { melanin: 0.75 }, hair: { style: 'afro', type: 'coily', color: 'black' } },
-      { seed: 967, sex: 'male', age: 57, height: 1.7, weight: 72, origins: { eastAsia: 1 }, skin: { melanin: 0.28 }, hair: { style: 'sidepart', type: 'wavy', color: 'gray', loss: 'none', beard: 'none' } },
-    ], 0.7),
-    look: [[0, 1.04, 0], 2.26, 0],
-  },
-  age: { people: row([22, 45, 75].map((age) => ({ seed: 980, sex: 'female', age, height: 1.72, weight: 68, origins: { africa: 1, europe: 1 }, skin: { melanin: 0.5 }, hair: { style: 'curlycrop', type: 'curly', color: age > 60 ? 'gray' : 'black' } })), 0.46).map(([who, x, , z]) => [who, x, { shirt: '#f4c93a', trousers: '#27324f' }, z]), look: [null, 0.62, 0], mood: ['smile', 0.8] },
-  hair: { people: row([['long', 'straight', 'female', 0.12], ['crop', 'straight', 'male', 0.3], ['afro', 'coily', 'female', 0.8], ['sidepart', 'straight', 'male', 0.2], ['bob', 'straight', 'female', 0.25], ['curlytop', 'curly', 'male', 0.5], ['cornrows', 'coily', 'female', 0.7], ['quiff', 'wavy', 'male', 0.1], ['pixie', 'wavy', 'female', 0.35], ['coilfade', 'coily', 'male', 0.85]].map(([style, type, sex, melanin], i) => ({ seed: 60 + i, sex, age: 22 + i * 2, height: 1.72, skin: { melanin }, hair: { style, type, loss: 'none', beard: 'none' } })), 0.3), look: [null, 0.98, 0], mood: ['smile', 0.7] },
-  skin: { people: row([[0.03, 'europe', 'sidepart', 'straight'], [0.2, 'eastAsia', 'bob', 'straight'], [0.42, 'americas', 'crop', 'straight'], [0.68, 'westAsia', 'pixie', 'wavy'], [0.95, 'africa', 'coilfade', 'coily']].map(([melanin, origin, style, type], i) => ({ seed: 80 + i, age: 30, height: 1.72, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style, type, loss: 'none', beard: 'none' } })), 0.45, 1), look: [null, 0.82, 0], mood: ['smile', 0.8] },
+/** Some of a row, as they are dressed there, closer together: one behind the other by `depths`, as no sleeve goes into the next one then. */
+const few = (list: Stand[], which: number[], apart: number, depths = [0], up = 0): Stand[] => which.map((k, i) => [list[k][0], (i - (which.length - 1) / 2) * apart, list[k][2], depths[i % depths.length], up])
+const BODIES = [
+  { seed: 1020, sex: 'female', age: 24, height: 1.55, weight: 50, origins: { eastAsia: 1 }, skin: { melanin: 0.2 }, hair: { style: 'bob', type: 'straight', color: 'black' } },
+  { seed: 927, sex: 'male', age: 31, height: 1.9, weight: 86, origins: { africa: 1 }, skin: { melanin: 0.8 }, hair: { style: 'coilfade', type: 'coily', loss: 'none', beard: 'stubble' } },
+  { seed: 947, sex: 'female', age: 66, height: 1.58, weight: 66, origins: { europe: 1 }, skin: { melanin: 0.08 }, hair: { style: 'pixie', type: 'wavy', color: 'gray' } },
+  { seed: 1007, sex: 'male', age: 45, height: 1.78, weight: 112, origins: { westAsia: 1 }, skin: { melanin: 0.38 }, hair: { style: 'quiff', type: 'straight', color: 'darkbrown', loss: 'none', beard: 'stubble' } },
+  { seed: 21, sex: 'female', age: 71, height: 1.4, weight: 44, origins: { americas: 1 }, skin: { melanin: 0.45 }, hair: { style: 'pixie', type: 'straight', color: 'gray' } },
+  { seed: 1047, sex: 'male', age: 23, height: 2.08, weight: 98, origins: { africa: 1, europe: 1 }, skin: { melanin: 0.55 }, hair: { style: 'curlytop', type: 'curly', color: 'black', loss: 'none', beard: 'none' } },
+  { seed: 980, sex: 'female', age: 35, height: 1.74, weight: 84, origins: { africa: 1 }, skin: { melanin: 0.75 }, hair: { style: 'afro', type: 'coily', color: 'black' } },
+  { seed: 967, sex: 'male', age: 57, height: 1.7, weight: 72, origins: { eastAsia: 1 }, skin: { melanin: 0.28 }, hair: { style: 'sidepart', type: 'wavy', color: 'gray', loss: 'none', beard: 'none' } },
+]
+const AGES = row([18, 54, 90].map((age) => ({ seed: 980, sex: 'female', age, height: 1.72, weight: 68, origins: { africa: 1, europe: 1 }, skin: { melanin: 0.5 }, hair: { style: 'curlycrop', type: 'curly', color: age > 60 ? 'gray' : 'black' } })), 0.46).map(([who, x, , z]): Stand => [who, x, { shirt: '#f4c93a', trousers: '#27324f' }, z])
+const CUTS = row([['long', 'straight', 'female', 0.12], ['crop', 'straight', 'male', 0.3], ['afro', 'coily', 'female', 0.8], ['sidepart', 'straight', 'male', 0.2], ['bob', 'straight', 'female', 0.25], ['curlytop', 'curly', 'male', 0.5], ['cornrows', 'coily', 'female', 0.7], ['quiff', 'wavy', 'male', 0.1], ['pixie', 'wavy', 'female', 0.35], ['coilfade', 'coily', 'male', 0.85]].map(([style, type, sex, melanin], i) => ({ seed: 60 + i, sex, age: 22 + i * 2, height: 1.72, skin: { melanin }, hair: { style, type, loss: 'none', beard: 'none' } })), 0.3)
+const SKINS = row([[0.03, 'europe', 'sidepart', 'straight'], [0.2, 'eastAsia', 'bob', 'straight'], [0.42, 'americas', 'crop', 'straight'], [0.68, 'westAsia', 'pixie', 'wavy'], [0.95, 'africa', 'coilfade', 'coily']].map(([melanin, origin, style, type], i) => ({ seed: 80 + i, age: 30, height: 1.72, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style, type, loss: 'none', beard: 'none' } })), 0.45, 1)
+const POSTERS: Record<string, { people: Stand[]; /** those of them who stand on the narrower picture of a phone */ narrow: Stand[]; look: [number, number, number] | null; mood?: [string, number] }> = {
+  body: { people: row(BODIES, 0.7), narrow: few(row(BODIES, 0.7), [6, 5, 4, 3], 0.57), look: [0, 1.04, 0] },
+  age: { people: AGES, narrow: few(AGES, [0, 2], 0.42), look: null, mood: ['smile', 0.8] },
+  hair: { people: CUTS, narrow: [...few(CUTS, [1, 3, 5, 7, 9], 0.215, [-0.8, -0.54], 0.3), ...few(CUTS, [0, 2, 4, 6, 8], 0.215, [-0.26, 0])], look: null, mood: ['smile', 0.7] },
+  skin: { people: SKINS, narrow: few(SKINS, [0, 1, 2, 3, 4], 0.19, [-0.2, -0.5, 0, -0.5, -0.2]), look: null, mood: ['smile', 0.8] },
 }
 /** Without these a browser guesses how the colors are written, and the film does not match its first picture and the page around it. */
 const COLOURS = 'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
@@ -173,11 +176,11 @@ try {
     writeFileSync(join(import.meta.dirname, 'demo-figure.json'), `${JSON.stringify(await page.evaluate(`import('/site/bones.ts').then(({ bonesOf }) => bonesOf(PERSONVIEW.stage.scene, PERSONVIEW.stage.camera, document.querySelector('canvas'), ${JSON.stringify(FREE)}))`), null, 2)}\n`)
     await page.close()
   }
-  for (const { id, size: [width, height] } of RANGES) if (wants(id)) {
-    const page = await open(width / 2, height / 2, 2 * FINER), { people, look, mood } = POSTERS[id]
-    await page.evaluate(`STUDIO.stand(${JSON.stringify(people)}, ${JSON.stringify(look)}, ${JSON.stringify(mood)})`)
+  for (const { id, narrow, ...wide } of RANGES) for (const [name, { size: [width, height], metres }] of [[id, wide], [`${id}-narrow`, narrow]] as const) if (wants(id) || wanted.includes(name)) {
+    const page = await open(width / 2, height / 2, 2 * FINER), { people, narrow: some, look, mood } = POSTERS[id]
+    await page.evaluate(`STUDIO.stand(${JSON.stringify(name === id ? people : some)}, ${JSON.stringify([look, metres, 0])}, ${JSON.stringify(mood)})`)
     await page.waitForTimeout(500)
-    webp(`${id}.webp`, await cut(page), 76, FINER)
+    webp(`${name}.webp`, await cut(page), 76, FINER)
     await page.close()
   }
   for (const { id, color, size, ...told } of FILMS) for (const lang of ['en', 'pt'] as const) if (wants(id) || wanted.includes(`${id}-${lang}`)) {

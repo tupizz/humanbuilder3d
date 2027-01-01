@@ -119,8 +119,10 @@ html:not(.moves) .panel { display: none; }
 @media (min-width: 700px) { .pair { display: grid; grid-template-columns: 1fr 1fr; } }
 .range { --above: clamp(24px, 4vw, 56px); position: relative; overflow: hidden; padding: var(--above) var(--side) 0; background: var(--field); }
 /* the heads go up into the word, and never out of the poster */
-.range .row { margin: max(-22%, -100% * var(--high) - var(--above)) calc(var(--side) * -1) 0; overflow-x: auto; scrollbar-width: none; }
-.range .row img { width: 100%; min-width: 900px; height: auto; margin-inline: auto; max-width: none; }
+.range .row { display: block; margin: max(-22%, -100% * var(--high) - var(--above)) calc(var(--side) * -1) 0; }
+.range .row img { width: 100%; height: auto; }
+/* on a phone only the tallest of them goes into the numbers, between the two */
+@media (max-width: 699px) { .range.body .row { margin-top: -18%; } }
 
 /* ---- how to have them */
 .use { padding: clamp(56px, 8vw, 112px) var(--side); background: #17120f; color: #fff; --ink: #fff; }
