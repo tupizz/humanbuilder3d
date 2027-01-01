@@ -1,15 +1,17 @@
 /**
  * node site/home/check.ts [<folder for photos>] [<part of the names of the checks to run>] : looks at the start of the built site, in dist or in the folder DIST, on phones and desks, and fails when
  * the name, the buttons or the cast are cut or lie over the face of the shortest or the tallest person, the page is wider than its screen, the scene and the page differ in color, a word of the code cannot be read beside somebody's colors, a tap or a key does not change the person at once,
- * or somebody without JavaScript, without a scene or with an old address finds nothing.
+ * a picture of the page shows another person, color or name than the one chosen, also while the page loads, the scene is drawn larger than a graphics card takes, a poster on a phone leaves out an end of what its word promises,
+ * or somebody without JavaScript, without a scene, with a lost one or with an old address finds nothing.
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type BrowserContextOptions, type Page } from 'playwright'
 import { fromLink, personOf, weigh } from '../../src/index.ts'
 import { serve } from '../serve.ts'
-import { CAST, FIRST } from './cast.ts'
+import { CAST, FIRST, type CastMember } from './cast.ts'
 import { drawing } from './letters.ts'
+import { FILMS, RANGES } from './posters.ts'
 import { contrast, tonesOf } from './tones.ts'
 
 /** The one the arrow key goes to from the person who opens the page. */
@@ -86,6 +88,86 @@ const far = (a: string, b: string) => Math.max(...[1, 3, 5].map((i) => Math.abs(
 for (const star of CAST) {
   const { field, ink, text, onInk } = tonesOf(star.color, star.text), pairs = { 'words on the ground': [text, field, 4.5], 'the name': [ink, field, 3], 'the controls': [onInk, ink, 4.5] } as const
   for (const [what, [a, b, least]] of Object.entries(pairs)) if (contrast(a, b) < least) wrong.push(`${star.character.name}: ${what} ${contrast(a, b).toFixed(2)} to 1`)
+}
+/** Whether the ground and the name are in the scene as the page has them. */
+async function painted(page: Page, star: CastMember, where: string): Promise<string> {
+  const { id } = star, at = await page.evaluate(() => { const b = [...document.querySelectorAll('.lettering.still svg')].find((e) => getComputedStyle(e).display !== 'none')!.getBoundingClientRect(), v = [...document.querySelectorAll<SVGSVGElement>('.lettering.still svg')].find((e) => getComputedStyle(e).display !== 'none')!.viewBox.baseVal, s = Math.min(b.width / v.width, b.height / v.height), left = b.left + (b.width - v.width * s) / 2; return { left, top: b.top, s, height: v.height } })
+  // every letter of the cast has ink at one of these places of its left edge
+  const rows = [0.06, 0.3, 0.5, 0.94].map((y): [number, number] => [at.left + 70 * at.s, at.top + at.height * at.s * y]), seen = await colors(page, [[3, at.top + 30], ...rows]), { field, ink } = tonesOf(star.color, star.text)
+  if (far(seen[0], field) > 2) wrong.push(`${where}: the ground of ${id} is ${seen[0]} in the scene and ${field} on the page`)
+  if (!seen.slice(1).some((c) => far(c, ink) <= 2)) wrong.push(`${where}: the name of ${id} is ${seen.slice(1)} in the scene and ${ink} on the page`)
+  return seen[0]
+}
+/**
+ * In the page: whom the page says is chosen, whether the living person can be seen, and from a picture of the screen the ground beside them and who of the cast wears that shirt.
+ * The shirts are told apart by the pictures of the cast, which the scene has no part in.
+ */
+async function who(page: Page, name?: string): Promise<{ chosen: string; alive: boolean; ground: string; shirt: string }> {
+  const state = () => page.evaluate(() => { const canvas = document.querySelector<HTMLElement>('.stage canvas')!; return { chosen: document.querySelector<HTMLInputElement>('.cast :checked')!.value, alive: Number(getComputedStyle(canvas).opacity) === 1 } })
+  for (;;) {
+    const before = await state(), picture = await page.screenshot(), after = await state()
+    // a tap between the two says nothing about the picture
+    if (before.chosen !== after.chosen || before.alive !== after.alive) continue
+    if (name && to) writeFileSync(join(to, `${name}.png`), picture)
+    return { ...before, ...await page.evaluate(async (png) => {
+      const read = (image: CanvasImageSource, x: number, y: number, r: number) => {
+        const canvas = new OffscreenCanvas(2 * r + 1, 2 * r + 1).getContext('2d')!
+        canvas.drawImage(image, r - Math.round(x), r - Math.round(y))
+        const { data } = canvas.getImageData(0, 0, 2 * r + 1, 2 * r + 1)
+        return [0, 1, 2].map((k) => { const all = [...data].filter((_, i) => i % 4 === k).sort((a, b) => a - b); return all[all.length >> 1] })
+      }
+      const shot = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), { width, height } = document.querySelector('.stage')!.getBoundingClientRect(), scale = shot.width / innerWidth
+      const ground = `#${read(shot, 3 * scale, 100 * scale, 0).map((v) => v.toString(16).padStart(2, '0')).join('')}`, chest = read(shot, (width / 2) * scale, height * 0.45 * scale, Math.round(height * 0.012 * scale))
+      const near: [number, string][] = []
+      for (const image of document.querySelectorAll<HTMLImageElement>('.figure .clip img')) {
+        image.loading = 'eager'
+        await image.decode()
+        const shirt = read(image, image.naturalWidth / 2, (image.naturalHeight * (0.45 + 0.035)) / 1.5, 6)
+        near.push([Math.hypot(...shirt.map((v, k) => v - chest[k])), image.className.slice(3)])
+      }
+      return { ground, shirt: near.sort(([a], [b]) => a - b)[0][1] }
+    }, picture.toString('base64')) }
+  }
+}
+/** In the page: whether the shadow and the bones that somebody forms from are those of whoever is chosen. Bones that are theirs lie inside their picture from end to end. */
+const form = async () => {
+  const found: string[] = [], chosen = document.querySelector<HTMLInputElement>('.cast :checked')!.value, seen = (e: Element) => getComputedStyle(e).display !== 'none'
+  const image = document.querySelector<HTMLImageElement>(`.figure .clip .of-${chosen}`)!
+  await image.decode()
+  const shades = [...document.querySelectorAll<HTMLImageElement>('.figure .shade')].filter(seen), bones = [...document.querySelectorAll<SVGSVGElement>('.figure .bones')].filter(seen)
+  if (shades.length !== 1 || shades[0].src !== image.src) found.push(`the shadow is ${shades.map((e) => e.src.split('/').pop())}`)
+  if (bones.length !== 1) found.push(`${bones.length} times bones`)
+  const { width, height } = bones[0].viewBox.baseVal, to = new OffscreenCanvas(width, height).getContext('2d')!, path = bones[0].querySelector('path')!, long = path.getTotalLength(), COUNT = 1000
+  to.drawImage(image, 0, 0, width, height)
+  const { data } = to.getImageData(0, 0, width, height)
+  let out = 0
+  for (let i = 0; i <= COUNT; i++) { const { x, y } = path.getPointAtLength((long * i) / COUNT); if (data[(Math.round(y) * width + Math.round(x)) * 4 + 3] < 128) out++ }
+  if (out > COUNT * 0.02) found.push(`${((out / COUNT) * 100).toFixed(1)}% of the bones lie outside of them`)
+  return { chosen, found }
+}
+/** Looks at the page again and again until `end`, and at every picture of it with somebody alive asks that they, their ground and the page are of the same person. */
+async function agree(page: Page, where: string, end: () => Promise<boolean>, name = ''): Promise<void> {
+  const seen: string[] = [], forms = new Set<string>()
+  for (let i = 0, last = false; !last; i++) {
+    last = await end()
+    const { chosen, alive, ground, shirt } = await who(page, name && `${name}-${String(i).padStart(2, '0')}`), { field } = tonesOf(CAST.find(({ id }) => id === chosen)!.color, CAST.find(({ id }) => id === chosen)!.text)
+    seen.push(`${alive ? '' : '*'}${shirt}`)
+    const drawn = await page.evaluate(form)
+    if (drawn.chosen === chosen && drawn.found.length) drawn.found.forEach((f) => forms.add(f))
+    if (far(ground, field) > 2) wrong.push(`${where}, picture ${i}: the ground is ${ground}, and that of ${chosen} is ${field}`)
+    if (alive && shirt !== chosen) wrong.push(`${where}, picture ${i}: ${shirt} stands there, and ${chosen} is chosen`)
+  }
+  wrong.push(...[...forms].map((f) => `${where}: ${f}`))
+  say(where, seen.join(' '))
+}
+/** In the page: how many pictures the scene draws in half a second. */
+const draws = async () => {
+  const { stage } = (window as unknown as { PERSONVIEW: { stage: { onFrame(what: () => void): () => void } } }).PERSONVIEW
+  let count = 0
+  const stop = stage.onFrame(() => void count++)
+  await new Promise((next) => setTimeout(next, 500))
+  stop()
+  return count
 }
 /** Columns of the picture in which the color of the name goes on over or under it, which is what a texture does that is cut at a letter. */
 async function streaks(page: Page, ink: string): Promise<string[]> {
@@ -174,6 +256,8 @@ async function outline(page: Page): Promise<Seen> {
 }
 /** Milliseconds in which the finger goes to one end; SLOW=12000 where a processor draws. */
 const SLOW = Number(process.env.SLOW ?? 3000)
+/** Milliseconds after which one check is given up. */
+const LIMIT = 80 * SLOW
 /** What the finger takes, where it is seen, and the share by which that is another one at the end and past the middle of the way. The width would say less: somebody who shifts their weight is a tenth wider. Age moves the outline by half a percent and turns black hair white, so there it is Dario who comes last. */
 const FINGER = [['alma', 'weight', 'area', 0.08, 0.02], ['alma', 'height', 'area', 0.2, 0.08], ['dario', 'age', 'head', 0.1, 0.03]] as const
 const tasks: [string, () => Promise<void>][] = [
@@ -227,12 +311,7 @@ const tasks: [string, () => Promise<void>][] = [
       }, id)
       if (took.named !== `of-${id}`) wrong.push(`${where}: a tap on ${id} showed ${took.named}`)
       await page.waitForTimeout(400)
-      const at = await page.evaluate(() => { const b = [...document.querySelectorAll('.lettering.still svg')].find((e) => getComputedStyle(e).display !== 'none')!.getBoundingClientRect(), v = [...document.querySelectorAll<SVGSVGElement>('.lettering.still svg')].find((e) => getComputedStyle(e).display !== 'none')!.viewBox.baseVal, s = Math.min(b.width / v.width, b.height / v.height), left = b.left + (b.width - v.width * s) / 2; return { left, top: b.top, s, height: v.height } })
-      // every letter of the cast has ink at one of these places of its left edge
-      const rows = [0.06, 0.3, 0.5, 0.94].map((y): [number, number] => [at.left + 70 * at.s, at.top + at.height * at.s * y]), seen = await colors(page, [[3, at.top + 30], ...rows]), { field, ink } = tonesOf(star.color, star.text)
-      if (far(seen[0], field) > 2) wrong.push(`${where}: the ground of ${id} is ${seen[0]} in the scene and ${field} on the page`)
-      if (!seen.slice(1).some((c) => far(c, ink) <= 2)) wrong.push(`${where}: the name of ${id} is ${seen.slice(1)} in the scene and ${ink} on the page`)
-      say(where, id, `${took.ms.toFixed(0)} ms until they live, ground ${seen[0]}`)
+      say(where, id, `${took.ms.toFixed(0)} ms until they live, ground ${await painted(page, star, where)}`)
     }
     // further down, the whole person stands between the bar and the cast, and everything that changes them is there
     const below = await page.evaluate(async () => {
@@ -371,6 +450,201 @@ const tasks: [string, () => Promise<void>][] = [
     }
     await context.close()
   }]),
+  // somebody else is chosen while the files come, while the first person is made, while the pictures are counted, and in the moment in which the scene covers the picture
+  ...([[1440, 900], [390, 844]] as const).flatMap(([width, height]) => (['files', 'people', 'frames', 'shown'] as const).map((when): [string, () => Promise<void>] => [`chosen while it loads, ${when} ${width}x${height}`, async () => {
+    const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage(), where = `chosen while it loads, ${when} ${width}`, star = CAST.find(({ id }) => id === 'oscar')!
+    page.on('pageerror', (e) => wrong.push(`${where}: ${e.message}`))
+    let go = () => {}
+    const wait = new Promise<void>((next) => (go = next))
+    if (when === 'files') await page.route(/\.bin/, async (route) => { await wait; await route.continue().catch(() => {}) })
+    await page.addInitScript(({ when, id }) => {
+      const page = window as unknown as { PERSONVIEW?: unknown; STEPS?: [number, string, number][]; TAPPED?: number }
+      const look = () => {
+        const now = when === 'files' ? page.PERSONVIEW : when === 'shown' ? document.documentElement?.classList.contains('shown') : page.STEPS?.some(([, part]) => part === when)
+        if (!now) return void requestAnimationFrame(look)
+        document.querySelector<HTMLInputElement>(`#who-${id}`)!.click()
+        page.TAPPED = performance.now()
+      }
+      look()
+    }, { when, id: star.id })
+    await page.goto(server.base)
+    await page.waitForFunction('window.TAPPED', undefined, { timeout: 90_000 })
+    if (when === 'files') setTimeout(go, 600)
+    let since = 0
+    await agree(page, where, async () => {
+      if (await page.evaluate('!!window.SHOWN && !document.documentElement.classList.contains("changing")')) since ||= Date.now()
+      return !!since && Date.now() - since > 1500
+    }, `choice-${when}-${width}`)
+    await painted(page, star, where)
+    const label = await page.locator('.stage canvas').getAttribute('aria-label')
+    if (!label!.startsWith(`${star.character.name}.`)) wrong.push(`${where}: the picture is called ${label}`)
+    await context.close()
+  }])),
+  // a finger on the height just after a tap on the neighbor, who may be in any part of being made ahead
+  ['the height of whoever is on the way', async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    page.on('pageerror', (e) => wrong.push(`the height of whoever is on the way: ${e.message}`))
+    await page.goto(server.base)
+    await until(page)
+    for (const wait of [300, 800, 1300, 1800, 2400, 3200, 1000]) {
+      await page.waitForTimeout(wait)
+      const metres = await page.evaluate(async () => {
+        const all = [...document.querySelectorAll<HTMLInputElement>('.cast input')], height = document.querySelector<HTMLInputElement>('#height')!
+        all[(all.findIndex((one) => one.checked) + 1) % all.length].click()
+        await new Promise((next) => setTimeout(next, 150))
+        height.value = String(Number(height.value) + 0.03)
+        height.dispatchEvent(new Event('input', { bubbles: true }))
+        return Number(height.value)
+      })
+      let since = 0
+      await agree(page, `the height 150 ms after a tap, ${wait} ms after the last`, async () => {
+        const there = await page.evaluate((metres) => !document.documentElement.classList.contains('changing') && document.querySelector('.stage canvas')!.getAttribute('aria-label')!.includes(metres), metres.toFixed(2))
+        if (there) since ||= Date.now()
+        return !!since && Date.now() - since > 400
+      }, `height-${wait}`)
+    }
+    await page.close()
+  }],
+  ...([['/', 'Characters', 'Making a person', 'The person is ready'], ['/pt', 'Personagens', 'Fazendo uma pessoa', 'A pessoa está pronta']] as const).map(([path, group, making, ready]): [string, () => Promise<void>] => [`what is said, ${path}`, async () => {
+    const page = await browser.newPage(), status = page.locator('.hero').getByRole('status').and(page.locator('p'))
+    await page.goto(server.base + path)
+    await status.filter({ hasText: making }).waitFor({ state: 'attached', timeout: 10_000 }).catch(() => wrong.push(`${path}: nobody hears "${making}"`))
+    await until(page)
+    if (await status.textContent() !== ready) wrong.push(`${path}: nobody hears "${ready}", but "${await status.textContent()}"`)
+    if (!await page.getByRole('group', { name: group, exact: true }).count()) wrong.push(`${path}: the cast is not called "${group}", but "${await page.locator('.cast legend').textContent()}"`)
+    say('what is said', path, await status.textContent())
+    await page.close()
+  }]),
+  ...([[390, 844], [1440, 900]] as const).map(([width, height]): [string, () => Promise<void>] => [`the keyboard in the code, ${width}x${height}`, async () => {
+    const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage(), where = `the keyboard in the code at ${width}`
+    await page.goto(server.base)
+    await page.keyboard.press('Tab')
+    for (const [i, pre] of (await page.locator('.home .code pre').all()).entries()) {
+      await pre.focus()
+      // letters that stand in a corner which the round edge takes away
+      const { seen, cut } = await pre.evaluate((pre) => {
+        const { left, top, right, bottom } = pre.getBoundingClientRect(), round = Math.min(parseFloat(getComputedStyle(pre).borderTopLeftRadius), (right - left) / 2, (bottom - top) / 2), walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT), cut = new Set<string>()
+        for (let node; (node = walk.nextNode()); ) for (const { 0: word, index } of node.textContent!.matchAll(/\S/g)) {
+          const range = document.createRange()
+          range.setStart(node, index), range.setEnd(node, index + 1)
+          const b = range.getBoundingClientRect(), x = (b.left + b.right) / 2, y = (b.top + b.bottom) / 2
+          if (x < left || x > right) continue
+          const a = Math.max(0, round - Math.min(x - left, right - x)), c = Math.max(0, round - Math.min(y - top, bottom - y))
+          if (a && c && Math.hypot(a, c) > round) cut.add(word)
+        }
+        return { seen: pre.matches(':focus-visible'), cut: [...cut].join('') }
+      })
+      if (!seen) wrong.push(`${where}: box ${i} does not show that it has the keyboard`)
+      if (cut) wrong.push(`${where}: box ${i} loses ${cut}`)
+      if (to) await pre.screenshot({ path: join(to, `focus-${i}-${width}.png`) })
+    }
+    await context.close()
+  }]),
+  // wider than a graphics card draws at two pixels to one, opened so and grown to it; and as sharp as ever on the usual ones
+  ...([[5120, 1440, false], [5120, 1440, true], [5120, 2880, false], [10240, 2880, false], [3440, 1440, false], [2560, 1440, false], [1440, 900, false]] as const).map(([width, height, grows]): [string, () => Promise<void>] => [`a window of ${width}x${height}${grows ? ', grown' : ''}`, async () => {
+    const page = await browser.newPage({ viewport: grows ? { width: 1440, height: 900 } : { width, height } }), where = `a window of ${width}x${height}${grows ? ', grown' : ''}`, problems: string[] = []
+    page.on('pageerror', (e) => problems.push(e.message))
+    page.on('console', (m) => m.type() === 'error' && problems.push(m.text().split('\n')[0]))
+    await page.goto(server.base)
+    await until(page).catch(() => problems.push('nobody came'))
+    if (grows) await page.setViewportSize({ width, height })
+    await page.waitForTimeout(1500)
+    const size = await page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>('.stage canvas')!; return { wide: c.width, tall: c.height, ratio: c.width / c.clientWidth } }), { chosen, alive, shirt } = await who(page)
+    if (Math.max(size.wide, size.tall) > 8192 || size.wide * size.tall > 18e6) problems.push(`${size.wide} x ${size.tall} pixels are drawn`)
+    if (width <= 3440 && Math.abs(size.ratio - 2) > 0.01) problems.push(`${size.ratio.toFixed(2)} pixels to one`)
+    if (!alive || shirt !== chosen) problems.push('nobody is seen')
+    wrong.push(...new Set(problems.map((p) => `${where}: ${p}`)))
+    await photo(page, `window-${width}x${height}${grows ? '-grown' : ''}`)
+    say(where, `${size.wide} x ${size.tall}, ${size.ratio.toFixed(2)} to one`)
+    await page.close()
+  }]),
+  // both ends of what the word promises stand on the screen of a phone, and nothing has to be swiped
+  ...([390, 320] as const).map((width): [string, () => Promise<void>] => [`both ends of the posters, ${width}`, async () => {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, ...touch(width) }), page = await context.newPage()
+    await page.goto(server.base)
+    await until(page)
+    for (const { id, metres, narrow } of RANGES) {
+      const image = page.locator(`.range.${id} img`), where = `${id} at ${width}`
+      for (let i = 0; i < 3; i++) { await image.evaluate((e) => e.scrollIntoView({ block: 'end', behavior: 'instant' })); await page.waitForTimeout(250) }
+      if (to) await page.locator(`.range.${id}`).screenshot({ path: join(to, `poster-${id}-${width}.png`) })
+      const heads = await image.evaluate(async (image: HTMLImageElement, { metres, narrow }) => {
+        await image.decode()
+        const box = image.getBoundingClientRect(), from = Math.max(0, -box.left), wide = Math.round(Math.min(screen.width, box.right) - Math.max(0, box.left)), tall = Math.round(box.height), to = new OffscreenCanvas(wide, tall).getContext('2d')!
+        to.drawImage(image, -from, 0, box.width, box.height)
+        const { data } = to.getImageData(0, 0, wide, tall), metre = tall / (image.currentSrc.includes('narrow') ? narrow : metres)
+        const top = Array.from({ length: wide }, (_, x) => { for (let y = 0; y < tall; y++) if (data[(y * wide + x) * 4 + 3] > 128) return y; return tall })
+        const light = (x: number, y: number) => { const all: number[] = []; for (let i = -2; i <= 2; i++) for (let k = -2; k <= 2; k++) { const at = (Math.round(y + k) * wide + Math.round(x + i)) * 4; all.push((data[at] + data[at + 1] + data[at + 2]) / 3) } return all.sort((a, b) => a - b)[12] }
+        const heads: { x: number; height: number; face: number; hair: number }[] = [], near = Math.round(metre * 0.1)
+        for (let x = Math.round(metre * 0.06); x < wide - metre * 0.06; x++) {
+          const around = top.slice(Math.max(0, x - near), x + near + 1)
+          if (top[x] > tall * 0.9 || top[x] > Math.min(...around) || (heads.length && x - heads.at(-1)!.x < near)) continue
+          heads.push({ x, height: 1 - top[x] / tall, face: Math.round(light(x, top[x] + metre * 0.13)), hair: Math.round(light(x, top[x] + metre * 0.03)) })
+        }
+        return heads
+      }, { metres, narrow: narrow.metres })
+      say(where, heads.map((h) => `${h.x}: ${h.height.toFixed(2)} ${h.face} ${h.hair}`).join(' | '))
+      const ends = (key: 'height' | 'face' | 'hair') => { const all = heads.map((h) => h[key]); return Math.min(...all) / Math.max(...all) }
+      // 1.40 m beside 2.08 m, with the strip of floor below the feet; the next shortest would be 0.75
+      if (id === 'body' && !(ends('height') < 0.72)) wrong.push(`${where}: the shortest person that is seen has ${ends('height').toFixed(2)} of the height of the tallest`)
+      if (id === 'age' && !(heads.length > 1 && heads.at(-1)!.hair > 2 * heads[0].hair)) wrong.push(`${where}: nobody is old beside somebody young`)
+      if (id === 'skin' && !(ends('face') < 0.45)) wrong.push(`${where}: the darkest face that is seen has ${ends('face').toFixed(2)} of the light of the lightest`)
+    }
+    await context.close()
+  }]),
+  // beside each other where there is room, and never larger than they were filmed
+  ...([390, 1440, 1920, 2560, 3440] as const).map((width): [string, () => Promise<void>] => [`the films at ${width}`, async () => {
+    const context = await browser.newContext({ viewport: { width, height: width < 900 ? 844 : 1000 }, ...touch(width) }), page = await context.newPage(), boxes: { left: number; top: number; width: number }[] = []
+    await page.goto(server.base)
+    await until(page)
+    for (const { id } of FILMS.slice(1)) {
+      const film = page.locator(`.film.${id}`)
+      for (let i = 0; i < 3; i++) { await film.evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await page.waitForTimeout(250) }
+      const [video, still] = await Promise.all(['video', 'img'].map((kind) => film.locator(kind).evaluate((e) => { const { left, top, width, height } = e.getBoundingClientRect(); return { left, top: top + scrollY, width, height, filmed: e instanceof HTMLImageElement ? e.naturalWidth : 0 } })))
+      // one of which a small part is on the screen does not play, and has not been asked for
+      await film.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth || new Promise((next) => { v.addEventListener('loadedmetadata', next, { once: true }); v.preload = 'metadata' }))
+      const filmed = await film.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth)
+      if (video.width > filmed + 0.5) wrong.push(`the film ${id} at ${width} is ${video.width} wide and was filmed ${filmed} wide`)
+      if (Math.abs(video.width - still.width) > 0.5 || Math.abs(video.left - still.left) > 0.5) wrong.push(`the film ${id} at ${width} does not lie on its first picture`)
+      boxes.push(video)
+      say(`the film ${id} at ${width}`, `${video.width} wide, filmed ${filmed}`)
+    }
+    const [a, b] = boxes
+    if (width < 900 ? a.width !== width || b.width !== width : Math.abs(a.top - b.top) > 1 || b.left <= a.left) wrong.push(`the films at ${width} stand at ${boxes.map(({ left, top, width }) => [left, top, width].map(Math.round).join(' ')).join(' and ')}`)
+    if (to) await page.screenshot({ path: join(to, `films-${width}.png`) })
+    await context.close()
+  }]),
+  // what the browser takes away comes back with the button, and until then nothing works for nobody
+  ...(['in use', 'loading', 'files'] as const).map((when): [string, () => Promise<void>] => [`the scene is lost, ${when}`, async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...touch(390) }), page = await context.newPage(), where = `the scene is lost, ${when}`
+    page.on('pageerror', (e) => wrong.push(`${where}: ${e.message}`))
+    let go = () => {}
+    const wait = new Promise<void>((next) => (go = next))
+    if (when === 'files') await page.route(/\.bin/, async (route) => { await wait; await route.abort().catch(() => {}) })
+    await page.goto(`${server.base}/?gl=1`)
+    if (when === 'in use') await until(page)
+    else await page.waitForFunction(when === 'files' ? 'window.PERSONVIEW' : 'window.STEPS?.some(([, part]) => part === "people")', undefined, { timeout: 60_000 })
+    await page.waitForTimeout(when === 'in use' ? 1500 : 100)
+    if (when === 'files') go()
+    else await page.evaluate(() => (window as unknown as { PERSONVIEW: { stage: { renderer: { backend: { gl: WebGL2RenderingContext } } } } }).PERSONVIEW.stage.renderer.backend.gl.getExtension('WEBGL_lose_context')!.loseContext())
+    await page.locator('.failed:not([hidden])').waitFor({ timeout: 10_000 }).catch(() => { throw new Error('nobody is told') })
+    await page.waitForTimeout(800)
+    await photo(page, `lost-${when.replace(' ', '-')}`)
+    const state = () => page.evaluate(() => ({ figure: getComputedStyle(document.querySelector('.figure')!).visibility, canvas: getComputedStyle(document.querySelector('.stage canvas')!).opacity, panel: getComputedStyle(document.querySelector('.panel')!).display }))
+    if (JSON.stringify(await state()) !== '{"figure":"visible","canvas":"0","panel":"none"}') wrong.push(`${where}: ${JSON.stringify(await state())}`)
+    const left = await page.evaluate(draws)
+    // away and back, which wakes a scene that rests out of sight
+    await page.evaluate('scrollTo({ top: 3000, behavior: "instant" })')
+    await page.waitForTimeout(400)
+    await page.evaluate('scrollTo({ top: 0, behavior: "instant" })')
+    await page.waitForTimeout(400)
+    const woken = await page.evaluate(draws)
+    if (left || woken) wrong.push(`${where}: ${left} pictures are drawn for nobody in half a second, and ${woken} after a way down and back`)
+    await page.evaluate("document.querySelector('#who-oscar').click()")
+    await page.waitForTimeout(800)
+    if (!await page.locator('.figure .clip .of-oscar').isVisible() || (await state()).figure !== 'visible') wrong.push(`${where}: a tap does not change the picture`)
+    say(where, left, woken)
+    await context.close()
+  }]),
   ['create a character', async () => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...touch(390) }), page = await context.newPage(), star = CAST.at(-1)!
     page.on('pageerror', (e) => wrong.push(`create a character: ${e.message}`))
@@ -474,7 +748,10 @@ const tasks: [string, () => Promise<void>][] = [
 ]
 try {
   // three at a time: more of them draw at once than one graphics card shows in time
-  const wanted = tasks.filter(([name]) => new RegExp(process.argv[3] ?? '').test(name)), next = async () => { for (let task; (task = wanted.shift()); ) await task[1]().catch((why: Error) => wrong.push(`${task![0]}: ${why.message.split('\n')[0]}`)) }
+  const wanted = tasks.filter(([name]) => new RegExp(process.argv[3] ?? '').test(name))
+  // whoever waits for something that never comes lets the others go on
+  const late = (ms: number) => new Promise<never>((_, no) => void setTimeout(() => no(new Error(`it did not end in ${ms / 1000} s`)), ms).unref())
+  const next = async () => { for (let task; (task = wanted.shift()); ) await Promise.race([task[1](), late(LIMIT)]).catch((why: Error) => wrong.push(`${task![0]}: ${why.message.split('\n')[0]}`)) }
   await Promise.all([next(), next(), next()])
 } finally {
   await browser.close()
