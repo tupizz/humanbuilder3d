@@ -1,0 +1,74 @@
+import { MOVES, standing } from '../character/lists.ts'
+import type { CharacterMove } from '../character/character.ts'
+import type { Person } from '../person/person.ts'
+
+type Frame = typeof standing
+const reach = (move: CharacterMove | undefined, person: Person) => move ? MOVES[move.name].reach(move, person) : standing
+const blend = (a: Frame, b: Frame, t: number): Frame => {
+  const mix = (v: number, w: number) => v + (w - v) * t
+  return { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), wide: mix(a.wide, b.wide), tall: mix(a.tall, b.tall) }
+}
+
+// A wave reaches off center. The smallest circle containing both reaches may need more than the larger diameter.
+function together(a: Frame, b: Frame): Frame {
+  const gap = Math.hypot(b.x - a.x, b.z - a.z)
+  const wide = Math.max(a.wide, b.wide, gap + (a.wide + b.wide) / 2)
+  const { x, z } = gap ? blend(a, b, (wide - a.wide) / (2 * gap)) : a
+  return { x, z, wide, y: Math.max(a.y, b.y), tall: Math.max(a.tall, b.tall) }
+}
+
+const equal = (a: Frame, b: Frame) => a.x === b.x && a.y === b.y && a.z === b.z && a.wide === b.wide && a.tall === b.tall
+
+/** Keep the current picture as the starting point even if a slider or another tap interrupts a move. */
+export function framing(move: CharacterMove | undefined, person: Person) {
+  let current = reach(move, person), start = current, end = current, elapsed = 0
+  let outgoing: Frame | undefined, remaining = 0
+  function aim(next: Frame) {
+    if (equal(end, next)) return
+    start = current
+    end = next
+    elapsed = 0
+  }
+  return {
+    get frame() { return current },
+    get moving() { return current !== end },
+    change(previous: CharacterMove | undefined, next: CharacterMove | undefined, who: Person) {
+      if (previous) {
+        const old = reach(previous, who)
+        outgoing = outgoing ? together(outgoing, old) : old
+        // An arm takes 0.7 s to lower. After a sprint, hands can stay out for balance
+        // for 3.4 s, even though the feet have already stopped.
+        const hold = previous.name === 'run' ? 3.6 : previous.name === 'walk' ? 1.65 : previous.name === 'crouch' ? 1 : 0.75
+        remaining = Math.max(remaining, hold)
+      }
+      move = next
+      person = who
+      const wanted = reach(move, person)
+      aim(outgoing ? together(outgoing, wanted) : wanted)
+    },
+    resize(who: Person) {
+      person = who
+      const wanted = reach(move, person)
+      current = end = outgoing ? together(outgoing, wanted) : wanted
+    },
+    step(seconds: number, speed: number, width: number, height: number, reduced: boolean) {
+      if (outgoing && (remaining -= seconds) <= 0) {
+        const pace = move?.name === 'run' ? move.speed ?? 3 : 2.5
+        if (speed <= pace + 0.15) {
+          outgoing = undefined
+          aim(reach(move, person))
+        }
+      }
+      if (current === end || !width || !height) return false
+      const t = Math.min(1, (elapsed += seconds) / 0.3)
+      const next = t === 1 ? end : blend(start, end, t * t * (3 - 2 * t))
+      // Bound both the scale and the travel of the subject on a tall screen or a slow frame.
+      const pixels = (f: Frame) => Math.min(height / f.tall, width / f.wide)
+      const before = pixels(current), after = pixels(next)
+      const travel = Math.hypot(current.x * before - next.x * after, (current.y - standing.y) * before - (next.y - standing.y) * after, current.z * before - next.z * after)
+      const part = reduced ? 1 : Math.min(1, 0.044 / Math.abs(after / before - 1), 4.3 / travel)
+      current = reduced ? end : part === 1 ? next : blend(current, next, part)
+      return true
+    },
+  }
+}
