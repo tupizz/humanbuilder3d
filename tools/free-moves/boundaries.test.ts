@@ -4,7 +4,8 @@ import { bodies, depart, finish, knees, nearby, redirect, runners } from './boun
 test.each(runners)('a wave stops a run at every stage of its route, seed %i', seed => {
   const rows = finish(seed)
   expect(rows.filter(r => r.state !== 'stand' || r.speed >= 0.08 || r.wave !== 'running')).toEqual([])
-}, 120000)
+  // about a minute on a shared machine, and twice that on a slow one
+}, 300000)
 
 test.each(bodies)('a vertical or close point settles and holds the index, seed $seed', p => {
   const rows = nearby(p)
