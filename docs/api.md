@@ -102,11 +102,12 @@ people.hold(ana); addEventListener('pointermove', (e) => people.change(ana, { we
 Changes what you name about a human and keeps the rest, in the same place. The old body stays until the new one is made, and then what they were doing ends.
 Whoever has something in their hands keeps the old body until it is on the floor, and only then does the promise end.
 Where only colors change the body stays: the next picture shows them, and whatever they do goes on.
+Omit `clothes` or pass `null` to keep the current outfit.
 When only the cut changes, pass the scene to compile the new materials before the swap.
 Give a whole `Person` and somebody else stands there. Of several changes asked for in a row only the last one shows, with all of them in it.
 
 ```ts signature
-change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes?: Clothes, scene?: THREE.Scene): Promise<void>;
+change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes?: Clothes | null, scene?: THREE.Scene): Promise<void>;
 ```
 
 ```ts
@@ -360,7 +361,8 @@ interface PeopleOptions extends WorkshopOptions {
 interface AddOptions extends Spot {
   // Name to find this human by in `people.humans`.
   id?: string;
-  clothes?: Clothes;
+  // Omit this or pass `null` to use the character's outfit or the seed's default.
+  clothes?: Clothes | null;
   // Stops the making of somebody nobody waits for any more.
   signal?: AbortSignal;
 }

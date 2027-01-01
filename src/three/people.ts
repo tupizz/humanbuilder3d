@@ -61,13 +61,14 @@ export interface PrepareOptions {
 }
 /** A complete outfit from a character, with optional color overrides. Omitted clothes come from the seed. */
 export interface Clothes { pieces?: CharacterClothes; shirt?: THREE.ColorRepresentation; trousers?: THREE.ColorRepresentation; shoes?: THREE.ColorRepresentation }
-const checkedOutfit = (clothes: Clothes = {}): Clothes => clothes.pieces === undefined ? clothes : { ...clothes, pieces: checkedClothes(clothes.pieces) }
+const checkedOutfit = (clothes?: Clothes | null): Clothes => clothes?.pieces === undefined ? clothes ?? {} : { ...clothes, pieces: checkedClothes(clothes.pieces) }
 /** A complete replacement brings its own colors. A single swatch edits the current outfit. */
-const wearing = (before: Clothes, next?: Clothes): Clothes => next?.pieces ? { ...next } : { ...before, ...next }
+const wearing = (before: Clothes, next?: Clothes | null): Clothes => next?.pieces ? { ...next } : { ...before, ...next }
 export interface AddOptions extends Spot {
   /** Name to find this human by in `people.humans`. */
   id?: string
-  clothes?: Clothes
+  /** Omit this or pass `null` to use the character's outfit or the seed's default. */
+  clothes?: Clothes | null
   /** Stops the making of somebody nobody waits for any more. */
   signal?: AbortSignal
 }
@@ -626,11 +627,12 @@ export class People {
    * Changes what you name about a human and keeps the rest, in the same place. The old body stays until the new one is made, and then what they were doing ends.
    * Whoever has something in their hands keeps the old body until it is on the floor, and only then does the promise end.
    * Where only colors change the body stays: the next picture shows them, and whatever they do goes on.
+   * Omit `clothes` or pass `null` to keep the current outfit.
    * When only the cut changes, pass the scene to compile the new materials before the swap.
    * Give a whole `Person` and somebody else stands there. Of several changes asked for in a row only the last one shows, with all of them in it.
    * @example await people.change(ana, { weight: 72, hair: { style: 'bob' } }, { shirt: '#7a2e2e' })
    */
-  async change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes: Clothes = {}, scene?: THREE.Scene): Promise<void> {
+  async change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes: Clothes | null = {}, scene?: THREE.Scene): Promise<void> {
     this.open()
     if (this.all.get(human.id) !== human) throw new Error(`"${human.id}" is not one of these people.`)
     const had = this.changes.get(human), from = had ?? human, wish: Wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: wearing(from.clothes, checkedOutfit(clothes)), stop: new AbortController() }

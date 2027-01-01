@@ -6,6 +6,19 @@ import { unseen } from './testing.ts'
 import type { Human } from './people.ts'
 import { settled, somebody, steps, takes } from './testing-box.ts'
 
+test('null clothes pick the seed outfit on add and preserve the current outfit on change', async () => {
+  const people = await unseen()
+  try {
+    const human = await people.add({ seed: 7 }, { clothes: null })
+    expect(human.character.clothes).toEqual(createCharacter({ person: { seed: 7 } }).clothes)
+    const next = createCharacter({ person: human.person, clothes: { top: { piece: 'turtleneck', pattern: 'stripes' } } })
+    await people.change(human, {}, clothesOf(next))
+    await people.change(human, { age: 41 }, null)
+    expect(human.person.age).toBe(41)
+    expect(human.character.clothes).toEqual(next.clothes)
+  } finally { people.dispose() }
+})
+
 /** where the clothes lie on somebody, metres, as the page draws them before the bones bend them */
 const clothes = ({ object }: Human) => {
   const out: Float32Array[] = []
