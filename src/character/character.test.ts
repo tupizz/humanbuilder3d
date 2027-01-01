@@ -9,9 +9,10 @@ import { describe, expect, it } from 'vitest'
 import { coloursOf } from '../clothes/colors.ts'
 import { hairSpec } from '../hair/spec.ts'
 import { MOODS } from '../head/moods.ts'
-import { createPerson } from '../human/fields.ts'
+import { changePerson, createPerson } from '../human/fields.ts'
 import { createPerson as fill, type Person, type PersonPatch } from '../person/person.ts'
-import { toQuery } from '../person/url.ts'
+import { fromQuery, toQuery } from '../person/url.ts'
+import { traitRange, TRAITS, type Traits } from '../person/traits.ts'
 import { CharacterError, characterSchema, clothesOf, createCharacter, fromLink, personOf, readCharacter, toLink, writeCharacter, type Character } from './character.ts'
 import { MOVES, PIECES } from './lists.ts'
 
@@ -25,7 +26,10 @@ const BY_HAND: PersonPatch[] = [
   { sex: 1, hair: { length: 'bald', beard: 'full' } },
   { sex: 0, age: 25, hair: { style: 'wolf', colour: 'red' } },
 ]
-const everybody = seeds.flatMap((seed) => BY_HAND.map((patch) => fill(seed, patch)))
+const saved = seeds.flatMap((seed) => BY_HAND.map((patch) => fill(seed, patch)))
+/** Since version 2 everybody new has traits of their own, and a hand may have set some. */
+const made = seeds.flatMap((seed) => [createPerson({ seed }), createPerson({ seed, age: 41, face: { chin: -2.5, lips: 0 }, sides: { smile: 1 }, hair: { part: -1, tips: 0.123456789 } })])
+const everybody = [...saved, ...made]
 const sample = (): Character => createCharacter({ name: 'Ana', person: { seed: 7, sex: 'female', age: 34, height: 1.68, weight: 64 }, mood: { name: 'smile', strength: 0.6 }, move: { name: 'walk', speed: 1.3 } })
 const problems = (source: unknown) => {
   try {
@@ -59,7 +63,8 @@ describe('the same person again', () => {
       const character = createCharacter({ person }), again = personOf(character), spec = hairSpec(person)
       expect(hairSpec(again)).toEqual(spec)
       // as a file holds numbers, which knows no 0 below 0
-      expect(JSON.stringify({ ...again, hair: 0, eyes: 0, face: 0 })).toBe(JSON.stringify({ ...person, hair: 0, eyes: 0, face: 0 }))
+      expect(again.traits).toEqual(person.traits)
+      expect(JSON.stringify({ ...again, hair: 0, eyes: 0, face: 0, traits: 0 })).toBe(JSON.stringify({ ...person, hair: 0, eyes: 0, face: 0, traits: 0 }))
       expect(again.face).toEqual(person.face)
       const { type, style, color, beard } = character.person.hair
       expect([type, style, color, beard]).toEqual([spec.curl, spec.style ?? 'bald', spec.shade === 'grey' ? 'gray' : spec.shade, spec.beard === 'moustache' ? 'mustache' : spec.beard])
@@ -81,6 +86,19 @@ describe('the same person again', () => {
     }
   })
 
+  it('who was saved with version 2 is still read, and still the same', () => {
+    const file = readFileSync(new URL('./samples/character-2.json', import.meta.url), 'utf8'), link = readFileSync(new URL('./samples/character-2.txt', import.meta.url), 'utf8').trim(), character = readCharacter(file)
+    expect(fromLink(link)).toEqual(character)
+    expect(writeCharacter(character)).toBe(file)
+    expect(toLink(character)).toBe(link)
+    // written down by hand from the day it was made
+    expect(personOf(character).traits).toEqual({
+      face: { width: -0.29, jaw: -0.55, cheeks: -0.55, forehead: -0.89, noseWidth: 1.6, noseProfile: -0.82, eyes: -0.46, mouth: 1.3, brows: -1.35, browArch: 0.57, eyeSpacing: -0.97, noseBridge: 0.49, noseTip: -0.18, lips: 0.37, chin: -0.22 },
+      hair: { part: 0.1, partAngle: -0.6, waveSize: 0.68, waveRate: 0.13, volumeTop: 0.7, volumeSides: 0.18, volumeBack: 0.46, fall: 0.24, layering: 0.23, taper: 0.19, tips: 0.56, clumps: -0.05 },
+      sides: { brows: -0.44, lids: -0.1, smile: 0.75 },
+    })
+  })
+
   it('who was saved with version 1 is still read, and still the same', () => {
     const file = readFileSync(new URL('./samples/character-1.json', import.meta.url), 'utf8'), link = readFileSync(new URL('./samples/character-1.txt', import.meta.url), 'utf8').trim()
     const character = readCharacter(file)
@@ -99,8 +117,40 @@ describe('the same person again', () => {
     expect(JSON.parse(writeCharacter(character))).toEqual(JSON.parse(file))
   })
 
+  it('nobody saved with version 1 gets anything new, whatever is changed about them but a number of the new ones', () => {
+    for (const person of saved.slice(0, 120)) {
+      const character = createCharacter({ person }), again = personOf(fromLink(toLink(character)))
+      expect(character.version).toBe(1)
+      expect(again.traits).toBeUndefined()
+      expect(changePerson(again, { age: 33, hair: { color: 'red' } }).traits).toBeUndefined()
+      // the first number asked for brings the others at rest, and the parting where it is
+      const { traits } = changePerson(again, { face: { chin: 1 } }), { part, ...rest } = traits!.hair
+      expect(part).toBe(hairSpec(again).place)
+      expect(Object.values(rest).every((v) => v === 0) && Object.values(traits!.sides).every((v) => v === 0)).toBe(true)
+      expect(Object.entries(traits!.face).filter(([, v]) => v !== 0)).toEqual([['chin', 1]])
+    }
+  })
+
+  it('a change of one number, of the age or of the cut leaves every other number alone', () => {
+    for (const person of made.slice(0, 60)) {
+      for (const change of [{ age: 70 }, { height: 1.7 }, { hair: { style: 'bob' } }, { hair: { type: 'coily', style: 'afro' } }] as const) expect(changePerson(person, change).traits).toEqual(person.traits)
+      for (const group of ['face', 'hair', 'sides'] as const) for (const name of TRAITS[group]) {
+        const value = traitRange(group, name)[1], { traits } = changePerson(person, { [group]: { [name]: value } })
+        expect(traits).toEqual({ ...person.traits, [group]: { ...person.traits![group], [name]: value } } as Traits)
+      }
+    }
+  })
+
+  it('the numbers come from the seed, and the shorter address of a person keeps them', () => {
+    for (const person of everybody) { const again = fromQuery(toQuery(person)); expect(again.traits).toEqual(person.traits) }
+    expect(fromQuery('s=7').traits).toBeUndefined()
+    const [a, b] = [createPerson({ seed: 7 }), createPerson({ seed: 8 })]
+    expect(a.traits).toEqual(createPerson({ seed: 7 }).traits)
+    expect(a.traits).not.toEqual(b.traits)
+  })
+
   it('whoever came with an old link still comes', () => {
-    for (const person of everybody) {
+    for (const person of saved) {
       const { person: again, mood, move } = fromLink(`?${toQuery(person)}&view=person&mood=laugh&force=0.5&do=run`)
       expect(again).toEqual(createCharacter({ person }).person)
       expect([mood, move]).toEqual([{ name: 'laugh', strength: 0.5 }, { name: 'run' }])
@@ -136,6 +186,7 @@ describe('a character with mistakes', () => {
   it.each([
     ['person.age', 17], ['person.age', 91], ['person.age', '34'], ['person.age', null], ['person.seed', 1.5], ['person.seed', -1], ['person.seed', 2 ** 32], ['person.sex', 1.1], ['person.fat', 0.5], ['person.muscle', 23], ['person.fatPattern', -0.1],
     ['person.proportions.legs', 2.6], ['person.proportions.shoulders', 1.6], ['person.posture.back', 3], ['person.skin.melanin', 1.01], ['person.origins.africa', -1], ['person.origins.africa', 1e300], ['person.face', { nose: 1 }], ['person.face', { jaw: 3 }],
+    ['person.face.chin', 2.6], ['person.face.chin', undefined], ['person.face.chin', '1'], ['person.hair.part', -1.1], ['person.hair.tips', -0.1], ['person.hair.curls', 1], ['person.sides', undefined], ['person.sides.ears', 0], ['person.sides.smile', 1.01],
     ['person.hair.color', 'grey'], ['person.hair.beard', 'moustache'], ['person.hair.loss', 'all'], ['person.hair', 'bob'], ['person.weight', 64], ['person.eyes', {}], ['person.origins', { europe: 0, africa: 0, americas: 0, eastAsia: 0, westAsia: 0 }],
     ['clothes.over', { piece: 'jacket', color: '#000000' }], ['clothes.socks', { piece: 'socks', color: '#000000' }], ['clothes.bottom', undefined], ['clothes.shoes', undefined], ['clothes.hat', {}], ['clothes', undefined], ['clothes', []],
     ['clothes.top.color', 'navy'], ['clothes.top.color', '#fff'], ['clothes.top.color', 'url(https://example.com/a.png)'], ['clothes.top.color', undefined], ['clothes.top.image', 'https://example.com/a.png'],
@@ -149,10 +200,10 @@ describe('a character with mistakes', () => {
   })
 
   it('a newer version says so, and nothing about what this one cannot know', () => {
-    const told = problems({ ...(withThis('version', 2) as object), wings: {}, person: {} })
+    const told = problems({ ...(withThis('version', 3) as object), wings: {}, person: {} })
     expect(told.map((p) => p.path)).toEqual(['version'])
-    expect(told[0].message).toMatch(/2.*up to 1/)
-    expect(() => fromLink(toLink(sample()).replace('=1_', '=2_'))).toThrow(/up to 1/)
+    expect(told[0].message).toMatch(/3.*up to 2/)
+    expect(() => fromLink(toLink(sample()).replace('=2_', '=3_'))).toThrow(/up to 2/)
   })
 
   it('a name or a key that is like none of ours may come from a newer version, and the answer says so', () => {
@@ -242,12 +293,13 @@ function fits(schema: any, value: any): boolean {
 describe('the schema', () => {
   const schema = characterSchema()
   it('takes whoever the library writes', () => {
-    for (const person of everybody) expect(fits(schema, JSON.parse(writeCharacter(createCharacter({ person }))))).toBe(true)
+    const first = characterSchema(1)
+    for (const person of everybody) { const file = JSON.parse(writeCharacter(createCharacter({ person }))) as Character; expect(file.version).toBe(person.traits ? 2 : 1); expect(fits(file.version === 1 ? first : schema, file)).toBe(true); expect(fits(file.version === 1 ? schema : first, file)).toBe(false) }
     expect(fits(schema, sample())).toBe(true)
   })
 
   it('turns away what the library does', () => {
-    for (const [path, value] of [['person.age', 17], ['person.hair.style', 'mohawk'], ['person.weight', 64], ['clothes.top.color', 'navy'], ['clothes.over', { piece: 'jacket', color: '#000000' }], ['clothes.bottom', undefined], ['mood.strength', 2], ['move.name', 'fly'], ['move.depth', 1], ['name', ''], ['name', 'a\nb'], ['image', 'a.png'], ['version', 2]] as const)
+    for (const [path, value] of [['person.age', 17], ['person.hair.style', 'mohawk'], ['person.weight', 64], ['clothes.top.color', 'navy'], ['clothes.over', { piece: 'jacket', color: '#000000' }], ['clothes.bottom', undefined], ['mood.strength', 2], ['move.name', 'fly'], ['move.depth', 1], ['name', ''], ['name', 'a\nb'], ['image', 'a.png'], ['version', 3]] as const)
       expect(fits(schema, withThis(path, value)), path).toBe(false)
   })
 

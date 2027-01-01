@@ -26,10 +26,36 @@ Regions you do not name weigh nothing.
 To choose the skin tone, use `skin.melanin`.
 
 The faces of two people of the same origin usually differ more than the typical faces of two origins.
-There is no option for a single feature, such as the nose or the color of the eyes.
-To find a face, keep the other options and try other seeds.
-
 Age, sex and weight show in the face too.
+
+### One feature at a time
+
+To find a face, try other seeds.
+To change one feature of the face you have, name it in `face`:
+
+```ts
+await people.change(maria, { face: { noseTip: 1.2, chin: -0.8 } })
+```
+
+| Name | Plus |
+| --- | --- |
+| `width`, `jaw`, `cheeks` | Wider face, jaw and cheekbones |
+| `forehead` | A forehead that stands out more |
+| `chin` | A chin further forward |
+| `noseWidth`, `noseBridge`, `noseTip`, `noseProfile` | Wider nostrils, a higher bridge, a tip that turns up, a nose that stands out more |
+| `eyes`, `eyeSpacing` | Eyes wider open, eyes further apart |
+| `brows`, `browArch` | Higher brows, more arched brows |
+| `mouth`, `lips` | A wider mouth, fuller lips |
+
+The numbers count standard deviations from the face the seed gives, from -2.5 to 2.5, and 0 is that face.
+One number leaves the other features where they are.
+The seed draws a value for each, which you read in `human.character.person.face`.
+
+`sides` makes the left side of the face differ from the right: `brows` by height, `lids` by how far the eyes open and `smile` by which corner of the mouth goes first.
+It goes from -1 to 1, where plus favors the person's left side and 0 makes both alike.
+Strong expressions and a blink even it out.
+
+There is no option for the color of the eyes.
 
 ## Skin
 
@@ -73,6 +99,29 @@ Take it back to change by length:
 await people.change(ana, { hair: { style: 'bob' } })
 await people.change(ana, { hair: { style: undefined, length: 'bald' } })
 ```
+
+### Within a cut
+
+Two people with the same cut do not get the same hair.
+These numbers, also in `hair`, vary it without changing the cut:
+
+| Name | Range | What it changes |
+| --- | --- | --- |
+| `part`, `partAngle` | -1 to 1 | Where the parting lies, from the person's right to their left, and where it runs to: -1 slants over the head, 1 goes straight back |
+| `waveSize`, `waveRate` | -1 to 1 | How wide the waves and curls are, and how close together |
+| `volumeTop`, `volumeSides`, `volumeBack` | -1 to 1 | How far the hair stands off the head in each place |
+| `fall` | -1 to 1 | Lighter hair stands off, heavier hair hangs close |
+| `layering` | 0 to 1 | How much shorter some groups of locks are |
+| `taper` | -1 to 1 | Blunt or pointed locks |
+| `tips` | 0 to 1 | How unevenly the locks end |
+| `clumps` | -1 to 1 | How strongly neighboring locks hold together |
+
+```ts
+await people.change(ana, { hair: { part: -0.6, volumeTop: 0.5 } })
+```
+
+A number that a cut cannot show is kept for the next cut: a shaved head has no parting, straight hair has no waves, and braids only take the parting.
+Changing the cut keeps the face and the numbers.
 
 `color` takes a name such as `darkbrown`, `blond` or `gray`.
 `gray` is a whole head of gray hair.

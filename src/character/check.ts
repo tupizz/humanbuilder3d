@@ -1,7 +1,7 @@
 /** Reads what somebody hands in as a character, and says everything that is wrong with it at once. Nothing is mended or left out in silence. */
 import { limits, type Range } from '../person/person.ts'
 import type { Character, CharacterClothes } from './character.ts'
-import { FORMAT, SHAPE, VERSION, type Fields, type Rule } from './shape.ts'
+import { FORMAT, SHAPE, SHAPES, VERSION, type Fields, type Rule, type Version } from './shape.ts'
 
 /** One thing that is wrong with a character. */
 export interface Problem {
@@ -139,7 +139,7 @@ export function check(source: unknown): { character: Character; problems: Proble
   const { read, wrong, problems } = reader(source)
   if (!isObject(source)) wrong('', source, `A character is an object with ${list(Object.keys(SHAPE.fields))}, and this is ${source === undefined ? 'nothing' : seen(source)}.`)
   else if (Object.hasOwn(source, 'version') && Number.isInteger(source.version) && (source.version as number) > VERSION) wrong('version', source.version, `is ${String(source.version)}, and this ${FORMAT} reads up to ${VERSION}. Update ${FORMAT} to open this character.`)
-  else return { character: read(SHAPE, source, '') as Character, problems }
+  else return { character: read((typeof source.version === 'number' && SHAPES[source.version as Version]) || SHAPE, source, '') as Character, problems }
   return { character: undefined as never, problems }
 }
 

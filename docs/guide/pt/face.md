@@ -26,10 +26,36 @@ As regiões que você não menciona não pesam nada.
 Para escolher o tom de pele, use `skin.melanin`.
 
 Os rostos de duas pessoas da mesma origem costumam diferir mais do que os rostos típicos de duas origens.
-Não há opção para um traço isolado, como o nariz ou a cor dos olhos.
-Para encontrar um rosto, mantenha as outras opções e experimente outras seeds.
-
 Idade, sexo e peso também aparecem no rosto.
+
+### Um traço de cada vez
+
+Para encontrar um rosto, experimente outras seeds.
+Para mudar um traço do rosto que você já tem, informe o nome dele em `face`:
+
+```ts
+await people.change(maria, { face: { noseTip: 1.2, chin: -0.8 } })
+```
+
+| Nome | Para mais |
+| --- | --- |
+| `width`, `jaw`, `cheeks` | Rosto, mandíbula e maçãs mais largos |
+| `forehead` | Testa mais saliente |
+| `chin` | Queixo mais para a frente |
+| `noseWidth`, `noseBridge`, `noseTip`, `noseProfile` | Narinas mais largas, ponte mais alta, ponta mais arrebitada, nariz mais saliente |
+| `eyes`, `eyeSpacing` | Olhos mais abertos, olhos mais afastados |
+| `brows`, `browArch` | Sobrancelhas mais altas, sobrancelhas mais arqueadas |
+| `mouth`, `lips` | Boca mais larga, lábios mais cheios |
+
+Os números contam desvios padrão a partir do rosto que a seed dá, de -2,5 a 2,5, e 0 é esse rosto.
+Um número deixa os outros traços onde estão.
+A seed sorteia um valor para cada um, e você os lê em `human.character.person.face`.
+
+`sides` faz o lado esquerdo do rosto diferir do direito: `brows` na altura, `lids` na abertura dos olhos e `smile` em qual canto da boca sai primeiro.
+Vai de -1 a 1: para mais, favorece o lado esquerdo da pessoa, e 0 deixa os dois iguais.
+Expressões fortes e o piscar desfazem a diferença.
+
+Não há opção para a cor dos olhos.
 
 ## Pele
 
@@ -73,6 +99,29 @@ Desfaça o corte para mudar pelo comprimento:
 await people.change(ana, { hair: { style: 'bob' } })
 await people.change(ana, { hair: { style: undefined, length: 'bald' } })
 ```
+
+### Dentro de um corte
+
+Duas pessoas com o mesmo corte não ganham o mesmo cabelo.
+Estes números, também em `hair`, mudam o cabelo sem trocar o corte:
+
+| Nome | Faixa | O que muda |
+| --- | --- | --- |
+| `part`, `partAngle` | -1 a 1 | Onde fica a risca, da direita para a esquerda da pessoa, e para onde ela segue: -1 cruza a cabeça, 1 vai reto para trás |
+| `waveSize`, `waveRate` | -1 a 1 | A largura das ondas e dos cachos, e a distância entre eles |
+| `volumeTop`, `volumeSides`, `volumeBack` | -1 a 1 | Quanto o cabelo se afasta da cabeça em cada região |
+| `fall` | -1 a 1 | Cabelo leve se afasta, cabelo pesado cai rente |
+| `layering` | 0 a 1 | Quanto alguns grupos de mechas são mais curtos |
+| `taper` | -1 a 1 | Mechas retas ou afiladas na ponta |
+| `tips` | 0 a 1 | Quanto as pontas são desiguais |
+| `clumps` | -1 a 1 | Quanto as mechas vizinhas ficam juntas |
+
+```ts
+await people.change(ana, { hair: { part: -0.6, volumeTop: 0.5 } })
+```
+
+O número que um corte não mostra fica guardado para o próximo: cabeça raspada não tem risca, cabelo liso não tem ondas e tranças só usam a risca.
+Trocar o corte mantém o rosto e os números.
 
 `color` recebe um nome, como `darkbrown`, `blond` ou `gray`.
 `gray` é uma cabeça inteira de cabelo grisalho.

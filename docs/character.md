@@ -82,7 +82,7 @@ const address = `https://example.com/play?${toLink(ana.character)}`
 const { name, person } = fromLink(address)
 ```
 
-The link holds the whole character, and this one takes 230 letters.
+The link holds the whole character, and this one takes 365 letters.
 `fromLink` also reads the older links of the demo, such as `?s=7&hr.style=bob`.
 
 ## What a file holds
@@ -90,7 +90,7 @@ The link holds the whole character, and this one takes 230 letters.
 | Value | What it is | Takes | Unit | May be left out |
 | --- | --- | --- | --- | --- |
 | `format` | Says that this is one of our characters. | `"humanbuilder3d"` |  |  |
-| `version` | Version of the format. | `1` |  |  |
+| `version` | Version of the format. | `2` |  |  |
 | `name` | What they are called. | up to 40 letters |  | yes |
 
 `clothes` is always there. `mood` and `move` may be left out: the face rests, and the person stands.
@@ -100,7 +100,7 @@ This is a whole file:
 ```json
 {
   "format": "humanbuilder3d",
-  "version": 1,
+  "version": 2,
   "name": "Marta Luz",
   "person": {
     "seed": 2026,
@@ -121,9 +121,9 @@ This is a whole file:
       "head": 0.4
     },
     "posture": {
-      "back": 0.6,
-      "pelvis": -0.2,
-      "head": 1.1
+      "back": -0.27,
+      "pelvis": 0.02,
+      "head": 0.89
     },
     "skin": {
       "melanin": 0.57,
@@ -143,10 +143,41 @@ This is a whole file:
       "style": "rounded",
       "color": "darkbrown",
       "beard": "none",
-      "loss": "none"
+      "loss": "none",
+      "part": 0.1,
+      "partAngle": -0.6,
+      "waveSize": 0.68,
+      "waveRate": 0.13,
+      "volumeTop": 0.7,
+      "volumeSides": 0.18,
+      "volumeBack": 0.46,
+      "fall": 0.24,
+      "layering": 0.23,
+      "taper": 0.19,
+      "tips": 0.56,
+      "clumps": -0.05
     },
     "face": {
-      "jaw": 0.5
+      "width": -0.29,
+      "jaw": -0.55,
+      "cheeks": -0.55,
+      "forehead": -0.89,
+      "noseWidth": 1.6,
+      "noseProfile": -0.82,
+      "eyes": -0.46,
+      "mouth": 1.3,
+      "brows": -1.35,
+      "browArch": 0.57,
+      "eyeSpacing": -0.97,
+      "noseBridge": 0.49,
+      "noseTip": -0.18,
+      "lips": 0.37,
+      "chin": -0.22
+    },
+    "sides": {
+      "brows": -0.44,
+      "lids": -0.1,
+      "smile": 0.75
     }
   },
   "clothes": {
@@ -210,14 +241,36 @@ This is a whole file:
 | `person.hair.color` | Color of the hair. | `black`, `darkbrown`, `brown`, `lightbrown`, `blond`, `red`, `gray` |  |  |
 | `person.hair.beard` | The beard. Women have none, whatever stands here. | `none`, `stubble`, `short`, `full`, `mustache`, `goatee` |  |  |
 | `person.hair.loss` | How much hair is lost. Left out, age and seed say it. | `none`, `temples`, `crown`, `ring` |  | yes |
-| `person.face.width` | Kept, but not drawn yet. | -2.5 to 2.5 | standard deviations | yes |
-| `person.face.jaw` | Kept, but not drawn yet. | -2.5 to 2.5 | standard deviations | yes |
-| `person.face.cheeks` | Kept, but not drawn yet. | -2.5 to 2.5 | standard deviations | yes |
-| `person.face.forehead` | Kept, but not drawn yet. | -2.5 to 2.5 | standard deviations | yes |
-| `person.face.noseWidth` | Kept, but not drawn yet. | -2.5 to 2.5 | standard deviations | yes |
-| `person.face.noseProfile` | Kept, but not drawn yet. | -2.5 to 2.5 | standard deviations | yes |
-| `person.face.eyes` | Kept, but not drawn yet. | -2.5 to 2.5 | standard deviations | yes |
-| `person.face.mouth` | Kept, but not drawn yet. | -2.5 to 2.5 | standard deviations | yes |
+| `person.hair.part` | Side and place of the parting, in cuts that have one: -1 right, 1 left of the person. | -1 to 1 |  |  |
+| `person.hair.partAngle` | Where the parting runs to: -1 slanting over the head, 1 straight back. | -1 to 1 |  |  |
+| `person.hair.waveSize` | How wide waves, curls and coils are. | -1 to 1 |  |  |
+| `person.hair.waveRate` | How closely waves and curls follow each other. | -1 to 1 |  |  |
+| `person.hair.volumeTop` | How full the hair is on top. | -1 to 1 |  |  |
+| `person.hair.volumeSides` | How full it is at the sides. | -1 to 1 |  |  |
+| `person.hair.volumeBack` | How full it is at the back. | -1 to 1 |  |  |
+| `person.hair.fall` | From light hair that stands off to heavy hair that hangs close. | -1 to 1 |  |  |
+| `person.hair.layering` | How much shorter some groups of locks are than others. | 0 to 1 |  |  |
+| `person.hair.taper` | From locks that end bluntly to locks that run to a point. | -1 to 1 |  |  |
+| `person.hair.tips` | How uneven the ends are. | 0 to 1 |  |  |
+| `person.hair.clumps` | How much neighboring locks hold together. | -1 to 1 |  |  |
+| `person.face.width` | Width of the face at the cheekbones. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.jaw` | Width of the jaw at its corners. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.cheeks` | How far the cheekbones stand out. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.forehead` | How far the forehead stands out. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.noseWidth` | Width of the nose at the nostrils. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.noseProfile` | How far the whole nose stands out. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.eyes` | How wide the eyes are open. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.mouth` | Width of the mouth. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.brows` | Height of the eyebrows. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.browArch` | How high the eyebrows arch. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.eyeSpacing` | Distance between the eyes. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.noseBridge` | How high the bridge of the nose is. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.noseTip` | How far the tip of the nose turns up. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.lips` | How full the lips are. | -2.5 to 2.5 | standard deviations |  |
+| `person.face.chin` | How far the chin stands out. | -2.5 to 2.5 | standard deviations |  |
+| `person.sides.brows` | Which eyebrow sits higher: 1 the left one of the person. | -1 to 1 |  |  |
+| `person.sides.lids` | Which eye is open wider. | -1 to 1 |  |  |
+| `person.sides.smile` | Which corner of the mouth smiles first and more. | -1 to 1 |  |  |
 
 ### The clothes
 
@@ -267,7 +320,14 @@ Whatever has a name or a number is in the file. These come from `person.seed`:
 - how much hair is lost, when `loss` is left out
 - small differences of the body, the breath and the pace of their walk
 
-These draws do not change for characters of version 1, so the seed goes on giving the same face.
+These draws do not change, so the seed goes on giving the same face.
+
+## Files of version 1
+
+The numbers of a single feature of the face, of one side of it and of the hair within its cut came with version 2.
+A file or link of version 1 opens as before, looks as before and is written as version 1 again.
+Its numbers under `face` were never drawn, and they still are not.
+Once you set one of the new numbers, the character becomes version 2: that one shows, and everything else stays as it looked.
 
 ## When something is wrong
 
@@ -311,10 +371,10 @@ A JSON Schema lets an editor complete the names and mark mistakes.
 Name it in the first line of the file:
 
 ```json
-{ "$schema": "./node_modules/humanbuilder3d/schema/character-1.json" }
+{ "$schema": "./node_modules/humanbuilder3d/schema/character-2.json" }
 ```
 
-The site has the same file at `/schema/character-1.json`, and `characterSchema()` returns it.
+The site has the same file at `/schema/character-2.json`, and `characterSchema()` returns it.
 The library never opens the address that stands there.
 The schema cannot say that the range of the height depends on the sex, so `readCharacter` has the last word.
 

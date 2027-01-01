@@ -41,6 +41,36 @@ What you leave out is drawn from the `seed`, with values that go together, so th
 | `hair.color` | Color of the hair. | `black`, `darkbrown`, `brown`, `lightbrown`, `blond`, `red`, `gray` |  | from the seed |
 | `hair.beard` | Beard, men only. | `none`, `stubble`, `short`, `full`, `mustache`, `goatee` |  | from the seed |
 | `hair.loss` | How much hair is lost. Women thin evenly over the top. | `none`, `temples`, `crown`, `ring` |  | from the seed |
+| `hair.part` | Side and place of the parting, in cuts that have one: -1 right, 1 left of the person. | -1 to 1 |  | from the seed |
+| `hair.partAngle` | Where the parting runs to: -1 slanting over the head, 1 straight back. | -1 to 1 |  | from the seed |
+| `hair.waveSize` | How wide waves, curls and coils are. | -1 to 1 |  | from the seed |
+| `hair.waveRate` | How closely waves and curls follow each other. | -1 to 1 |  | from the seed |
+| `hair.volumeTop` | How full the hair is on top. | -1 to 1 |  | from the seed |
+| `hair.volumeSides` | How full it is at the sides. | -1 to 1 |  | from the seed |
+| `hair.volumeBack` | How full it is at the back. | -1 to 1 |  | from the seed |
+| `hair.fall` | From light hair that stands off to heavy hair that hangs close. | -1 to 1 |  | from the seed |
+| `hair.layering` | How much shorter some groups of locks are than others. | 0 to 1 |  | from the seed |
+| `hair.taper` | From locks that end bluntly to locks that run to a point. | -1 to 1 |  | from the seed |
+| `hair.tips` | How uneven the ends are. | 0 to 1 |  | from the seed |
+| `hair.clumps` | How much neighboring locks hold together. | -1 to 1 |  | from the seed |
+| `face.width` | Width of the face at the cheekbones. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.jaw` | Width of the jaw at its corners. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.cheeks` | How far the cheekbones stand out. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.forehead` | How far the forehead stands out. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.noseWidth` | Width of the nose at the nostrils. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.noseProfile` | How far the whole nose stands out. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.eyes` | How wide the eyes are open. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.mouth` | Width of the mouth. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.brows` | Height of the eyebrows. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.browArch` | How high the eyebrows arch. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.eyeSpacing` | Distance between the eyes. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.noseBridge` | How high the bridge of the nose is. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.noseTip` | How far the tip of the nose turns up. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.lips` | How full the lips are. | -2.5 to 2.5 | standard deviations | from the seed |
+| `face.chin` | How far the chin stands out. | -2.5 to 2.5 | standard deviations | from the seed |
+| `sides.brows` | Which eyebrow sits higher: 1 the left one of the person. | -1 to 1 |  | from the seed |
+| `sides.lids` | Which eye is open wider. | -1 to 1 |  | from the seed |
+| `sides.smile` | Which corner of the mouth smiles first and more. | -1 to 1 |  | from the seed |
 
 A name with a dot is an object inside the options: `skin.melanin` is `{ skin: { melanin: 0.6 } }`.
 
