@@ -1,4 +1,6 @@
-/** node tools/clothes/motion-photos.ts <live|old|now> [scenes...]. Build the selected library in out/c/packages/<name>. */
+/** node tools/clothes/motion-photos.ts <live|old|prior|now> [scenes...].
+ * Use cadence:seed:look:scene:tick:yaw for a three-rate comparison.
+ * Build the selected library in out/c/packages/<name>. */
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
@@ -42,11 +44,14 @@ try {
     const crate = new THREE.Mesh(new THREE.BoxGeometry(...box.size), new THREE.MeshStandardNodeMaterial({ color: 0xc69965 }))
     crate.castShadow = crate.receiveShadow = true
     const screens = ['up', 'down', 'stop', 'collar', 'walk', 'run', 'stairs', 'box', 'crouch']
-    for (const shot of selected.length ? selected : screens) {
+    for (const request of selected.length ? selected : screens) {
+      const [prefix, id, outfit, sceneName, tick, angle] = request.split(':')
+      const compare = prefix === 'cadence', shot = compare ? sceneName : request
       if (name === 'live' && !['up', 'down', 'stop', 'crouch'].includes(shot)) continue
       const shorts = ['walk', 'run', 'stairs'].includes(shot)
-      const seed = shorts || shot === 'stop' || shot === 'box' ? 76 : 7
-      for (const look of shot === 'box' ? [0, 1, 2, 3] : [shorts ? 1 : shot === 'collar' ? 2 : 0]) {
+      const seed = compare ? Number(id) : shorts || shot === 'stop' || shot === 'box' ? 76 : 7
+      const outfits = compare ? [Number(outfit)] : shot === 'box' ? [0, 1, 2, 3] : [shorts ? 1 : shot === 'collar' ? 2 : 0]
+      for (const look of outfits) for (const step of compare ? [1, 2, 3] : [1]) {
         const human = await people.add(models.find(p => p.seed === seed)!, { clothes: look ? { pieces: looks[look] } : { shirt: '#b85841', trousers: '#384f73' } })
         await human.ready
         const { level, body } = stage[seed]
@@ -67,23 +72,31 @@ try {
           renderer.render(scene, camera)
           return save(key, canvas.toDataURL())
         }
-        const frames = shot === 'up' ? [198, 199, 200] : shot === 'down' ? [232, 233, 234] : shot === 'stop' ? [245, 246, 247] :
+        const frames = compare ? [Number(tick)] : shot === 'up' ? [198, 199, 200] : shot === 'down' ? [232, 233, 234] : shot === 'stop' ? [245, 246, 247] :
           shot === 'box' ? [116, 224] : shot === 'crouch' ? [44, 46, 48, 90] : shot === 'collar' ? [1] : [shot === 'stairs' ? 178 : 148]
         if (shot === 'up' || shot === 'stairs' || shot === 'down') human.do('stairs', { count: 4, direction: shot === 'down' ? 'down' : 'up' })
         if (shot === 'stop' || shot === 'run') human.do('run')
         if (shot === 'walk') human.do('walk')
         if (shot === 'crouch') human.do('crouch', { depth: 1 })
         if (shot === 'box') {
+          crate.visible = !compare
           scene.add(crate)
           human.do('take', { thing: box })
         }
-        for (let i = 1; i <= frames.at(-1)!; i++) {
+        for (let i = step; i <= frames.at(-1)!; i += step) {
+          if (compare && i - step === 150 && (shot === 'crouch' || shot === 'run')) human.stop()
+          if (compare && i - step === 312 && shot === 'box') human.do('put')
           if (shot === 'stop' && i === 241) human.stop()
-          people.step(1 / 60)
-          if (!frames.includes(i)) continue
+          people.step(step / 60)
           if (human.has) {
+            crate.visible = true
             crate.position.set(...human.has.at)
             crate.quaternion.set(...human.has.turn)
+          }
+          if (!frames.includes(i)) continue
+          if (compare) {
+            await photo(request.replaceAll(':', '-') + '-' + 60 / step, 0.83, 'hip', 0.08, Number(angle))
+            continue
           }
           const key = shot + '-' + look + '-' + i
           if (shot === 'collar') {

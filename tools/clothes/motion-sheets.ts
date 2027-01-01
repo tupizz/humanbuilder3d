@@ -6,7 +6,7 @@ const browser = await chromium.launch({ channel: 'chrome' })
 try {
   const page = await browser.newPage()
   mkdirSync('out/pr', { recursive: true })
-  const versions = { live: 'Main 774695ce', old: 'Before 91207e6c', now: 'Now' }
+  const versions = { prior: 'Before b12e79d8', live: 'Main 774695ce', old: 'Before 91207e6c', now: 'Now' }
   function cell(version: keyof typeof versions, key: string, title: string) {
     const png = readFileSync('out/c/' + version + '/' + key + '.png')
     return { title: versions[version] + '  /  ' + title, url: 'data:image/png;base64,' + png.toString('base64') }
@@ -33,21 +33,30 @@ try {
     }, { cols, cells })
     writeFileSync('out/pr/' + file + '.png', Buffer.from(data, 'base64'))
   }
-  for (const [shot, label, frames] of [
-    ['up', 'Upstairs', [198, 199, 200]], ['down', 'Downstairs', [232, 233, 234]],
-    ['stop', 'After running', [245, 246, 247]], ['crouch', 'Crouch', [44, 46, 48, 90]],
-  ] as const) {
-    await sheet('motion-' + shot, 3, frames.flatMap(i => (['live', 'old', 'now'] as const).map(v =>
-      cell(v, shot + '-0-' + i, label + ' #' + (shot === 'stop' ? i - 240 : i)))))
+  if (process.argv[2]) {
+    const versions = ['prior', 'now'] as const
+    await sheet(process.argv[2], 3, process.argv.slice(3).flatMap(request => {
+      const [, seed, , scene, tick] = request.split(':')
+      return versions.flatMap(v => [60, 30, 20].map(rate => cell(v, request.replaceAll(':', '-') + '-' + rate,
+        seed + ' · ' + scene + ' #' + tick + ' · ' + rate + ' Hz')))
+    }))
+  } else {
+    for (const [shot, label, frames] of [
+      ['up', 'Upstairs', [198, 199, 200]], ['down', 'Downstairs', [232, 233, 234]],
+      ['stop', 'After running', [245, 246, 247]], ['crouch', 'Crouch', [44, 46, 48, 90]],
+    ] as const) {
+      await sheet('motion-' + shot, 3, frames.flatMap(i => (['live', 'old', 'now'] as const).map(v =>
+        cell(v, shot + '-0-' + i, label + ' #' + (shot === 'stop' ? i - 240 : i)))))
+    }
+    const pair = ['old', 'now'] as const
+    await sheet('motion-hem', 2, ['walk', 'run', 'stairs'].flatMap(name => pair.map(v =>
+      cell(v, name + '-1-' + (name === 'stairs' ? 178 : 148), name + ' · body 15'))))
+    await sheet('motion-collar', 2, ['', '-far'].flatMap(s => pair.map(v =>
+      cell(v, 'collar-2-1' + s, s ? '10 m' : '10 m · detail'))))
+    const looks = ['T-shirt + trousers', 'T-shirt + shorts', 'Turtleneck + trousers', 'Turtleneck + shorts']
+    await sheet('motion-box', 4, [116, 224].flatMap(i => pair.flatMap(v =>
+      looks.map((look, j) => cell(v, 'box-' + j + '-' + i, look + ' #' + i)))))
   }
-  const pair = ['old', 'now'] as const
-  await sheet('motion-hem', 2, ['walk', 'run', 'stairs'].flatMap(name => pair.map(v =>
-    cell(v, name + '-1-' + (name === 'stairs' ? 178 : 148), name + ' · body 15'))))
-  await sheet('motion-collar', 2, ['', '-far'].flatMap(s => pair.map(v =>
-    cell(v, 'collar-2-1' + s, s ? '10 m' : '10 m · detail'))))
-  const looks = ['T-shirt + trousers', 'T-shirt + shorts', 'Turtleneck + trousers', 'Turtleneck + shorts']
-  await sheet('motion-box', 4, [116, 224].flatMap(i => pair.flatMap(v =>
-    looks.map((look, j) => cell(v, 'box-' + j + '-' + i, look + ' #' + i)))))
 } finally {
   await browser.close()
 }

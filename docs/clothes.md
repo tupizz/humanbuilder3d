@@ -68,6 +68,15 @@ During a height drag the four extremes of each sole move the entire upper, inclu
 The exact refit reuses the materials for each slot.
 The pose buffer holds the fit before collar, hem and leg adjustments so these changes apply once per frame.
 
+The moving shirt follows the 60 Hz simulation clock in `People`.
+Both thighs must rise before the hem rests on them.
+A picture at 20 Hz spans three simulation ticks.
+The fitter visits the first two poses with their breath weights and sends only the last required fit to the garment meshes.
+A picture within the same tick can still move the bones.
+The clock retains up to two intermediate poses, for pictures at most three ticks (50 ms) apart.
+After a longer pause or a missed sequence outside the camera, the shirt starts from its fit on the current pose.
+An isolated pose used to train the clothing model always starts settled.
+
 The shader computes stripes, plaid and color blocks from the dye and the dimensions of each panel.
 For long sleeves the upper arm carries its own print coordinates.
 The cut runs across the posed shoulder and returns to the flat pattern as the armpit closes.
@@ -95,6 +104,8 @@ bash tools/clothes/baseline.sh
 node tools/clothes/measure.ts 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 out/final
 HEAD_TEST=1 node tools/clothes/measure.ts 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 out/head-final
 node tools/clothes/running.ts > out/pr/stride.csv
+node tools/clothes/cadence.ts 7 plain
+COMPARE=1 node tools/clothes/thigh.ts 78 both > out/contact.csv 2> out/cadence.csv
 node tools/clothes/report.ts out/final
 node tools/clothes/feet.ts
 node tools/clothes/foot-edges.ts
@@ -112,6 +123,16 @@ sh tools/clothes/worst.sh
 SO_NA_FOTO=0 FILM=1 node tools/clothes/photos.ts
 sh tools/clothes/film.sh
 ```
+
+The cadence check compares every displayed front and side stitch relative to the pelvis at the same simulation tick.
+It uses 60 Hz as its reference and checks 30 Hz, 20 Hz and a repeating sequence of one, two and three ticks.
+The crouch and run end at tick 150.
+The box is set down starting at tick 312.
+These commands land on shared ticks even if a job finished between pictures.
+The contact probe samples exposed thigh skin against the top and bottom at 30 and 20 Hz.
+Each row lists seed, outfit, scene, rate and tick, followed by three depths in millimeters.
+The first depth checks the lower garment against the upper one and the last two check skin against each garment.
+The probe uses the displayed triangles, weights and skin offsets.
 
 The armhole test traces the panel boundary on the close mesh after skinning with the quantized weights.
 Each sleeve must have one closed seam.
