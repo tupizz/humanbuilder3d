@@ -111,6 +111,10 @@ function ankleAngles(q: Quat): [number, number] {
   return [Math.atan2(-m12, m22), Math.atan2(-m01, m00)]
 }
 
+const PELVIS = bone('pelvis')
+const legOf = (side: 'l' | 'r') => ({ thigh: bone(`thigh_${side}`), calf: bone(`calf_${side}`), foot: bone(`foot_${side}`) })
+const LEG = { l: legOf('l'), r: legOf('r') }
+
 /**
  * One leg alone, the same rotations as src/body/joints.ts composes for hip and knee (a test holds the two
  * together): where the ankle is, and how the shin is turned in the world.
@@ -118,8 +122,8 @@ function ankleAngles(q: Quat): [number, number] {
 export function legChain(rig: Rig, pelvisAt: Vec3, pelvis: Quat, side: 'l' | 'r', leg: Leg): { ankle: Vec3; shin: Quat } {
   const sign = side === 'l' ? 1 : -1
   const r = rig.rest
-  const thigh = bone(`thigh_${side}`), calf = bone(`calf_${side}`), foot = bone(`foot_${side}`)
-  const hip = add(pelvisAt, rotate(pelvis, sub(r[thigh], r[bone('pelvis')])))
+  const { thigh, calf, foot } = LEG[side]
+  const hip = add(pelvisAt, rotate(pelvis, sub(r[thigh], r[PELVIS])))
   const upper = mul(pelvis, rx(-(leg.flex ?? 0)), rz(sign * (leg.abd ?? 0)), ry(-sign * (leg.rot ?? 0)))
   const knee = add(hip, rotate(upper, sub(r[calf], r[thigh])))
   const shin = mul(upper, rx((leg.knee ?? 0) - rig.restKnee))
