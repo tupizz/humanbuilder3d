@@ -14,6 +14,8 @@ import { Life, type Seen } from './life.ts'
 
 /** metres from a hand within which other people matter to it */
 const CLOSE = 0.35
+/** seconds in which arms find their place on the body, wherever the recording had them */
+const FOUND = 1
 
 export interface Someone extends Member {
   rig: Rig
@@ -87,6 +89,15 @@ export class Waiting {
       const [x, y, z] = other.frame.world.position[bone(name)], [ax, az] = this.inside(p, ...this.outside(other, x, z))
       return hands.some((h) => Math.hypot(h[0] - ax, h[1] - y, h[2] - az) < CLOSE + radius) ? [{ at: [ax, y, az] as [number, number, number], radius }] : []
     })))
+  }
+
+  /** Some seconds go by that nobody sees. Hands on bodies are most of the work of a tick, and only the last of these seconds have them. */
+  pass(seconds: number) {
+    const until = this.time + seconds - TICK / 2
+    while (this.time < until) {
+      for (const { life } of this.people) if (life) life.unseen = this.time < until - FOUND
+      this.step()
+    }
   }
 
   step() {

@@ -13,8 +13,8 @@ import { kept, version } from './store.ts'
 /** What is drawn of one person: `head` in the frame they move in, `looking` at the ball or at one of the others by number. */
 export interface Shot { pose: Pose; breath: number; head: Vec3; looking?: 'ball' | number; resting?: string; feet: [number, number] }
 export interface Tick { time: number; ball: { at: [number, number]; velocity: [number, number] }; people: Shot[]; cost: { life: number; move: number } }
-/** `from`: seconds they have already waited when first seen; `fits`: how the hands lie of those of whom the page knows it */
-export interface Start { members: Member[]; alive: boolean; from: number; dressed: boolean; measuring: boolean; fits?: (Fit | undefined)[] }
+/** `from`: seconds they have already waited when first seen; `later`: seconds after that of the one moment to see; `fits`: how the hands lie of those of whom the page knows it */
+export interface Start { members: Member[]; alive: boolean; from: number; later: number; dressed: boolean; measuring: boolean; fits?: (Fit | undefined)[] }
 /** `first`: a group from its start, whatever had been asked for before; `missing`: why nobody can take a step */
 export type Sent = { ticks: Tick[]; first?: true; missing?: string } | { who: number; unknown?: string }
 export type Told = { start: Start } | { more: number } | { roll: [number, number] } | { who: number; fit: Fit } | { who: number; mark: number[] }
@@ -39,13 +39,14 @@ const tick = (w: Waiting): Tick => ({
 const further = (w: Waiting) => (w.step(), tick(w))
 
 async function begin() {
-  const { members, alive, from, dressed, measuring } = start
+  const { members, alive, from, later, dressed, measuring } = start
   const curves = shared().bring('walk').then(() => undefined, (why: Error) => why.message)
   known = await Promise.all(members.map((m) => (alive ? kept(keyOf(m.person, dressed)) : undefined)))
   const missing = await curves, fits = members.map((_, i) => made.get(i) ?? start.fits?.[i] ?? known[i]?.fit)
   const w = new Waiting(members, alive, measuring ? () => performance.now() : undefined, fits as Fit[])
   w.people.forEach(({ life }, i) => fits[i] || life?.loose())
-  while (w.time < from - TICK / 2) w.step()
+  w.pass(from)
+  while (w.time < from + later - TICK / 2) w.step()
   postMessage({ ticks: [tick(w), further(w)], first: true, missing } satisfies Sent)
   waiting = w
 }

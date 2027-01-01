@@ -53,6 +53,8 @@ export class Life {
   private touch?: Touch
   /** people beside each other have their arms worked out in turns */
   private readonly turn: number
+  /** nobody sees this person yet: their arms go as recorded, through whatever is there */
+  unseen = false
   /** what is newly known of this body, until both hands hang, and the arms of the tick before */
   private known?: Fit
   private arm?: { l: Arm; r: Arm }
@@ -203,7 +205,7 @@ export class Life {
     const hang = (arm: Arm, own: Hand, by: number): Arm => ({ ...arm, wrist: own.wrist! + SMALL.wrist * by, deviation: own.deviation, pronation: own.turn! + SMALL.turn * by, fist: SMALL.fist * by + 0.06 + 0.4 * own.curl + 0.1 * Math.min(1, (arm.elbow ?? 0) / 1.4) })
     const own = { ...upper, l: hang(upper.l, l, this.small.side === 'l' ? small : 0), r: hang(upper.r, r, this.small.side === 'r' ? small : 0) }, twist = this.turned(twistOf(frame, own, facing, taken), frame, own, dt)
     this.learn()
-    const arms = (this.arm = this.touch?.free(trunkOf(rig, frame, own, facing, taken, twist), own.l, own.r, hold, dt, near) ?? own)
+    const arms = (this.arm = (this.unseen ? undefined : this.touch?.free(trunkOf(rig, frame, own, facing, taken, twist), own.l, own.r, hold, dt, near)) ?? own)
     const done = lay(rig, frame, { ...upper, l: arms.l, r: arms.r }, facing, taken, twist)
     const x = done.com[0] - frame.com[0], z = done.com[2] - frame.com[2], sin = Math.sin(facing), cos = Math.cos(facing)
     // on the way round the engine has its own balance
@@ -225,7 +227,7 @@ export class Life {
 
   /** A leg that swings out in a turn meets the arm the engine lets hang. */
   private clear(rig: Rig, frame: Frame): Frame {
-    const arms = this.touch?.outside(frame.world, frame.angles.l?.arm ?? {}, frame.angles.r?.arm ?? {}, this.moment.hold)
+    const arms = this.unseen ? undefined : this.touch?.outside(frame.world, frame.angles.l?.arm ?? {}, frame.angles.r?.arm ?? {}, this.moment.hold)
     return arms ? withArms(rig, frame, arms) : frame
   }
 

@@ -9,7 +9,7 @@ import { outfitOf, wear } from '../../tools/worn.ts'
 import { fromQuery } from '../person/url.ts'
 import { here } from '../motion/analyse.ts'
 import { cast } from './cast.ts'
-import { measured } from './shape.ts'
+import { measured, Shape } from './shape.ts'
 import { clothedSkin } from './skin.ts'
 import { free, type Hold, type Way } from './touch.ts'
 import { Wait } from './wait.ts'
@@ -97,6 +97,41 @@ export const arrives = (when: string, group: number, turns: number, from: number
   expect(Object.keys(deepest).length).toBeGreaterThan(0)
   expect(Object.entries(deepest).filter(([, deep]) => deep > LIMIT)).toEqual([])
 }, 900_000)
+
+/** How often an arm is put together to see what it is near to: nearly all the work that hands on bodies are, and the same on a busy computer. */
+export function looks(act: () => void): number {
+  const { limb } = Shape.prototype
+  let count = 0
+  Shape.prototype.limb = function (...given) {
+    count++
+    return limb.apply(this, given)
+  }
+  try {
+    act()
+  } finally {
+    Shape.prototype.limb = limb
+  }
+  return count
+}
+
+/** The first seconds on screen, after some that nobody saw and in which only the last had hands. */
+export const firstSeen = (group: number) => test(`the people of group ${group} are in nothing when they are first seen, and come much sooner than by living all of it`, () => {
+  const members = cast(group), people = members.map((m) => {
+    const body = onPage(m.person), outfit = outfitOf(body)
+    return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03) }
+  })
+  const begin = () => new Waiting(members, true, undefined, people.map((p) => p.fit), here), waiting = begin(), all = begin()
+  const short = looks(() => waiting.pass(6)), long = looks(() => { for (let i = 0; i < 360; i++) all.step() })
+  const deepest = members.map(() => 0)
+  for (let i = 0; i <= 120; i++) {
+    if (i % (i < 30 ? 3 : 15) === 0) waiting.people.forEach(({ frame }, k) => people[k].gap(people[k].put(frame.pose)).forEach(({ hand, fore }) => (deepest[k] = Math.max(deepest[k], -hand, -fore))))
+    waiting.step()
+  }
+  console.log('first seen', group, deepest.map((v) => v.toFixed(1)).join(' '), 'mm; arms looked at', short, 'times of', long)
+  expect(waiting.time).toBeCloseTo(all.time + 121 / 60, 6)
+  expect(deepest.filter((deep) => deep > LIMIT)).toEqual([])
+  expect(short / long).toBeLessThan(0.4)
+}, 480_000)
 
 /** millimetres and seconds that an arm may be in cloth, skin or the other arm on its way */
 const PASSING = 15, BRIEFLY = 0.35

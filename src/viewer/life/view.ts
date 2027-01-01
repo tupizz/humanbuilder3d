@@ -55,7 +55,7 @@ export const view: View = {
       next?.stop()
       return (next = new Group({
         members: story ? people.map((m) => ({ ...m, id: `${m.id}${story}` })) : people,
-        alive, from: BEFORE + (frozen ? frames : 0), dressed: !painted, measuring, fits: [...hands],
+        alive, from: BEFORE, later: frozen ? frames : 0, dressed: !painted, measuring, fits: [...hands],
       }))
     }
     /** The group just started, or another if the other side was asked for meanwhile, once it can be drawn. Nothing when nobody waits for it any more. */

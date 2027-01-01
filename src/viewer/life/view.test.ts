@@ -58,7 +58,7 @@ class Thread {
     if (!this.group) return void ('all' in told && this.after(TAKES.hands, () => this.say({ fit: 'hands' })))
     if ('start' in told) {
       this.start = told.start
-      this.time = told.start.from - 1 / 60
+      this.time = told.start.from + told.start.later - 1 / 60
       told.start.fits?.forEach((fit, i) => fit && (this.hands[i] = fit))
       this.after(told.start.alive ? TAKES.alive : TAKES.still, () => (device === 'fails' ? this.onerror?.({ message: 'no legs' }) : this.say({ ticks: [this.tick(), this.tick()], first: true })))
     } else if ('more' in told) this.after(1, () => this.say({ ticks: Array.from({ length: told.more }, this.tick) }))
