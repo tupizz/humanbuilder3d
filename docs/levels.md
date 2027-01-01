@@ -7,8 +7,8 @@ Only the list of triangles changes.
 | Version | Height in the picture | Triangles of skin, clothes and shoes | Folds and cloth are worked out again |
 | --- | --- | --- | --- |
 | Near | above 560 pixels | about 52,000 | in every frame |
-| Reduced | 125 to 560 pixels | about 11,900 | when they would be half a pixel off |
-| Far | below 125 pixels | about 3,300 | when they would be half a pixel off |
+| Reduced | 125 to 560 pixels | about 10,600 | when they would be half a pixel off |
+| Far | below 125 pixels | about 3,100 | when they would be half a pixel off |
 
 The way back happens at 620 and at 145 pixels, so nobody flickers between two versions.
 The pixels are those of the screen, not of CSS.
