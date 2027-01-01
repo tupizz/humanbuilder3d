@@ -16,7 +16,7 @@ export interface Studio {
   onFrame(update: (ms: number) => void): () => void
   /** Points the camera at a place and shows this many meters of the world from top to bottom. The minimum width defaults to half the height. Once the visitor has touched the camera, `look` keeps their angle and ignores the degrees. */
   look(at: readonly [number, number, number], height: number, degrees?: number, width?: number): void
-  /** @internal Follow the editor frame without resetting the orbit, visitor zoom or lighting. */
+  /** Moves the target and fits the new height and minimum width in meters. Keeps the lens, lighting, orbit and zoom. Set `moving` until the last frame to keep the previous zoom limit during a transition. */
   follow(at: readonly [number, number, number], height: number, width?: number, moving?: boolean): void
   /** Stops drawing and gives back what the studio made. People and whatever else you added are yours to dispose of, before this. */
   dispose(): void
