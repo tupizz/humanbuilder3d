@@ -1,8 +1,13 @@
 # Examples
 
-Each folder is a small project of its own. Copy one out of the repository, or run it where it is:
+Each folder is a small project of its own. This starts the first one, with Node.js 22.18 or later:
 
 ```sh
+git clone --depth 1 https://github.com/tupizz/humanbuilder3d
+cd humanbuilder3d
+npm ci
+npm run library
+cd examples/vite
 npm install
 npm run dev
 ```
@@ -16,4 +21,4 @@ npm run dev
 | [next](next) | A client component in Next.js |
 | [html](html) | One HTML file and no build tool. Start it with `npm start` |
 
-They install the library from the latest release on GitHub.
+They use the package that `npm run library` builds in the repository. It comes to npm with version 0.1.0.

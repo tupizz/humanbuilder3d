@@ -5,7 +5,7 @@
     "start": "serve ."
   },
   "dependencies": {
-    "humanbuilder3d": "https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz",
+    "humanbuilder3d": "file:../../dist-lib",
     "three": "^0.188.0"
   },
   "devDependencies": {

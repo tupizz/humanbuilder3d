@@ -92,6 +92,9 @@ Then:
    ```
 
 6. Start the workflow by hand on `main` with "Only rehearse" off. `plan` says that the tag and the release are missing, `announce` makes them, and `installed` installs 0.1.0 by its name.
+7. Until now the README, the guides, the examples and the site tell people to build the package from the repository. Before you change that, `installed` has to be green, and `node tools/release/install.ts 0.1.0` has to end well on your computer. Both install 0.1.0 from npm by its name in an empty project.
+8. On a branch, set `ON_NPM` to `true` in `tools/library/install.ts` and run `node tools/library/install.ts`. It writes the command into the README, the guides and the examples, and the site shows it with its button from the next build on.
+9. Run `npm run check`, commit, and bring it to `main` like any other change. The check `projects` types the new commands. They get the package of that commit under its name, so they also work before the next version is out.
 
 Take the file from the run and not one of your own: it says from which commit it was made, and the tag goes there.
 This version has no provenance on its page at npm. The ones that the workflow publishes do.
