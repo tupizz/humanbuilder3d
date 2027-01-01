@@ -9,6 +9,7 @@ import { Region } from '../../src/head/cage.ts'
 import { signed } from '../../src/levels/sign.ts'
 import { outside, SHEETS, type Sheet } from '../../src/levels/thin.ts'
 import { createPerson } from '../../src/person/person.ts'
+import { trouserMaps } from '../clothes/levels.ts'
 import { reduce } from '../crowd/reduce.ts'
 import { base, cut, data, mark, plan, sheets } from './people.ts'
 
@@ -97,6 +98,9 @@ TARGETS.forEach((target, l) => {
   console.log(by.join(', '))
   chains = [...new Set(chains.map(([a, b]) => [root(a), root(b)]).filter(([a, b]) => a !== b).map(String))].map((c) => c.split(',').map(Number) as [number, number])
 })
+
+// Reserve space for socks and the padded shoes also worn with these trousers.
+trouserMaps().forEach((map, i) => { arrays[`trousers-${i + 1}`] = map })
 
 // each point as the step back to where it goes, which packs far better
 const names = Object.keys(arrays), text = JSON.stringify({ sizes: Object.fromEntries(names.map((n) => [n, arrays[n].length])), signs: signed(data, base, plan, cut) }), index = text.padEnd(Math.ceil(text.length / 4) * 4), head = Buffer.alloc(4)

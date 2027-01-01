@@ -75,9 +75,10 @@ export function editBody(character: Character, key: string, value: number): Char
 }
 
 export const palette = ['#f2ece0', '#d79966', '#b34e53', '#336b65', '#5278ab', '#25282e']
+const pick = <T>(values: T[]) => values[Math.floor(Math.random() * values.length)]
 const another = <T>(values: T[], old?: T) => {
   const rest = values.filter((value) => value !== old)
-  return rest.length ? rest[Math.floor(Math.random() * rest.length)] : values[0]
+  return rest.length ? pick(rest) : values[0]
 }
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0]
 
@@ -97,10 +98,14 @@ export function randomize(before: Character, chosen: readonly Part[]): Character
     }
     if (next.person.hair.style !== 'bald') next.person.hair.loss = 'none'
   }
-  if (chosen.includes('clothes')) for (const { name, pieces, optional } of catalog.places) {
-    const worn = before.clothes[name], piece = another(optional ? ['', ...pieces] : pieces, worn?.piece)
-    if (piece) Object.assign(next.clothes, { [name]: { piece, color: another(palette, worn?.color) } })
-    else delete next.clothes[name]
+  if (chosen.includes('clothes')) {
+    do {
+      for (const { name, pieces, optional } of catalog.places) {
+        const piece = pick(optional ? ['', ...pieces] : pieces)
+        if (piece) Object.assign(next.clothes, { [name]: { piece, color: another(palette, before.clothes[name]?.color) } })
+        else delete next.clothes[name]
+      }
+    } while (catalog.places.every(({ name }) => next.clothes[name]?.piece === before.clothes[name]?.piece))
   }
   if (chosen.includes('mood')) next.mood = { name: another(catalog.moods, before.mood?.name), strength: 0.8 }
   if (chosen.includes('move')) next.move = { name: another(catalog.moves.map((m) => m.name), before.move?.name) }

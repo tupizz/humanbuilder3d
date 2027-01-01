@@ -1,17 +1,18 @@
 Movement from the Carnegie Mellon University motion capture database
 
-This notice covers three files of this folder,
+This notice covers three files in this folder.
 
   run.json     the curves of the run, learned from 15 stretches of 7 people
   steps.json   first steps and stops
-  acts.json    crouching, lifting and picking up,
+  acts.json    crouching, lifting and picking up
 
-and one of tools/base-movimento/data, which is not part of the package:
+Two test files also use CMU motion and stay out of the package.
 
-  band-run.json   mean and spread of the joint angles of the run, for a test
+  tools/base-movimento/data/band-run.json   mean and spread of the joint angles of the run
+  src/clothes/front.i16.gz                 positions of clothing on five posed bodies
 
-The other files of both folders come from other recordings and are not covered. See docs/SOURCES.md.
-The licence of our code does not cover these four files either.
+See docs/SOURCES.md for the sources of the other movement files.
+The licence of our code does not cover these five files.
 
 The terms, in the words of the database
 ---------------------------------------
@@ -63,6 +64,13 @@ turn them into the joint angles of our own skeleton and reduce them:
   steps.json   short stretches, 30 poses a second, with lengths divided by the
   acts.json    length of the leg and times by its square root, smoothed and
                rounded to thousandths. Program: pieces.py
+
+For the waist test, tools/clothes/waist.ts uses three lifts from acts.json
+(CMU 115_07, 26_10 and 115_09) and plays each lift backwards to put the box down.
+It also uses two crouches (22_14 and 23_14) and our own fixed squat.
+For each person, tools/clothes/front.ts saves one pose per action in front.i16.gz.
+It rounds the front vertices of the T-shirt and trousers to tenths of a millimeter.
+The mesh comes from MHR (see mhr.txt).
 
 Older versions
 --------------

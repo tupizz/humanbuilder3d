@@ -4,7 +4,7 @@ const english: Record<string, string> = {
   years: 'years', 'skin.melanin': 'Skin tone', 'skin.blood': 'Blush', 'skin.tan': 'Tan', fat: 'Body fat', fatPattern: 'Fat distribution',
   darkbrown: 'Dark brown', lightbrown: 'Light brown', crewcut: 'Crew cut', sidepart: 'Side part', slickback: 'Slicked back',
   curlytop: 'Curly top', coilfade: 'Coily fade', curlycrop: 'Short curls', frenchbob: 'French bob', bigafro: 'Big afro',
-  longbangs: 'Long with bangs', hightail: 'High ponytail', boxbraids: 'Box braids', over: 'Outerwear',
+  longbangs: 'Long with bangs', hightail: 'High ponytail', boxbraids: 'Box braids', over: 'Outerwear', tshirt: 'T-shirt',
 }
 const portuguese: Record<string, string> = {
   body: 'Corpo', face: 'Rosto', hair: 'Cabelo', clothes: 'Roupa', mood: 'Humor', move: 'Ação',
@@ -19,7 +19,7 @@ const portuguese: Record<string, string> = {
   hips: 'Quadris', neck: 'Pescoço', hands: 'Mãos', feet: 'Pés', head: 'Cabeça', years: 'anos',
   'skin.melanin': 'Tom de pele', 'skin.blood': 'Rubor', 'skin.tan': 'Bronzeado', 'New face': 'Outro rosto',
   Unfinished: 'Em desenvolvimento', 'Hair type': 'Tipo', Cut: 'Corte', Color: 'Cor', Beard: 'Barba', 'Hair loss': 'Queda', 'By age': 'Pela idade', 'No loss': 'Nenhuma', Default: 'Padrão',
-  straight: 'Liso', wavy: 'Ondulado', curly: 'Cacheado', coily: 'Crespo', none: 'Nenhum', bald: 'Careca',
+  straight: 'Liso', wavy: 'Ondulado', curly: 'Cacheado', coily: 'Crespo', none: 'Nenhuma', bald: 'Careca',
   black: 'Preto', darkbrown: 'Castanho escuro', brown: 'Castanho', lightbrown: 'Castanho claro', blond: 'Loiro',
   red: 'Ruivo', gray: 'Grisalho', stubble: 'Por fazer', short: 'Curta', full: 'Cheia', mustache: 'Bigode', goatee: 'Cavanhaque',
   temples: 'Entradas', crown: 'Coroa', ring: 'Só nas laterais', buzz: 'Máquina', crewcut: 'Militar', crop: 'Curto texturizado',
@@ -28,7 +28,9 @@ const portuguese: Record<string, string> = {
   bob: 'Chanel', frenchbob: 'Chanel com franja', lob: 'Chanel longo', rounded: 'Cachos redondos', afro: 'Black power',
   bigafro: 'Black power grande', long: 'Longo', layers: 'Em camadas', longbangs: 'Longo com franja', ponytail: 'Rabo de cavalo',
   hightail: 'Rabo alto', bun: 'Coque', cornrows: 'Nagô', locs: 'Dreads',
-  top: 'Parte de cima', bottom: 'Parte de baixo', over: 'Sobreposição', socks: 'Meias', shoes: 'Calçados',
+  top: 'Parte de cima', bottom: 'Parte de baixo', over: 'Sobreposição', socks: 'Meias', Shoes: 'Calçados',
+  tshirt: 'Camiseta', turtleneck: 'Gola alta', trousers: 'Calça', shorts: 'Bermuda', ankle: 'Cano curto', knee: 'Até o joelho',
+  shoes: 'Sapatos', sneakers: 'Tênis', boots: 'Botas',
   Rest: 'Repouso', calm: 'Calma', smile: 'Sorriso', grin: 'Sorrisão', laugh: 'Riso', attention: 'Atenção',
   doubt: 'Dúvida', worry: 'Receio', tired: 'Cansaço', Strength: 'Força', Stand: 'Em pé', walk: 'Andar',
   run: 'Correr', crouch: 'Agachar', wave: 'Acenar', talk: 'Conversar',

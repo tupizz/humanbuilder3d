@@ -54,7 +54,8 @@ await people.prepare([next], { scene, clothes: ana.clothes })
 await people.change(ana, next)
 ```
 
-The new person keeps the clothes colors of the one they replace, so they are prepared with the same ones.
+The new person keeps the requested outfit, including pieces, patterns and color overrides.
+Pass `ana.clothes` to `prepare` so the same outfit is ready for `change`.
 
 With `scene`, the graphics card is prepared too, and nothing stops for a moment when they appear.
 The last three are kept, or as many as you ask for in one call, and each is used once.
@@ -180,8 +181,8 @@ The further away they stand, the lighter the version, until they come closer.
 | Version | Height of the person on the screen | Triangles of skin, clothes and shoes |
 | --- | --- | --- |
 | Near | above 560 pixels | about 52,000 |
-| Reduced | 125 to 560 pixels | about 11,900 |
-| Far | below 125 pixels | about 3,300 |
+| Reduced | 125 to 560 pixels | about 10,600 |
+| Far | below 125 pixels | about 3,100 |
 
 These are pixels of the screen, not of CSS.
 On the way back the change comes a little later, at 145 and 620 pixels, so nobody flickers between two versions.

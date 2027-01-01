@@ -11,7 +11,8 @@ type PreviewOptions = Pick<BuilderOptions, 'forceWebGL' | 'onReady' | 'onProgres
 /** One studio and one worker pair per mount. The editor can already change while they start. */
 export function preview(canvas: HTMLCanvasElement, first: Character, initial: Part, { parts, forceWebGL, onReady: ready, onProgress }: PreviewOptions, error: (why: unknown) => void) {
   let studio: Studio | undefined, people: People | undefined, human: Human | undefined
-  let part = initial, current = first, revision = 0, pending = true, frames = 0
+  let part = initial, current = first, frames = 0
+  let pending: Promise<void> | undefined
   const stop = new AbortController()
   const roll = dice(parts, async (next, signal) => {
     if (!people || !studio || (same(next.person, current.person) && same(next.clothes, current.clothes))) return
@@ -80,6 +81,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
   resize.observe(canvas)
 
   function release() {
+    pending = undefined
     roll.clear()
     people?.dispose()
     studio?.dispose()
@@ -138,7 +140,6 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
         } else if (!waiting) settled()
       }
     })
-    pending = false
     if (first !== current) change(first, current)
   }
 
@@ -150,27 +151,26 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     if (name === 'wave' && previous?.name !== 'wave') human.stop()
     human.do(name, how)
   }
-  function change(previous: Character, next: Character) {
+  async function change(previous: Character, next: Character) {
     roll.clear()
     current = next
-    if (!people || !human) return
+    if (!people || !human || !studio) return
     if (!same(previous.mood, next.mood)) human.feel(next.mood?.name ?? null, next.mood?.strength)
     if (!same(previous.move, next.move)) act(next, previous.move)
     busy()
     if (same(previous.person, next.person) && same(previous.clothes, next.clothes)) return
-    const id = ++revision
-    pending = true
-    // A color change may supersede a body that is still being made. Send the whole latest wish every time.
-    void people.change(human, personOf(next), clothesOf(next)).then(() => {
-      if (!human || id !== revision) return
-      pending = false
+    const request = people.change(human, personOf(next), clothesOf(next), studio.scene)
+    pending = request
+    try {
+      await request
+      if (pending !== request) return
       const shown = human.character.move
       if (!same(shown, current.move)) act(current, shown)
-    }).catch((why) => {
-      if (stop.signal.aborted || id !== revision) return
-      pending = false
-      error(why)
-    })
+    } catch (why) {
+      if (pending === request) error(why)
+    } finally {
+      if (pending === request) pending = undefined
+    }
   }
   return {
     change,

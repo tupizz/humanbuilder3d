@@ -5,7 +5,8 @@ import { readFolds, type FoldData } from '../body/folds.ts'
 import { restJoints } from '../body/rig.ts'
 import { readSkin } from '../body/skin.ts'
 import { learning, lying, type Moves } from '../clothes/moves.ts'
-import { middleCut } from '../clothes/middle.ts'
+import type { Order } from '../clothes/style.ts'
+import { middleCut, patterns } from '../clothes/middle.ts'
 import { outfit, type Cut, type Outfit } from '../clothes/outfit.ts'
 import { usual } from '../clothes/usual.ts'
 import { lockAtlas, type Mips } from '../hair/atlas.ts'
@@ -31,7 +32,7 @@ export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin',
 export type FileName = (typeof FILES)[number]
 export type Lids = ReturnType<typeof lidMoves>
 export interface Fixed { plan: NeckPlan; mark: Uint8Array; folds: FoldData }
-export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Omit<HairData, 'strands'>; roots: { beard: Roots; head?: Roots }; outfit?: Outfit; lap?: Lap; buildMs: number; hairMs: number; clothesMs: number }
+export interface Made { id: number; person: Order; whole: Whole; breaths: Breaths; hair: Omit<HairData, 'strands'>; roots: { beard: Roots; head?: Roots }; outfit?: Outfit; lap?: Lap; buildMs: number; hairMs: number; clothesMs: number }
 /** `lap` is how high the clothes lie over a bent thigh, for the hands of `src/motion`; it comes last. */
 export type Lap = ReturnType<typeof lap>
 /** The clothes as they lie on somebody who stands and has done nothing yet, shirt first, before the bones move them. */
@@ -39,7 +40,7 @@ export interface Hung { pose: Pose; clothes: Float32Array }
 /** What a second worker needs of somebody to answer at once how they would look a little different. */
 export type Wearing = Pick<Made, 'person' | 'whole' | 'hair' | 'outfit'>
 /** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. `helper` leads to a worker that was told `helps`: it paints the hair and cuts the clothes, which are the same for everybody, while this one opens its files. `alone` says that there is no such worker after all. `fit` asks for the clothes of somebody almost as light and almost as heavy as they can be, once nobody waits for a person, and after all the others for somebody who is only `expected`; with `now` a finger is waiting for them, and they come first. `sure` is how much of the ends counts, 0 to 1: they come in while somebody is looking. `feels` asks for the inside of the mouth of somebody who moves their face. Nobody waits yet for a person who is only `expected`, until they are `wanted`, and `no` says that nobody does any more; `sooner` says that then they need not have learnt how they move. */
-export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Person; id: number; painted?: boolean; expected?: boolean; sooner?: boolean } | { wanted: number; no?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number; now?: boolean; expected?: boolean } | { ends: Ends } | { near: Person; id: number; sure: number } | { feels: Person; at: Placed; id: number }
+export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Order; id: number; painted?: boolean; expected?: boolean; sooner?: boolean } | { wanted: number; no?: boolean } | { forget: number } | { hold: Wearing } | { fit: Order; id: number; now?: boolean; expected?: boolean } | { ends: Ends } | { near: Person; id: number; sure: number } | { feels: Person; at: Placed; id: number }
 /** `loaded` is the share of the files that has come, 0 to 1. `untaught` is said in place of `moves` when the movement could not be had. */
 export type Answer = { fixed: Fixed } | { atlas: Mips } | { levels: Onto[] } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; hung: Hung } | { id: number; lids: Lids } | { muscles: Muscles } | { id: number; mouth: WornMouth } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; lap: Lap } | { id: number; ends: Ends } | { id?: number; error: string }
 
@@ -116,7 +117,12 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
     if (wrong.length) console.error(`levels-1.bin was made for another net (${wrong.join(', ')}) and is left out: run tools/levels/bake.ts again.`)
     answer({ levels: wrong.length ? [] : levels })
   }).catch((error) => answer({ error: String(error) }))
-  return { body, base, plan, folds, cut, told }
+  let choose: ReturnType<typeof patterns> | undefined
+  const cutFor = async ({ cut: style }: Order) => {
+    const plain = await cut()
+    return style ? (choose ??= patterns(body, plain))(style) : plain
+  }
+  return { body, base, plan, folds, cutFor, told }
 }
 
 let shop: ReturnType<typeof open> | undefined
@@ -195,17 +201,17 @@ function start(what: Omit<Job, 'steps'>, steps: (job: Job) => Steps): Job {
 }
 
 /** Somebody, then how their clothes hang, how lids and clothes move, and how high the clothes lie. */
-async function* making(job: Job, person: Person, painted?: boolean): Steps {
+async function* making(job: Job, person: Order, painted?: boolean): Steps {
   const { id } = job
   let there = false
   try {
-    const { body, base, plan, folds, cut, told } = await shop!
+    const { body, base, plan, folds, cutFor, told } = await shop!
     let buildMs = 0, clothesMs = 0, hairMs = 0, from = performance.now()
     const passed = () => { const now = performance.now(), ms = now - from; from = now; return ms }
     const shape = shapeWhole(body, base, plan, person), air = breaths(shape.body, restJoints(shape.measures), person)
     buildMs = passed()
     yield
-    const cloth = painted ? undefined : await cut()
+    const cloth = painted ? undefined : await cutFor(person)
     passed()
     const worn = cloth && outfit(cloth, shape.body, shape.measures)
     clothesMs = passed()
@@ -260,12 +266,12 @@ async function* making(job: Job, person: Person, painted?: boolean): Steps {
 }
 
 /** The clothes of somebody almost as light and almost as heavy as they can be. */
-async function* fitting(id: number, person: Person): Steps {
-  const { body, base, plan, cut } = await shop!, done: Fitted[] = []
+async function* fitting(id: number, person: Order): Steps {
+  const { body, base, plan, cutFor } = await shop!, done: Fitted[] = []
   for (const one of endsOf(person)) {
     const shape = shapeWhole(body, base, plan, one)
     yield
-    done.push(fitted(one, shape, outfit(await cut(), shape.body, shape.measures)))
+    done.push(fitted(one, shape, outfit(await cutFor(person), shape.body, shape.measures)))
     yield
   }
   answer({ id, ends: done as Ends }, done)
@@ -299,7 +305,9 @@ async function follow(data: Extract<Asked, { hold: unknown } | { near: unknown }
     return
   }
   if ('ends' in data) return void (ends = data.ends)
-  const near = nearby(body, base, plan, held!, data.near, data.sure ? ends : undefined, data.sure), { shape, hair, clothes } = near
+  // A finger may still have the end fits of a different cut. Wait for matching nets before blending.
+  const sure = ends?.[0].clothes.length === held?.clothes?.from.clothes.length ? data.sure : 0
+  const near = nearby(body, base, plan, held!, data.near, sure ? ends : undefined, sure), { shape, hair, clothes } = near
   answer({ id: data.id, near }, shape.body.positions, shape.body.normals, shape.worn, hair, clothes)
 }
 

@@ -14,7 +14,8 @@ const ORDER = `name person.seed person.sex person.age person.height person.fat p
   clothes.top.piece clothes.top.color clothes.over.piece clothes.over.color clothes.bottom.piece clothes.bottom.color clothes.socks.piece clothes.socks.color clothes.shoes.piece clothes.shoes.color
   mood.name mood.strength move.name move.speed move.depth
   person.face.width person.face.jaw person.face.cheeks person.face.forehead person.face.noseWidth person.face.noseProfile person.face.eyes person.face.mouth
-  move.width`.split(/\s+/)
+  move.width
+  clothes.top.pattern clothes.over.pattern clothes.bottom.pattern clothes.socks.pattern clothes.shoes.pattern`.split(/\s+/)
 const PLACES = new Map(ORDER.map((path, i) => [path, i]))
 const NAME = 'character', LONGEST = 2000
 const isColor = (path: string) => path.startsWith('clothes.') && path.endsWith('.color')

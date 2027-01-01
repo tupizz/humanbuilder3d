@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { CharacterError, readCharacter, toLink, writeCharacter } from '../../src/index.ts'
 import { cast } from '../../src/character/cast/index.ts'
 import { LONGEST } from '../../src/character/check.ts'
-import { COVERED, MOVES, PIECES } from '../../src/character/lists.ts'
+import { COVERED, MOVES, PATTERNS, PIECES } from '../../src/character/lists.ts'
+import { glbPieces } from '../../src/export/pieces.ts'
 import { limits } from '../../src/person/person.ts'
 import { LONGEST_NAME, SHAPE, VERSION, type Fields, type Rule } from '../../src/character/shape.ts'
 
@@ -42,7 +43,10 @@ const said = (() => {
 
 export function characterPage(note: string): string {
   const { person, clothes: _, mood, move: __, ...own } = SHAPE.fields
-  const pieces = Object.entries(PIECES).map(([place, names]) => `| \`${place}\` | ${Object.entries(names).map(([name, about]) => `\`${name}\`: ${about}`).join(' ') || 'none yet'} | ${(COVERED as readonly string[]).includes(place) ? '' : 'yes'} |`)
+  const pieces = Object.entries(PIECES).map(([place, names]) => {
+    const glb = glbPieces.get(place)
+    return `| \`${place}\` | ${Object.entries(names).map(([name, about]) => `\`${name}\`: ${about}`).join(' ') || 'none yet'} | ${(COVERED as readonly string[]).includes(place) ? '' : 'yes'} | ${glb ? code([glb]) : 'none'} |`
+  })
   const moves = Object.entries(MOVES).map(([name, { about, options }]) => `| \`${name}\` | ${about} | ${Object.entries(options).map(([key, { range, unit, about }]) => `\`${key}\`: ${show(range[0])} to ${show(range[1])}${unit && ` ${unit}`}. ${about}`).join(' ')} |`)
   return `# Characters
 
@@ -142,10 +146,14 @@ ${table(person as Fields, 'person.')}
 
 ### The clothes
 
-Each place of the body takes one garment, with \`piece\` and \`color\`.
+Each slot takes one garment with a \`piece\` and a \`color\`.
+For a print, set \`pattern\` to one of ${code(PATTERNS)}.
+Omit it for a solid color.
 
-| Place | Garments | May be left out |
-| --- | --- | --- |
+[GLB export](export.md) currently accepts only the three pieces in the last column, in solid colors and without socks.
+
+| Place | Garments | May be left out | GLB |
+| --- | --- | --- | --- |
 ${pieces.join('\n')}
 
 ### The mood

@@ -20,7 +20,7 @@ Without `CROWD_ENGINE` everybody gets a single clip, `pose`, of one frame.
 
 ## What it is good for
 
-- The first net is made for a person up to about 140 pixels tall. Above that, use the reduced version of the person, which has about 11,900 triangles and its hair apart.
+- The first net is made for a person up to about 140 pixels tall. Above that, use the reduced version of the person, which has about 10,600 triangles and its hair apart.
 - The second net may take over where a person of 1.70 m is 54 pixels tall or less. There 99 of 100 points of the outline are within a pixel of the first net.
 - Pixels are those that the screen really has, not the points of CSS.
 - The people have no fingers: the hands are half closed, with a thumb and one blunt piece for the other four.

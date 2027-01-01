@@ -176,3 +176,6 @@ export function shoe(foot: Point[], hem: Point[], ball: number, s: number): { po
   })
   return { positions, toe }
 }
+
+/** The last of a closed shoe. Other uppers use these same stations, the heel at zero and the toe halfway round. */
+export const LAST_SHAPE = { ring: RING, collar: 4 + UPPER.length, sole: 2, toe: SIDE }
