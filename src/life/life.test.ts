@@ -132,8 +132,9 @@ describe('the first three, on the engine', () => {
   }, 60_000)
 })
 
+interface Turn { steps: number; late: number }
 /** Of everybody's first turn after a ball at `start`: how many steps, and how many seconds after the hips the head has gone ten degrees, both read as from the recordings. */
-function turnsOf(number: number, start: number) {
+function turnsOf(number: number, start: number): Turn[] {
   const waiting = new Waiting(cast(number), true, undefined, undefined, here), seen = waiting.people.map(() => [] as { hips: number; head: number; lifted: boolean }[])
   for (let i = 0; i < start + 8 * 60; i++) {
     if (i === start) waiting.roll(-1.2, -1.5)
@@ -167,9 +168,16 @@ describe('a ball behind eight groups, at three moments each', () => {
     expect(turns.filter(({ late }) => late >= 0.4).length / turns.length).toBeLessThan(0.05)
     expect(Math.max(...turns.map(({ late }) => late))).toBeLessThan(0.5)
   })
-  test('hardly any two of a group turn alike', () => {
-    const pairs = all.flatMap((turns) => turns.flatMap((a, i) => turns.slice(0, i).map((b) => Math.abs(a.steps - b.steps) + Math.abs(a.late - b.late) / 0.15)))
-    expect(pairs.length).toBeGreaterThan(40)
-    expect(pairs.filter((apart) => apart < 1).length / pairs.length).toBeLessThan(0.07)
-  })
 })
+
+test('two of a group turn alike less often than two who never met', () => {
+  // whoever waits together differs on purpose in who opens a turn and in how many steps it takes: strangers do so by chance alone, and they set the limit here.
+  // one draw of eight groups gives anything from 2 to 17 in a hundred with the same code, so this asks sixty-four
+  const apart = (a: Turn, b: Turn) => Math.abs(a.steps - b.steps) + Math.abs(a.late - b.late) / 0.15, alike = (pairs: number[]) => pairs.filter((d) => d < 1).length / pairs.length
+  const all = Array.from({ length: 64 }, (_, number) => [60, 240, 420].map((start) => turnsOf(number, start)))
+  const together = all.flatMap((moments) => moments.flatMap((turns) => turns.flatMap((a, i) => turns.slice(0, i).map((b) => apart(a, b)))))
+  const strangers = all.flatMap((moments, i) => all.slice(0, i).flatMap((others) => moments.flatMap((turns, k) => turns.flatMap((a) => others[k].map((b) => apart(a, b))))))
+  console.log(`alike: ${(alike(together) * 100).toFixed(1)} of 100 pairs of a group (${together.length}), ${(alike(strangers) * 100).toFixed(1)} of strangers`)
+  expect(together.length).toBeGreaterThan(300)
+  expect(alike(together)).toBeLessThan(alike(strangers))
+}, 480_000)

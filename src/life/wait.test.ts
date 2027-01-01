@@ -1,6 +1,8 @@
 /** Twenty seconds with nothing happening, read from the finished poses of three groups of people. */
 import { readFileSync } from 'node:fs'
 import { describe, expect, test, vi } from 'vitest'
+import { fitted, onPage } from '../../tools/life-clay.ts'
+import { outfitOf } from '../../tools/worn.ts'
 import { readFolds } from '../body/folds.ts'
 import { restJoints } from '../body/rig.ts'
 import { bone } from '../body/skeleton.ts'
@@ -70,7 +72,8 @@ describe.each([0, 1, 2])('three people of group %i', (number) => {
 })
 
 test.each([1, 4])('no hand goes through a leg that swings out in a turn, group %i', (number) => {
-  const fits = cast(number).map((m) => hands(m.person)), waiting = new Waiting(cast(number), true, undefined, fits, here), shapes = fits.map((f) => new Shape(f.form))
+  // as on the page: with hands worked out on the clothes, and measured from them
+  const fits = cast(number).map((m) => { const body = onPage(m.person); return fitted(body, outfitOf(body)) }), waiting = new Waiting(cast(number), true, undefined, fits, here), shapes = fits.map((f) => new Shape(f.form))
   let deepest = 1
   for (let i = 0; i < 10 * 60; i++) {
     if (i === 60) waiting.roll(-1.2, -1.5)
@@ -81,8 +84,9 @@ test.each([1, 4])('no hand goes through a leg that swings out in a turn, group %
     })
   }
   // the bones of a finger lie at least 5 mm under its skin, and a hand at rest may press 3 mm in
+  console.log(`group ${number}: the bones of a hand are never nearer than ${(deepest * 1000).toFixed(1)} mm to trunk and legs`)
   expect(deepest).toBeGreaterThan(0.002)
-}, 120_000)
+}, 240_000)
 
 /** How often the weight went to the other leg or a hand came to rest somewhere else, read from the poses. */
 function changes(frames: Frame[]): number {

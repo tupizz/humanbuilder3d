@@ -102,9 +102,13 @@ test.each(Object.entries(HOLDS))('%s: what is learned of a body while its hands 
         closed: [l!.arm!, r!.arm!].flatMap((arm) => DIGITS.map((d) => (arm.fist ?? 0) + (arm[d] ?? 0))),
       }
     }
-    // a hand may still be on its last centimetres when its time is over
-    let rested = 60
-    const rests = () => (rested = touching(p) === 1 && !p.life!['wait'].moving ? rested + 1 : 0) > 60
+    // a hand is on its way until it is there, however late that is after its time: one that goes under an elbow may wait beside it for the other arm
+    let rested = 60, late = 0
+    const rests = () => {
+      const due = touching(p) === 1 && !p.life!['wait'].moving, there = p.life!['touch']!['put'].every((share) => share === 1)
+      if (due && !there) late++
+      return (rested = due && there ? rested + 1 : 0) > 60
+    }
     for (let i = 0; i < 4 * 60; i++) waiting.step()
     const seen = { still: 0, went: 0, closed: 0 }
     let was = now(), resting = rests(), hung = 0, back = 0
@@ -120,7 +124,7 @@ test.each(Object.entries(HOLDS))('%s: what is learned of a body while its hands 
       if (hung && still) back++
       ;(was = is), (resting = still)
     }
-    console.log(left, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v)), 'hung', hung)
+    console.log(left, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v)), 'hung', hung, 'late', (late / 60).toFixed(2), 's')
     expect(back).toBeGreaterThan(0)
     expect(seen.still).toBeLessThan(STILL)
     expect(seen.went).toBeLessThan(WENT)
