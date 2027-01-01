@@ -1339,7 +1339,9 @@ function growCoils(g: Growth): Strand[] {
   for (const { root, q } of spread(g, count, 'hair.locks', (q) => scalp.density(q) * smoothstep(3, 9, scalp.inside(q)))) {
     const tuft = g.tufts!(q), whole = formAt(q) * scalp.volume(q), form = whole * (1 - 0.28 * own.layering * tuft.short) * (1 + 0.3 * own.clumps * (tuft.near - 0.35)) * (1 + 0.1 * own.tips * clamp(uneven.normal(), -2, 2))
     const rank = random.next()
-    const top = Math.max(1.2, form * (rank < 0.35 ? 0.72 : 0.86 + 0.2 * random.next()))
+    // Where it lies lower than its cut has it the coils are pressed down and not cut off, so they cover as much skin.
+    const pressed = Math.min(1, form / formAt(q)), low = 1 / Math.max(0.4, pressed)
+    const top = Math.max(1.2, form * low * (rank < 0.35 ? 0.72 : 0.86 + 0.2 * random.next()))
     // Only the outer part of tall hair is seen.
     const start = Math.max(0, top - 26) * smoothstep(12, 40, scalp.inside(q))
     const out3 = normalize(add(root.n, scale(normalize([root.p[0] - middle[0], root.p[1] - middle[1], root.p[2] - middle[2]]), form > 20 ? 1.5 : 0.3)))
@@ -1351,7 +1353,7 @@ function growCoils(g: Growth): Strand[] {
     // The end of each tuft winds back on itself, so the outside is made of curls and not of points.
     const long = top - start, wind = Math.min(long, (9 + 5 * random.next()) * wide), turn = 1.4 + 1.6 * random.next(), lean = 0.3 * random.normal()
     const steps = rank < 0.35 ? 2 : 3
-    const points: V3[] = [add(root.p, scale(out3, start / 1000))]
+    const points: V3[] = [add(root.p, scale(out3, start / low / 1000))]
     let up = start, over = 0
     for (let i = 1; i <= steps; i++) {
       const straight = Math.max(0, long - wind)
@@ -1361,12 +1363,12 @@ function growCoils(g: Growth): Strand[] {
         up += ds * Math.cos(a)
         over += ds * Math.sin(a)
       }
-      const p = add(root.p, add(scale(out3, up / 1000), scale(side, over / 1000)))
+      const p = add(root.p, add(scale(out3, up / low / 1000), scale(side, over * (2 - 1 / low) / 1000)))
       field.clear(p, 0.0007)
       points.push(p)
     }
-    // As wide where it is cut shorter or wound tighter, or the skin would show there.
-    const width = Math.max(1, wide) * (rank < 0.35 ? 10 : 6.6) * (1 + 0.45 * smoothstep(20, 50, form)) * (0.75 + 0.5 * random.next()) * Math.min(1, 0.3 + Math.max(whole, formAt(q)) / 11) * clamp(formAt(q) / Math.max(0.1, form), 1, 1.5) * (0.35 + 0.65 * smoothstep(1, 12, scalp.inside(q)))
+    // As wide where it is wound tighter, or the skin would show there.
+    const width = Math.max(1, wide) * (rank < 0.35 ? 10 : 6.6) * (1 + 0.45 * smoothstep(20, 50, form)) * (0.75 + 0.5 * random.next()) * Math.min(1, 0.3 + Math.max(whole, formAt(q)) / 11) * (0.35 + 0.65 * smoothstep(1, 12, scalp.inside(q)))
     const real = long * 1.15
     push(points, width, rank > 0.88 ? Column.frizz : Column.coil, Math.max(0, 1 - (real / 40) * (6 / width) * 1.4), 1, 0.5 + 0.3 * drift(noise + 9, q, 11) + 0.4 * (random.next() - 0.5))
   }
@@ -1402,8 +1404,8 @@ function fineHairs(g: Growth, push: ReturnType<typeof collector>['push'], random
   }
 }
 
-/** How much wider cut hair is drawn where it stands further off the head than its cut has it: the same hair covers less there. */
-const covering = ({ scalp, tufts }: Growth, q: V3) => 1 + 0.6 * Math.max(0, scalp.volume(q) * (1 - 0.3 * tufts!(q).fall) - 1)
+/** How much wider cut hair is drawn where it does not stand as its cut has it. Further off the head the same hair covers less, and pressed down it spreads out. */
+const covering = ({ scalp, tufts }: Growth, q: V3) => 1 + 0.6 * Math.abs(scalp.volume(q) * (1 - 0.3 * tufts!(q).fall) - 1)
 
 /** Cut hair: locks that lie over one another where it is long enough, patches of clipped hair where it is not. */
 function growShort(g: Growth): Strand[] {
@@ -1453,7 +1455,7 @@ function growShort(g: Growth): Strand[] {
     const roll = random.next()
     const column = curly ? (rank < 0.45 && edge > 0.75 && !leaves ? Column.coil : roll < 0.45 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp) : edge < 0.5 ? (roll < 0.35 ? Column.thin : Column.wisp) : rank < 0.5 && !leaves ? (roll < 0.8 ? Column.full : Column.lock) : roll < 0.4 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp
     // What is cut shorter in places, runs to a point or stands further off covers less, and gets that back in width.
-    const covers = covering(g, q) + 0.15 * Math.max(0, own.taper)
+    const covers = covering(g, q) * lerp(1, 1 / Math.min(1, ragged), 0.8) + 0.15 * Math.max(0, own.taper)
     const width = covers * (curly ? (column === Column.coil ? 10 * Math.max(1, waves.size) ** 0.4 : 5) : rank < 0.5 && (bald || !leaves) ? 6.5 : 4.2) * Math.min(1, 0.35 + length / Math.min(1, ragged) / 45) * (0.55 + 0.9 * random.next()) * (0.45 + 0.55 * edge)
     const points = path(root, length, tallAt(q, length) * (curly ? 1.7 : 1) * layer(rank) * (0.45 + 0.55 * edge), segments, 0.45, lean)
     return { root, q, length, rank, points, width, column }
@@ -1538,7 +1540,12 @@ function growShort(g: Growth): Strand[] {
   sideburns(g, push, random)
   // Combed back every lock runs away from the temple, and what lies under the first of them is hair too, laid flat and thinning out towards the skin.
   const laid = createRng(g.seed, 'hair.temple.laid')
-  for (const { root } of spread(g, 9500, 'hair.temple', (q) => temple(spec, scalp, q) * (0.12 + 0.88 * smoothstep(3, 14, before(scalp, q))) * smoothstep(0, 5, scalp.inside(q)) * smoothstep(38, 46, q[1]))) {
+  const under = (q: V3) => {
+    // Tens of thousands of places ask, and the way to the line in front is long to walk.
+    const high = smoothstep(38, 46, q[1]), much = high && temple(spec, scalp, q)
+    return much && much * (0.12 + 0.88 * smoothstep(3, 14, before(scalp, q, 14))) * smoothstep(0, 5, scalp.inside(q)) * high
+  }
+  for (const { root } of spread(g, 9500, 'hair.temple', under)) {
     push(walk(g, root, 13 + 7 * laid.next(), 0.5 + 0.8 * laid.next(), 2, 0.3, 0.25 * laid.normal()), 4 + 2 * laid.next(), Column.clipped, 0, 0.9, 0.5 + 0.3 * (laid.next() - 0.5), root.n)
   }
   // On the forehead each stub would be a dark dot; single fine hairs make the edge there.
