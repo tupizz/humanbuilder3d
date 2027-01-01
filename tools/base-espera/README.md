@@ -42,14 +42,14 @@ Standing for half an hour with nothing to act, people move much less (Duarte and
 
 ## How it is made
 
-1. `cut.py` cuts 113 short pieces of 40 people, 3 to 14 s each, that start and end in a quiet moment with both feet in place, and keeps the 51 without a hand behind the back, held in front or folded arms: `docs/life.md` says why. Five of them had a chin propped between folded arms; there the arms hang before and after it instead. They form a net between four rests: hanging, both hands or one on the hips.
+1. `cut.py` cuts 113 short pieces of 40 people, 3 to 14 s each, that start and end in a quiet moment with both feet in place, and keeps the 47 without a hand behind the back, held in front or folded arms, or one that lets go of its hold on paper alone: `docs/life.md` says why. Five of them had a chin propped between folded arms; there the arms hang before and after it instead. They form a net between four rests: hanging, both hands or one on the hips.
 2. `wait.ts` walks that net for one person, from their own seed: how lively they are, which rests they like, left and right swapped at will, never a piece again while it is fresh. What is left of the pose before dies away like a spring.
 3. The engine stands on its own feet, carries the weight where the piece says and moves the free foot only when the weight stays away for two seconds.
 4. `cut.py` also writes when each hand reaches and leaves a hold. `touch.ts` has every hold solved for each body, and brings the arms there and back. `lay.ts` puts trunk, head and arms on the pose.
 
 **The grips are ours, by rule, not learned: the recordings have no fingers.**
 Under a raised elbow the palm is its seat.
-All fingers close by one number, so the middle ones stay up to 2 cm off a thin wrist.
+Each finger of the hand under it closes by itself until its end lies on that arm.
 
 ## What the recordings say about a change
 
@@ -75,7 +75,7 @@ Both arms are left as they are, in a rest, for (seconds, nine numbers that part 
 
 Of all stretches of five seconds 59 in 100 have no change of arms, and 42 in 100 of ten seconds.
 `wait.ts` draws from this table when a rest begins and prefers the pieces that change the arms when that time is over.
-It leaves out 13 of the 97 pieces: a hand waits in them for an arm that is not there, or stops on the way for less than 2.5 s.
+It leaves out 5 of the 50 pieces: a hand stops in them on the way, for less than 2.5 s.
 
 Who begins a turn: in 34 turns of 35 to 77 degrees by 13 people the head was more than 0.1 s ahead of the hips in 29 of 100, together with them in 38 and after them in 32.
 One in ten was ahead by 0.33 s or more and one in ten behind by 0.26 or more; the chest never left the hips by more than 0.13. They took 0 to 4 steps.
@@ -91,6 +91,7 @@ That critic saw the wait alone, before looks, the ball and the turns were joined
 
 ## Run
 
+The folder holds the recordings as `wait-staystill/files/freemocap/idle/*.bvh`, unpacked from the [record](https://zenodo.org/records/18741736).
 `MOTION_DATA=<folder> python -I -B tools/base-espera/measure.py` prints the tables, `stays.py` the times of rest and the turns, `cut.py` writes `src/life/waits.json`, and `node tools/life-film.ts wait` shows it.
 
 ## Licence

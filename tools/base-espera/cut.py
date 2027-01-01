@@ -19,6 +19,7 @@ KEYS = ['left', 'ahead', 'hips', 'twist', 'flex', 'side', 'head yaw', 'head pitc
 RESTS = {('hang', 'hang'): 'hang', ('crossed', 'crossed'): 'crossed', ('behind', 'behind'): 'behind', ('held in front', 'held in front'): 'front', ('on the hip', 'on the hip'): 'hips', ('on the hip', 'hang'): 'hip l', ('hang', 'on the hip'): 'hip r'}
 HOLDS = {'crossed': 'cross', 'on the hip': 'hip', 'at the face': 'face', 'held in front': 'front', 'behind': 'behind'}  # where a hand lies on the body
 EACH = 7  # pieces kept of one way from a rest to another
+STAYS, LAPSE = 5, 2  # degrees within which an arm has not moved, and seconds that it then does so for
 
 
 def rest_at(names, i):
@@ -93,6 +94,22 @@ def propped(pieces):
     return out
 
 
+def alone(p):
+    """One arm folded, and not under a hand at the face: a change that stops halfway."""
+    ways = {s: {way for way, _ in p['holds'][s]} for s in 'lr'}
+    return any('cross' in ways[s] and 'face' not in ways[o] for s, o in (('l', 'r'), ('r', 'l')))
+
+
+def adrift(p):
+    """A hand that lets go of its hold and takes it up again while its arm stays as it was: it lay there all along, and on another body it would hang in the air beside it."""
+    for s in 'lr':
+        arm = [p['curves'][KEYS.index(f'{s} {k}')] for k in ('flex', 'abd', 'elbow')]
+        for (a, _), (b, i), (c, j) in zip(p['holds'][s], p['holds'][s][1:], p['holds'][s][2:]):
+            if a and a == c and not b and (j - i) * EVERY >= LAPSE * RATE and all(max(v[i:j]) - min(v[i:j]) <= STAYS for v in arm):
+                return True
+    return False
+
+
 def choose(found):
     kept = []
     ways = sorted({(c['from'], c['to']) for c in found})
@@ -129,6 +146,7 @@ if __name__ == '__main__':
         pieces.append({'from': c['from'], 'to': c['to'], 'lively': min(2, int(c['lively'] * 3)), 'holds': holds(c['names'], c['i'], c['j'], c['from'], c['to']), 'curves': rows})
     # nobody has their hands behind the back, together in front or their arms folded yet: `docs/life.md` says why
     pieces = propped([p for p in pieces if not {'behind', 'front'} & {p['from'], p['to'], *(way for s in 'lr' for way, _ in p['holds'][s])}])
+    pieces = [p for p in pieces if not alone(p) and not adrift(p)]
     json.dump({'every': EVERY / RATE, 'keys': KEYS, 'pieces': pieces}, open(sys.argv[1] if len(sys.argv) > 1 else 'src/life/waits.json', 'w'), separators=(',', ':'))
     print(len(found), 'found,', len(kept), 'cut and', len(pieces), 'kept from', len({c['who'] for c in kept}), 'people,', round(sum(c['took'] for c in kept) / RATE), 's')
     for way in sorted({(c['from'], c['to']) for c in kept}):
