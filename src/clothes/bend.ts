@@ -167,7 +167,7 @@ export function lapSupport(J: Vec3[]) {
   // fold. Fade the support through that part of a stair stride.
   const share = rise / Math.max(0.25, fold)
   const weight = smooth(0, Math.PI / 4, lowerThigh) * smooth(0.02, 0.14, lead)
-    * smooth(2 / 3, 0.70, share) * smooth(1.16, 0.96, share) * smooth(0.38, 0.18, lean)
+    * smooth(2 / 3, 0.70, share) * smooth(1.10, 0.90, share) * smooth(0.38, 0.18, lean)
 
   // The free edge reaches forward with the knees before it drops with the
   // hips. Ease the drop as the knees pass 60 degrees to avoid adding the
