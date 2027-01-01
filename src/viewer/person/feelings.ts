@@ -73,6 +73,7 @@ export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
       on = { figure, person, whole }
       drop()
       if (!same) (acting = undefined), (knows = false)
+      else acting?.lean(person.traits?.sides)
       pictures = 0
       tries = true
       wait()
@@ -91,7 +92,7 @@ export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
       pictures++
       go()
       if (!knows || !on) return undefined
-      if (!acting) acting = createActing(on.person.seed)
+      if (!acting) acting = createActing(on.person.seed, on.person.traits?.sides)
       acting.feel(wish.mood, wish.amount)
       const felt = acting.advance(delta, on.figure.level.now === 0)
       on.figure.express(felt.moves, felt.lids, felt.lines)
@@ -105,7 +106,7 @@ export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
     /** For pictures: the expression is there at once. */
     settle(): void {
       while (pieces) (held = undefined), go()
-      if (!acting && knows && on) acting = createActing(on.person.seed)
+      if (!acting && knows && on) acting = createActing(on.person.seed, on.person.traits?.sides)
       acting?.feel(wish.mood, wish.amount)
       acting?.advance(3)
     },
