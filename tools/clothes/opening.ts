@@ -66,18 +66,59 @@ export function opening(leg: Surface, shoe: Surface, kind: 'plain' | 'trainer' |
   return { gap: 1000 * sum / rim.size, back: 1000 * back / rear, flips, stretch }
 }
 
-/** The skin outside a low opening must keep its outline even when the
- * vertices hidden inside the shoe move. Compare in the binding pose. */
-export function aboveRim(leg: Surface, displayed: Float32Array, panel: Surface, key: 'trainer' | 'low') {
-  const rows = upperRows(false), points = Array.from({ length: ring }, (_, i) => (i * rows + rows - 3) * 3)
-  const p = panel.rest
+/** How abruptly the visible skin is pressed inward. Measure the change
+ * of displacement per mm along each edge above the opening, in degrees. */
+export function pinch(leg: Surface, displayed: Float32Array, panel: Surface, key: 'trainer' | 'low') {
+  const rows = upperRows(false), p = panel.rest
   const top = key === 'low' ? Math.max(...p.filter((_, i) => i % 3 === 1)) : 0
-  const edge = key === 'low' ? () => top : level(points.map(i => [p[i], p[i + 1], p[i + 2]]))
-  let mm = 0
-  for (const v of leg.indices) {
-    const i = v * 3, y = leg.rest[i + 1]
-    if (y > 0.3 || y < edge(leg.rest[i + 2])) continue
-    mm = Math.max(mm, 1000 * Math.hypot(displayed[i] - leg.rest[i], displayed[i + 2] - leg.rest[i + 2]))
+  const lips = [0, 1].map(foot => top ? () => top : level(Array.from({ length: ring }, (_, i) => {
+    const v = foot * p.length / 2 + 3 * (i * rows + rows - 3)
+    return [p[v], p[v + 1], p[v + 2]]
+  })))
+  const r = leg.rest
+  const above = (i: number) => r[i + 1] >= lips[+(r[i] < 0)](r[i + 2])
+  let slope = 0
+  for (let k = 0; k < leg.indices.length; k++) {
+    const i = leg.indices[k] * 3, j = leg.indices[k % 3 === 2 ? k - 2 : k + 1] * 3
+    if (r[i + 1] > 0.3 || !above(i) || !above(j)) continue
+    const shift = (v: number) => displayed[v] - r[v]
+    const change = Math.hypot(shift(i) - shift(j), shift(i + 2) - shift(j + 2))
+    const length = Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1], r[i + 2] - r[j + 2])
+    if (length > 1e-6) slope = Math.max(slope, change / length)
   }
-  return mm
+  return Math.atan(slope) * 180 / Math.PI
+}
+
+/** Cross-section at the lip, in the binding pose. Integrate oriented
+ * segments so the result also counts the spaces beside the tendon. */
+export function filled(leg: Surface, p: Float32Array) {
+  let foot = 0, mouth = 0
+  for (const side of [1, -1]) {
+    const first = p.length - 3 * ((side > 0 ? 2 : 1) * SHOE_VERTICES - collar * ring)
+    const border = Array.from({ length: ring }, (_, i) => first + 3 * i)
+    const edge = level(border.map(i => [p[i], p[i + 1], p[i + 2]]))
+    const cx = border.reduce((s, i) => s + p[i], 0) / ring
+    const cross = (ax: number, az: number, bx: number, bz: number) => (ax - cx) * bz - (bx - cx) * az
+    for (const [k, i] of border.entries()) {
+      const j = border[(k + 1) % ring]
+      mouth += side * cross(p[i], p[i + 2], p[j], p[j + 2])
+    }
+    const distance = (i: number) => p[i + 1] - edge(p[i + 2])
+    for (let t = 0; t < leg.indices.length; t += 3) {
+      let i = leg.indices[t + 2] * 3
+      if (p[i] * side < 0 || p[i + 1] > 0.3) continue
+      let ax = 0, az = 0, bx = 0, bz = 0, cuts = 0
+      for (let k = t; k < t + 3; k++) {
+        const j = leg.indices[k] * 3, a = distance(i), b = distance(j)
+        if ((a > 0) !== (b > 0)) {
+          const w = a / (a - b), x = p[i] + w * (p[j] - p[i]), z = p[i + 2] + w * (p[j + 2] - p[i + 2])
+          if (a > 0) { ax = x; az = z } else { bx = x; bz = z }
+          cuts++
+        }
+        i = j
+      }
+      if (cuts) foot += cross(ax, az, bx, bz)
+    }
+  }
+  return Math.abs(foot / mouth)
 }
