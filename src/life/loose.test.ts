@@ -103,9 +103,11 @@ describe('three people turning round for the same ball', () => {
  * Seconds that it may last without a break: the force is read over a tenth of a second, so a foot that lands or leaves seems to carry too early or too late for up to that long.
  */
 const NEAR = 0.05, MOST = 0.16, READ = 0.1
+/** of the seventy-two, those it may happen to at all: nobody does, and 8 do when a foot that lands takes its weight at once */
+const SOME = 2
 
 test('the force of the floor comes from under the feet, in twenty-four groups that turn for a ball', () => {
-  // three people are one draw: in one of five the force is out for a tick or two somewhere in half a minute
+  // three people are one draw, and say little
   const people = Array.from({ length: 24 }, (_, number) => number).flatMap((number) => {
     const waiting = new Waiting(cast(number), true, undefined, undefined, here), moments: Moment[][] = waiting.people.map(() => [])
     for (let i = 0; i < 30 * 60; i++) {
@@ -121,6 +123,7 @@ test('the force of the floor comes from under the feet, in twenty-four groups th
   })
   console.log(`force outside the feet: ${people.filter(({ long }) => long).length} of ${people.length} people, at most ${(Math.max(...people.map(({ most }) => most)) * 1000).toFixed(0)} mm and for ${Math.max(...people.map(({ long }) => long)).toFixed(2)} s`)
   expect(people.filter(({ long, most }) => long > READ || most > MOST)).toEqual([])
+  expect(people.filter(({ long }) => long).length).toBeLessThanOrEqual(SOME)
 }, 480_000)
 
 test('neighbours in seed turn in their own way', () => {

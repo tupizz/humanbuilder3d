@@ -82,6 +82,8 @@ test('whoever gets their hands first rests them first, without a jump', () => {
 const HOLDS: Record<string, [Way, Way]> = { hip: ['hip', 'hip'], face: ['face', 'cross'] }
 /** millimetres that a hand goes in a sixtieth of a second at most: at rest, and on its way, where recorded hands go up to 1.6 m/s; and of a fist that a digit closes meanwhile, a whole one in a fifth of a second */
 const STILL = 2, WENT = 30, CLOSED = 1 / 12
+/** seconds that hands come after their time, together: one waits for the other arm for a second, and no hand may stand beside its place for good */
+const LATE = 2.5
 
 test.each(Object.entries(HOLDS))('%s: what is learned of a body while its hands rest moves them no faster than hands move', (_, [left, right]) => {
   // what was known before is of somebody with more fat
@@ -126,6 +128,7 @@ test.each(Object.entries(HOLDS))('%s: what is learned of a body while its hands 
     }
     console.log(left, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v)), 'hung', hung, 'late', (late / 60).toFixed(2), 's')
     expect(back).toBeGreaterThan(0)
+    expect(late / 60).toBeLessThan(LATE)
     expect(seen.still).toBeLessThan(STILL)
     expect(seen.went).toBeLessThan(WENT)
     expect(seen.closed).toBeLessThan(CLOSED)

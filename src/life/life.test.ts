@@ -172,12 +172,12 @@ describe('a ball behind eight groups, at three moments each', () => {
 
 test('two of a group turn alike less often than two who never met', () => {
   // whoever waits together differs on purpose in who opens a turn and in how many steps it takes: strangers do so by chance alone, and they set the limit here.
-  // one draw of eight groups gives anything from 2 to 17 in a hundred with the same code, so this asks sixty-four
+  // one draw of eight groups gives anything from 2 to 17 in a hundred with the same code, so this asks sixty-four; in these it is 0.73 of what strangers have, and 0.91 when nobody looks at who stands beside them
   const apart = (a: Turn, b: Turn) => Math.abs(a.steps - b.steps) + Math.abs(a.late - b.late) / 0.15, alike = (pairs: number[]) => pairs.filter((d) => d < 1).length / pairs.length
   const all = Array.from({ length: 64 }, (_, number) => [60, 240, 420].map((start) => turnsOf(number, start)))
   const together = all.flatMap((moments) => moments.flatMap((turns) => turns.flatMap((a, i) => turns.slice(0, i).map((b) => apart(a, b)))))
   const strangers = all.flatMap((moments, i) => all.slice(0, i).flatMap((others) => moments.flatMap((turns, k) => turns.flatMap((a) => others[k].map((b) => apart(a, b))))))
   console.log(`alike: ${(alike(together) * 100).toFixed(1)} of 100 pairs of a group (${together.length}), ${(alike(strangers) * 100).toFixed(1)} of strangers`)
   expect(together.length).toBeGreaterThan(300)
-  expect(alike(together)).toBeLessThan(alike(strangers))
+  expect(alike(together)).toBeLessThan(0.8 * alike(strangers))
 }, 480_000)

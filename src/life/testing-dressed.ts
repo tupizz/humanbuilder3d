@@ -128,8 +128,8 @@ const ACCEPTED: Record<string, { deep: number; seconds: number }> = { 'face 101 
 /** seconds with arms that hang, in which every hand has arrived, after which they come down again and in which they have */
 const HANGING = 3, ARRIVED = 2.4, DOWN = 2
 
-/** The people of a group, 0 being the page, go from hanging arms to a hold and back. `from`: the second in which they begin. */
-export const takenUp = (way: keyof typeof HOLDS, group = 0, from = HANGING) => test(`${way}: the people of group ${group} take it up from hanging arms and let it go, round the body and each other`, () => {
+/** The people of a group, 0 being the page, go from hanging arms to a hold and back. `from`: the second in which they begin. `leaves`: millimetres that an arm may be in something as it is let go. */
+export const takenUp = (way: keyof typeof HOLDS, group = 0, from = HANGING, leaves = PASSING) => test(`${way}: the people of group ${group} take it up from hanging arms and let it go, round the body and each other`, () => {
   const hold = HOLDS[way], until = from + ARRIVED + 0.6
   const own = Wait.prototype as unknown as { way(side: 'l' | 'r', ahead: number): string; begin(): void; anywhere(): void }, { way: asked, begin, anywhere } = own
   let now = 0
@@ -171,7 +171,7 @@ export const takenUp = (way: keyof typeof HOLDS, group = 0, from = HANGING) => t
   console.log('takes up', way, group, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(1)) : v)))
   const over = seen.map((s, k) => ({ who: `${way} ${group} ${'abc'[k]}`, ...s })).filter(({ who, passing, seconds, there, leaving, left }) => {
     const but = ACCEPTED[who]
-    return passing > PASSING || leaving > (but?.deep ?? PASSING) || seconds > BRIEFLY || left > (but?.seconds ?? BRIEFLY) || there > LIMIT
+    return passing > PASSING || leaving > (but?.deep ?? leaves) || seconds > BRIEFLY || left > (but?.seconds ?? BRIEFLY) || there > LIMIT
   })
   expect(over).toEqual([])
 }, 900_000)
