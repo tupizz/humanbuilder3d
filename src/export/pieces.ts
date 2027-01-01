@@ -1,5 +1,8 @@
-import type { PIECES, Place } from '../character/lists.ts'
+import { BOOT, HIGH, LONG, LOW, SHORT, TRAINER, type PIECES, type PatternName, type Place } from '../character/lists.ts'
 
-/** The GLB mesh has one cut per slot, independent of the order in the catalog. */
-const fitted = { top: 'tshirt', bottom: 'trousers', shoes: 'shoes' } satisfies { [P in Place]?: keyof (typeof PIECES)[P] }
-export const glbPieces: ReadonlyMap<string, string> = new Map(Object.entries(fitted))
+/** A new name in the sheet must not silently export as an existing cut or a solid color. */
+const fitted = {
+  top: ['tshirt', LONG], bottom: ['trousers', SHORT], socks: [LOW, HIGH], shoes: ['shoes', TRAINER, BOOT],
+} satisfies { [P in Place]?: (keyof (typeof PIECES)[P])[] }
+export const glbPieces: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(fitted))
+export const glbPatterns = new Set<PatternName>(['stripes', 'plaid', 'blocks'])
