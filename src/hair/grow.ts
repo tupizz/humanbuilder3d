@@ -774,10 +774,10 @@ function mended(g: Growth, strands: Strand[]): Strand[] {
 const SLIDES = -108
 
 /** Without the few locks that hang by themselves before all others, with a slit of skin behind them wider than `mended` fills. */
-function closed(g: Growth, strands: Strand[]): Strand[] {
-  const paths = strands.map((s) => (s.column < Column.hair ? Array.from({ length: s.points.length / 3 }, (_, i) => g.scalp.local([s.points[i * 3], s.points[i * 3 + 1], s.points[i * 3 + 2]])) : []))
+function closed(g: Growth, strands: Strand[], room = 25, most = 12, levels = [45, 30, 15, 0], whole = (s: Strand) => s.column < Column.hair): Strand[] {
+  const paths = strands.map((s) => (whole(s) ? Array.from({ length: s.points.length / 3 }, (_, i) => g.scalp.local([s.points[i * 3], s.points[i * 3 + 1], s.points[i * 3 + 2]])) : []))
   const alone = new Set<number>()
-  for (const side of [-1, 1]) for (const level of [45, 30, 15, 0]) {
+  for (const side of [-1, 1]) for (const level of levels) {
     const cross: { which: number; z: number; half: number }[] = []
     paths.forEach((path, which) => {
       const i = path.findIndex((b, k) => k > 0 && b[1] <= level && path[k - 1][1] > level && b[0] * side > 40)
@@ -785,9 +785,9 @@ function closed(g: Growth, strands: Strand[]): Strand[] {
     })
     cross.sort((a, b) => b.z - a.z)
     let ahead = 0
-    for (let k = 0; k < Math.min(12, cross.length - 1) && ahead < 30; k++) {
+    for (let k = 0; k < Math.min(most, cross.length - 1) && ahead < 30; k++) {
       ahead += 2 * cross[k].half
-      if (cross[k].z - cross[k].half - cross[k + 1].z - cross[k + 1].half > 25) for (let m = 0; m <= k; m++) alone.add(cross[m].which)
+      if (cross[k].z - cross[k].half - cross[k + 1].z - cross[k + 1].half > room) for (let m = 0; m <= k; m++) alone.add(cross[m].which)
     }
   }
   return strands.filter((_, i) => !alone.has(i))
@@ -1035,7 +1035,8 @@ function growRopes(g: Growth): Strand[] {
   if (short) clipped(g, push, random, (q) => smoothstep(28, 20, scalp.length(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 14, scalp.inside(q)) : 1))
   // Between long ones, stubble would be a grain on dark skin.
   stubs(g, push, (q) => (short ? 0.6 * smoothstep(0, 8, scalp.inside(q)) : 0.3 * smoothstep(5, 13, scalp.inside(q)) * smoothstep(5, 11, Math.abs(scalp.parting(q)))) * (short ? smoothstep(20, 14, scalp.length(q)) : planted(spec, q) * smoothstep(24, 12, scalp.inside(q))))
-  return out
+  // From a parting far to one side the first braids run down before the temple by themselves, with skin between them and all others.
+  return spec.owned && !short && !locs ? closed(g, out, 3, 5, [75, 60, 45, 30, 15, 0], (s) => s.column === Column.braid) : out
 }
 
 /** mm from the tie to each point of tied hair: it runs straight at first and bends most over the forehead */
