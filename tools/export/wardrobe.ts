@@ -15,7 +15,7 @@ const sizes = ['close', 'medium', 'far'] as const
 const folder = 'out/pr/wardrobe'
 mkdirSync(folder, { recursive: true })
 const sets = { summer: 16, winter: 20, knit: 34, hiking: 17 }
-const pieces = { plain: 0, tee: 0, trousers: 0, leather: 0, long: 18, shorts: 9, ankle: 3, knee: 6, sneakers: 1, boots: 2 }
+const pieces = { plain: 0, tee: 0, trousers: 0, leather: 0, long: 18, shorts: 9, ankle: 3, knee: 6, low: 12, high: 15, sneakers: 1, boots: 2 }
 const cases = { ...sets, ...pieces }
 const still = process.argv.includes('--still')
 const names = process.argv.slice(3).filter(n => n !== '--still')
