@@ -161,7 +161,9 @@ export function underCollar(p: Float32Array, rest: readonly Vec3[], layer?: Laye
     const d = floor(p[i + 2]) - y
     // Ease into the visible edge of the knit or trainer. Most of
     // the compression belongs below it, where it cannot leave a step.
-    const pressure = layer.boot ? 0.46 * smooth(-0.012, 0.04, d)
+    // A boot below shorts is wide and seen from above. Only the far mesh
+    // needs help there, and none of it may show over the shaft.
+    const pressure = layer.boot ? (layer.short ? 0.2 * smooth(0, 0.04, d) : 0.46 * smooth(-0.012, 0.04, d))
       : 0.062 * smooth(-0.03, 0, d) + 0.398 * smooth(0, 0.04, d)
     if (!pressure) continue
     p[i] += (ankle[0] - p[i]) * pressure

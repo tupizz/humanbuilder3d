@@ -62,13 +62,14 @@ const pairs: Style[] = [true, false].flatMap(short => ([undefined, 'low', 'high'
 const cases: Record<number, Record<string, string[]>> = {
   0: {
     'shorts/none/plain': ['stop180', 'walk150', 'down174'],
+    'shorts/none/boot': ['stop180'],
     'shorts/low/plain': ['walk126'],
     'shorts/high/trainer': ['walk126', 'full120'],
     'pants/none/trainer': ['walk126'],
   },
   1: { 'shorts/high/boot': ['walk126', 'full120'], 'shorts/none/boot': ['run162'] },
   4: { 'shorts/none/plain': ['up180'], 'shorts/none/trainer': ['up180'] },
-  9: { 'shorts/none/trainer': ['up126', 'up144', 'run138', 'run180', 'full120'], 'shorts/high/trainer': ['walk126', 'full120'] },
+  9: { 'shorts/none/trainer': ['up126', 'up144', 'run138', 'run180', 'full120'], 'shorts/high/trainer': ['walk126', 'full120'], 'pants/none/boot': ['run114'] },
 }
 
 export function inspectLegs(id: number, quick = false, styles = pairs.map((_, i) => i)) {
@@ -110,7 +111,7 @@ export function inspectLegs(id: number, quick = false, styles = pairs.map((_, i)
             }) }
           } else panels[sock!] = { ...part, indices: faces(part.indices, v => v < pattern.layers!.sock!.anchors.length) }
         }
-        const opening = panels.low ? 'low' : !sock && panels.trainer ? 'trainer' : undefined
+        const opening = panels.low ? 'low' : !sock && shoe !== 'plain' ? shoe : undefined
         const bend = opening ? pinch(leg, parts[0].displayed, panels[opening], opening) : 0
         const fill = !level && !sock && shoe === 'plain' ? filled(leg, parts[0].displayed) : undefined
         return { all, level, leg, panels, bend, fill }

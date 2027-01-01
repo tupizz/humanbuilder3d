@@ -58,6 +58,11 @@ for (const [id, wearer] of [[0, '7'], [1, '76'], [4, '23'], [9, 'short heavy wom
       const down = frames.find(f => f.pair === 'shorts/none/plain' && f.name === 'down' && f.level === 0)
       expect(down?.fit?.gap).toBeLessThan(4.8)
       expect(frames.some(f => f.pair === 'pants/none/trainer')).toBe(true)
+      // Squeezing the calf above a bare boot bent the leg inwards and
+      // widened the gap behind it to 15.4 mm. The published one had no bend.
+      const boot = frames.find(f => f.pair === 'shorts/none/boot' && f.name === 'stop' && f.level === 0)
+      expect(boot?.bend).toBe(0)
+      expect(boot?.fit?.back).toBeLessThan(13.5)
     }
     if (id === 9) {
       const heel = frames.filter(f => f.pair === 'shorts/none/trainer' && f.level === 0)

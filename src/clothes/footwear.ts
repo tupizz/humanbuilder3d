@@ -7,6 +7,8 @@ import { at, smooth, type Anchors } from './drape.ts'
 
 export interface Layer {
   boot?: boolean
+  /** worn with shorts, so that the whole opening is in sight */
+  short?: boolean
   reduction?: 'ankles' | 'calves' | 'covered' | 'above'
   slot: 'socks' | 'shoes' | 'over'
   positions: Float32Array
@@ -246,7 +248,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
     }
     strip(-1, 1, 7, 7, 0.116, 0.0036, 1, boot ? 0.24 : 0.95)
   }
-  return { slot: 'shoes', boot, positions: Float32Array.from(positions), skinIndex: Uint16Array.from(bones), skinWeight: Float32Array.from(weights), trim: Float32Array.from(trims), lists: lists.map((idx) => Uint32Array.from(idx)) }
+  return { slot: 'shoes', boot, short, positions: Float32Array.from(positions), skinIndex: Uint16Array.from(bones), skinWeight: Float32Array.from(weights), trim: Float32Array.from(trims), lists: lists.map((idx) => Uint32Array.from(idx)) }
 }
 
 /**

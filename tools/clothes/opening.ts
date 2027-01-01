@@ -68,8 +68,8 @@ export function opening(leg: Surface, shoe: Surface, kind: 'plain' | 'trainer' |
 
 /** How abruptly the visible skin is pressed inward. Measure the change
  * of displacement per mm along each edge above the opening, in degrees. */
-export function pinch(leg: Surface, displayed: Float32Array, panel: Surface, key: 'trainer' | 'low') {
-  const rows = upperRows(false), p = panel.rest
+export function pinch(leg: Surface, displayed: Float32Array, panel: Surface, key: 'trainer' | 'low' | 'boot') {
+  const rows = upperRows(key === 'boot'), p = panel.rest
   const top = key === 'low' ? Math.max(...p.filter((_, i) => i % 3 === 1)) : 0
   const lips = [0, 1].map(foot => top ? () => top : level(Array.from({ length: ring }, (_, i) => {
     const v = foot * p.length / 2 + 3 * (i * rows + rows - 3)
