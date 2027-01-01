@@ -157,6 +157,16 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
       for (let i = 0; i < cut.length; i++) for (let c = 0; c < 3; c++) cut[i].rows[j][c] = p[i * 3 + c]
     }
     const sections = cut.map(({ rows, shades, cream, soleY }) => {
+      // The thin rows at the heel bunch up when the foot points down.
+      // Spread the bend by height over the entire flexible upper, after
+      // smoothing. Keep the tread on the foot and the lining on the lip.
+      if (!boot) {
+        const lip = rows[rows.length - 3], welt = rows[4][1]
+        for (let j = 5; j < rows.length - 3; j++) {
+          const rise = (rows[j][1] - welt) / (lip[1] - welt)
+          rows[j][3] = lip[3] * Math.max(0, Math.min(1, rise))
+        }
+      }
       const ids = rows.map((q, j) => {
         const toe = (q[2] - heel) / (tip - heel)
         const seam = j < 4 ? (q[1] - soleY) : j <= 9 ? (toe - 0.77) * 0.275 : 1
