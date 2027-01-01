@@ -91,7 +91,7 @@ test('the last height preview fits the same ankle inside the sock as the exact c
   const workers: Made[] = [], people = await unseen({ hold: true, worker: threaded(workers) })
   try {
     const clothes = { bottom: { piece: SHORT }, socks: { piece: LOW }, shoes: { piece: TRAINER } } as const
-    const human = await people.add(createCharacter({ person: { ...person, height: 1.51 }, clothes }))
+    const human = await people.add(createCharacter({ person, clothes }))
     const skin = () => {
       let points: Float32Array | undefined
       human.object.traverse(o => {
@@ -101,24 +101,29 @@ test('the last height preview fits the same ankle inside the sock as the exact c
       if (!points) throw new Error('Missing skin')
       return points.slice()
     }
+    const holds = () => workers.reduce((n, worker) => n + worker.said.filter(m => m.what === 'holds').length, 0)
     people.hold(human)
-    await vi.waitFor(() => expect(workers.some(w => w.said.some(m => m.what === 'holds'))).toBe(true), { timeout: 30_000 })
-    let done = false, preview: Float32Array | undefined
-    const change = people.change(human, { height: 1.98 }).then(() => { done = true })
-    while (!done) {
-      people.step(0)
-      if (human.shown !== human.person) preview = skin()
-      await new Promise(resolve => setTimeout(resolve, 8))
+    let previous = 0
+    for (const height of [1.88, 1.55]) {
+      await vi.waitFor(() => expect(holds()).toBeGreaterThan(previous), { timeout: 30_000 })
+      previous = holds()
+      let done = false, preview: Float32Array | undefined
+      const change = people.change(human, { height }).then(() => { done = true })
+      while (!done) {
+        people.step(0)
+        if (human.shown !== human.person) preview = skin()
+        await new Promise(resolve => setTimeout(resolve, 8))
+      }
+      await change
+      const exact = skin()
+      expect(preview?.length).toBe(exact.length)
+      let mm = 0, count = 0
+      for (let i = 0; i < exact.length; i += 3) if (exact[i + 1] < 0.3) {
+        count++
+        mm = Math.max(mm, Math.hypot(exact[i] - preview![i], exact[i + 1] - preview![i + 1], exact[i + 2] - preview![i + 2]) * 1000)
+      }
+      expect(count).toBeGreaterThan(100)
+      expect(mm).toBeLessThan(3)
     }
-    await change
-    const exact = skin()
-    expect(preview?.length).toBe(exact.length)
-    let mm = 0, count = 0
-    for (let i = 0; i < exact.length; i += 3) if (exact[i + 1] < 0.3) {
-      count++
-      mm = Math.max(mm, Math.hypot(exact[i] - preview![i], exact[i + 1] - preview![i + 1], exact[i + 2] - preview![i + 2]) * 1000)
-    }
-    expect(count).toBeGreaterThan(100)
-    expect(mm).toBeLessThan(3)
   } finally { people.dispose() }
 })
