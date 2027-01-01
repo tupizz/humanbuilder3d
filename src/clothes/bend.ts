@@ -165,9 +165,11 @@ export function lapSupport(J: Vec3[]) {
   const lowerThigh = angle(-Math.min(a[1], b[1]))
   // When the torso leans back, the thighs can rise faster than the hips
   // fold. Fade the support through that part of a stair stride.
+  // When lifting a box the chest can close on the knees in a few
+  // frames. Release the panel progressively through the whole bend.
   const share = rise / Math.max(0.25, fold)
   const weight = smooth(0, Math.PI / 4, lowerThigh) * smooth(0.02, 0.14, lead)
-    * smooth(0.6, 0.7, share) * smooth(1.10, 0.90, share) * smooth(0.38, 0.18, lean)
+    * smooth(0.6, 0.7, share) * smooth(1.10, 0.90, share) * smooth(0.95, 0.18, lean)
 
   // The free edge reaches forward with the knees before it drops with the
   // hips. Ease the drop as the knees pass 60 degrees to avoid adding the
@@ -204,7 +206,7 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     // Use the fit around the waistband for the last rows, keeping the
     // rounded transition up to the chest. Bound the drop as the chest
     // presses into the knees so the hem doesn't cover the whole fly.
-    const fold = short ? 0 : smooth(0.16, 0.38, lean)
+    const fold = short ? 0 : smooth(0.16, 0.60, lean)
     // A straight line between the free and resting edges can pass through
     // the thigh. Check the position after blending the two fits.
     const resting = smooth(0, 0.2, weight) * smooth(1, 0.9, weight * lap.reach) * smooth(-0.59, -0.42, lean)

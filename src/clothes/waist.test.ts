@@ -66,6 +66,7 @@ for (const { seed } of models) for (const cut of combinations) {
   const brief = seed === 7 && cut === 'plain' ? ['up', '1'] as const :
     seed === 76 && cut === 'plain' ? ['run'] as const :
     seed === 101 && cut === 'plain' ? ['0.25'] as const :
+    seed === 7 && cut !== 'plain' ? ['box'] as const :
     seed === 76 && cut !== 'plain' ? (cut === 'long' ? ['box'] as const : ['up', 'box'] as const) :
     (seed === 78 || seed === 101) && (cut === 'both' || cut === 'short') ? ['0.5'] as const : undefined
   const sequence = process.env.CHECK_STEPS ? undefined : brief
