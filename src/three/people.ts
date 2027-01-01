@@ -184,14 +184,14 @@ export class Human {
         },
         wear({ person, clothes, built, figure: next, taught }) {
           const old = shown, was = human.mind, still = was?.person.seed === person.seed, same = handed && still
-          // clothes that were handed over go on as they moved before
+          // A change of cut keeps the pose. Only a handover also keeps the learned fit.
           if (!same) knows = false
           if (!still) human.called = undefined
           human.taught = knows ? Promise.resolve() : taught
           void taught.then(() => { if (shown === next) knows = true })
           human.worn = { person, clothes }
           human.drawn = person
-          human.mind = new Mind(person, built.whole.measures, was ? { at: was.at, facing: was.facing } : spot, from, same ? was : undefined)
+          human.mind = new Mind(person, built.whole.measures, was ? { at: was.at, facing: was.facing } : spot, from, still ? was : undefined)
           was?.end()
           const { head, measures } = built.whole
           rest = measures.rest as Point[]
