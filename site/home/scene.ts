@@ -77,7 +77,7 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
 
   // ---- the camera
   /** The height of whoever the first screen is framed for. */
-  let base = person.height, broad = 0, seen = '', stride = 0
+  let base = person.height, broad = 0, seen = '', stride = 0, remaining = 0
   /** How much broader than in their picture whoever is asked for shall be, for their height. */
   let stout = 1
   const girth = (who: typeof person) => Math.sqrt(weigh(who) / who.height)
@@ -142,8 +142,11 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
   const home = spot
   let last = 0
   studio.onFrame((ms) => {
-    const step = calm.matches ? 1 : Math.min(1 / 18, Math.max(0, ms - last) / 300), before = stride
-    const walking = walks || (human.shown.seed === person.seed && human.speed > 0.05)
+    const elapsed = Math.max(0, ms - last), before = stride
+    const step = calm.matches ? 1 : Math.min(1 / 18, elapsed / 300)
+    // The last swing of an arm can outlast the feet. Count the same capped time as People.update.
+    remaining = walks ? 1650 : Math.max(0, remaining - Math.min(5000 / 60, elapsed))
+    const walking = remaining > 0 || (human.shown.seed === person.seed && human.speed > 0.05)
     stride = walking ? Math.min(1, stride + step) : Math.max(0, stride - step)
     frame(before !== stride)
     if (!live) return void (last = ms, people.step(0))
@@ -274,7 +277,7 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
     said = {}
     clothes = clothesOf(star.character)
     person = personOf(star.character)
-    stride = 0
+    stride = remaining = 0
     seen = ''
     measure()
     if (walks) walk.click()
