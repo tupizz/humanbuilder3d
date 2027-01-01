@@ -478,10 +478,11 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   /** the pose they lay in when they learnt, while what is on the screen still comes from it */
   let stood: Pose | undefined
   const layers = worn.layers.map((layer) => layerMesh(layer, skeleton, wear)), follows = worn.layers.some((layer) => layer.from)
+  let limitAnkle: ReturnType<typeof underCollar>
   const press = (shape: Measures, out = new Float32Array(joined.positions.length)) => {
     if (split) underShorts(joined, worn.trousers, out)
     else out.set(joined.positions)
-    underCollar(out, shape.rest!, worn.layers[0], layers[0]?.positions)
+    limitAnkle = underCollar(out, shape.rest!, worn.layers[0], layers[0]?.positions)
     return out
   }
   const pressed = split || worn.layers.length ? press(measures) : undefined
@@ -546,6 +547,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     const waits = slack > 0 && !bare && !!last && !settling && !start && (stood || off === Infinity ? turned(last.pose, pose, BENDING) * SWING : off) < slack
     // cloth that is fitted to the skin needs the skin of this very pose, and what it learnt does not, also while it is on its way there
     const folded = skin(off === Infinity && !waits ? 0 : slack)
+    if (folded) limitAnkle?.(body.live.array as Float32Array)
     if (folded && follows) {
       const offset = body.whole()
       for (const layer of layers) layer.follow(offset, cutFor.joined.positions, joined.positions)

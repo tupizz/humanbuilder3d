@@ -154,18 +154,37 @@ export function underCollar(p: Float32Array, rest: readonly Vec3[], layer?: Laye
     }))
     return { ankle, floor }
   })
+  const rim: number[] = []
   for (let i = 0; i < p.length - 6 * SHOE_VERTICES; i += 3) {
     const y = p[i + 1]
     if (y > 0.3) continue
     const { ankle, floor } = feet[+(p[i] < 0)]
     const d = floor(p[i + 2]) - y
-    // Low shoes follow the foot. On stairs the Achilles tendon turns
-    // with the shin instead, so ease the back in above a stiff counter.
-    const back = layer ? 0 : smooth(-0.008, -0.035, p[i + 2])
-    const heel = 0.23 * back * smooth(-0.052, -0.014, d)
-    const pressure = Math.max(heel, 0.46 * smooth(-0.012, layer ? 0.04 : 0.02, d))
+    if (!layer) {
+      // A plain shoe already fits the resting foot. Limit only the live
+      // fold against its stiff front and back, leaving the width alone.
+      const z = p[i + 2]
+      const amount = smooth(-0.05, -0.019, d) * smooth(0.012, 0.035, Math.abs(z))
+      if (amount) rim.push(2 * i, z, 0.016 * (1 - amount))
+      continue
+    }
+    // Ease into the visible edge of the knit or trainer. Most of
+    // the compression belongs below it, where it cannot leave a step.
+    const pressure = layer.boot ? 0.46 * smooth(-0.012, 0.04, d)
+      : 0.062 * smooth(-0.03, 0, d) + 0.398 * smooth(0, 0.04, d)
     if (!pressure) continue
     p[i] += (ankle[0] - p[i]) * pressure
     p[i + 2] += (ankle[2] - p[i + 2]) * pressure
+  }
+  // Each live vertex has three offsets followed by three normals.
+  // The instep slopes back as it rises. At the tendon the wall is
+  // vertical. Clamping also works if the mixer reuses a previous fold.
+  if (rim.length) return (live: Float32Array) => {
+    for (let j = 0; j < rim.length; j += 3) {
+      const i = rim[j], front = rim[j + 1] > 0, slack = rim[j + 2]
+      if (front) {
+        live[i + 2] = Math.min(live[i + 2], slack + 0.001 - 0.4 * Math.max(0, live[i + 1]))
+      } else live[i + 2] = Math.max(live[i + 2], -slack)
+    }
   }
 }
