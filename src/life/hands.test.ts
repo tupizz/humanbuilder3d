@@ -137,6 +137,34 @@ test.each(Object.entries(HOLDS))('%s: what is learned of a body while its hands 
   }
 }, 240_000)
 
+/** seconds that a hand may be held out towards a place it does not get to, before both come down: a second and a half, and until the one below is out of the way */
+const CAUGHT = 2.4
+
+test('hands come down when one of them does not get to where it should rest', () => {
+  // the chin is half a metre further away than any hand of this body reaches
+  const pins = FIT.pins!, { chin } = pins, far = { ...FIT, pins: { ...pins, chin: { ...chin, at: [chin.at[0], chin.at[1], chin.at[2] + 0.5] as typeof chin.at } } }, own = Wait.prototype as unknown as { way(side: 'l' | 'r'): string; hang(): void }, { way, hang } = own
+  let called = false
+  own.way = (side) => (called ? '' : HOLDS.face[side === 'l' ? 0 : 1])
+  own.hang = function () {
+    called = true
+    hang.call(this)
+  }
+  try {
+    const waiting = new Waiting([first], true, undefined, [far], here), [p] = waiting.people
+    let held = 0
+    for (let i = 0; i < 6 * 60; i++) {
+      waiting.step()
+      if (p.life!['moment'].hold.l.face === 1) held++
+    }
+    console.log('held out for', (held / 60).toFixed(2), 's')
+    expect(held).toBeGreaterThan(60)
+    expect(held / 60).toBeLessThan(CAUGHT)
+    expect(touching(p)).toBe(0)
+  } finally {
+    Object.assign(own, { way, hang })
+  }
+}, 120_000)
+
 test('a fit comes back from the file as it went in', () => {
   // as Node reads a file: a view into memory that others use too
   const mark = markOf(skin), file = pack('v', [{ key: 'a', mark, fit: FIT }]), [back] = unpack(Buffer.concat([Buffer.alloc(4), file]).subarray(4)).kept
