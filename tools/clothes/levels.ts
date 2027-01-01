@@ -25,11 +25,16 @@ function collapse(name: string, positions: Float32Array[], lists: Uint32Array[],
     const loops = rings(idx)
     const chains = loops.flatMap((ring) => ring.map((v, i): [number, number] => [v, ring.at(i - 1)!]))
     const sock = name !== 'long' && name !== 'short' && name !== 'legs'
-    // Keep both sock openings at normal distance. Farther away pin a few
-    // evenly spaced stitches so the reduction cannot cut a corner off the cuff.
-    const preserve = name === 'long' && level <= 1 || name === 'legs' && level === 0 || sock && level === 1
-    const ends = sock && level === 2 ? loops.flatMap(r => r.filter((_, i) => i % 4 === 0)) : []
+    // Pin the band, not just its outline. Otherwise the reducer spends
+    // the stitches along the rim and bridges the calf with long chords.
+    const preserve = name === 'long' && level <= 1 || name === 'legs' && level === 0
+    const ends = sock && level ? loops.flatMap(r => r.filter((_, i) => i % (level === 1 ? 2 : 4) === 0)) : []
     const keep = new Set(preserve ? chains.flat() : level === 0 ? hems.flat() : ends)
+    if (sock) {
+      const p = positions[0], top = Math.max(...loops.flat().map(v => p[3 * v + 1]))
+      const depth = name === 'calves' || name === 'above' ? 0.060 : level ? 0.022 : 0
+      for (let v = 0; v < count; v++) if (p[3 * v + 1] > top - depth) keep.add(v)
+    }
     // Space the remaining stitches evenly around the two tightest
     // outlines. A long chord can cut through the neck or wrist.
     if (collar && level === 2) for (const ring of loops) {
