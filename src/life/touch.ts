@@ -809,7 +809,7 @@ export class Touch {
     const clasp = this.clasps?.[share === propped ? 'propped' : 'folded']
     if (!clasp || !share) return {}
     const tips = this.tips(this.limb(scene, q, i), this.limb(scene, q, 1 - i)), closed = clasp.closed.map((v, d) => v + (d ? clamp((tips[d - 1] - clasp.tips[d - 1] - ROOMY * propped) / TRAVEL, -0.3, 0.03) : 0))
-    const way = clamp((1 - own.cross) / (1 - OPEN), 0, 1), bent = 1 - STRAIGHTENS * 4 * way * (1 - way) * touching(other.face)
+    const way = clamp((1 - own.cross) / (1 - OPEN), 0, 1), bent = 1 - STRAIGHTENS * ease(4 * way * (1 - way)) * touching(other.face)
     return { ...digits(closed.map((v) => v * bent), q[i * N + FIST] / QUARTER, share), ...(propped && { stretch: propped * this.spread }) }
   }
 
