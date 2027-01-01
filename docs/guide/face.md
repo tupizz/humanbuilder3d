@@ -34,7 +34,7 @@ To find a face, try other seeds.
 To change one feature of the face you have, name it in `face`:
 
 ```ts
-await people.change(maria, { face: { noseTip: 1.2, chin: -0.8 } })
+await people.change(ana, { face: { noseTip: 1.2, chin: -0.8 } })
 ```
 
 | Name | Plus |

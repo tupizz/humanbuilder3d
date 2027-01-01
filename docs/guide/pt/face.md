@@ -34,7 +34,7 @@ Para encontrar um rosto, experimente outras seeds.
 Para mudar um traço do rosto que você já tem, informe o nome dele em `face`:
 
 ```ts
-await people.change(maria, { face: { noseTip: 1.2, chin: -0.8 } })
+await people.change(ana, { face: { noseTip: 1.2, chin: -0.8 } })
 ```
 
 | Nome | Para mais |
