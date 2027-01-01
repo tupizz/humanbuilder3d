@@ -49,7 +49,7 @@ export function framing(move: CharacterMove | undefined, person: Person) {
     resize(who: Person) {
       person = who
       const wanted = reach(move, person)
-      current = end = outgoing ? together(outgoing, wanted) : wanted
+      aim(outgoing ? together(outgoing, wanted) : wanted)
     },
     step(seconds: number, speed: number, width: number, height: number, reduced: boolean) {
       if (outgoing && (remaining -= seconds) <= 0) {
@@ -64,10 +64,24 @@ export function framing(move: CharacterMove | undefined, person: Person) {
       const next = t === 1 ? end : blend(start, end, t * t * (3 - 2 * t))
       // Bound both the scale and the travel of the subject on a tall screen or a slow frame.
       const pixels = (f: Frame) => Math.min(height / f.tall, width / f.wide)
-      const before = pixels(current), after = pixels(next)
-      const travel = Math.hypot(current.x * before - next.x * after, (current.y - standing.y) * before - (next.y - standing.y) * after, current.z * before - next.z * after)
-      const part = reduced ? 1 : Math.min(1, 0.044 / Math.abs(after / before - 1), 4.3 / travel)
-      current = reduced ? end : part === 1 ? next : blend(current, next, part)
+      const before = pixels(current)
+      const fits = (f: Frame) => {
+        const after = pixels(f)
+        const travel = Math.hypot(current.x * before - f.x * after, (current.y - standing.y) * before - (f.y - standing.y) * after, current.z * before - f.z * after)
+        return Math.abs(after / before - 1) <= 0.044 && travel <= 4.3
+      }
+      if (reduced) current = end
+      else if (fits(next)) current = next
+      else {
+        // A change of the limiting axis makes the projected size nonlinear even within one step.
+        let low = 0, high = 1
+        for (let i = 0; i < 12; i++) {
+          const mid = (low + high) / 2
+          if (fits(blend(current, next, mid))) low = mid
+          else high = mid
+        }
+        current = blend(current, next, low)
+      }
       return true
     },
   }
