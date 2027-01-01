@@ -145,7 +145,7 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
     const elapsed = Math.max(0, ms - last), before = stride
     const step = calm.matches ? 1 : Math.min(1 / 18, elapsed / 300)
     // The last swing of an arm can outlast the feet. Count the same capped time as People.update.
-    remaining = walks ? 1650 : Math.max(0, remaining - Math.min(5000 / 60, elapsed))
+    remaining = walks ? 3150 : Math.max(0, remaining - Math.min(5000 / 60, elapsed))
     const walking = remaining > 0 || (human.shown.seed === person.seed && human.speed > 0.05)
     stride = walking ? Math.min(1, stride + step) : Math.max(0, stride - step)
     frame(before !== stride)
