@@ -204,7 +204,8 @@ export class Life {
       this.touch?.forget()
       this.arm = undefined
       this.twist = undefined
-      return this.clear(rig, frame)
+      // nothing learned is left to see, and it is laid all the same: `lay` also tilts a head that looks down
+      return this.clear(rig, lay(rig, frame, this.moment.upper, facing, { trunk: 0, head: 0, arms: 0 }))
     }
     // bent arms close the fingers a little
     const small = this.adjusting, { trunk } = this.moment.upper, upper = { ...this.moment.upper, trunk: { ...trunk, flex: trunk.flex - SMALL.trunk * small } }
