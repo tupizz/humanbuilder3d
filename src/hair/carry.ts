@@ -14,16 +14,20 @@ export function carry(strands: Strand[], from: Float32Array, shift: Float32Array
   if (least[0] === Infinity) return
   const start = least.map((v) => v - REACH - CELL), [nx, ny, nz] = most.map((v, k) => Math.ceil((v + REACH + CELL - start[k]) / CELL) + 1), size = nx * ny * nz
   const sum = new Float32Array(size * 3), weight = new Float32Array(size), near = new Float32Array(size).fill(REACH * REACH)
+  const reach = REACH / CELL, n = [nx, ny, nz], low = [0, 0, 0], high = [0, 0, 0], at = [0, 0, 0]
   for (let v = 0; v < from.length; v += 3) {
-    const at = [0, 1, 2].map((k) => (from[v + k] - start[k]) / CELL), low = at.map((a) => Math.max(0, Math.ceil(a - REACH / CELL))), high = at.map((a, k) => Math.min([nx, ny, nz][k] - 1, Math.floor(a + REACH / CELL)))
+    for (let k = 0; k < 3; k++) (at[k] = (from[v + k] - start[k]) / CELL), (low[k] = Math.max(0, Math.ceil(at[k] - reach))), (high[k] = Math.min(n[k] - 1, Math.floor(at[k] + reach)))
+    const [x, y, z] = at, [sx, sy, sz] = [shift[v], shift[v + 1], shift[v + 2]]
     for (let k = low[2]; k <= high[2]; k++) for (let j = low[1]; j <= high[1]; j++) for (let i = low[0]; i <= high[0]; i++) {
-      const d = ((i - at[0]) ** 2 + (j - at[1]) ** 2 + (k - at[2]) ** 2) * CELL * CELL
+      const d = ((i - x) ** 2 + (j - y) ** 2 + (k - z) ** 2) * CELL * CELL
       if (d >= REACH * REACH) continue
       // The nearest skin counts most, smoothed over a centimetre.
       const c = i + nx * (j + ny * k), w = 1 / (d + 25e-6) ** 2
       weight[c] += w
       if (d < near[c]) near[c] = d
-      for (let m = 0; m < 3; m++) sum[c * 3 + m] += w * shift[v + m]
+      sum[c * 3] += w * sx
+      sum[c * 3 + 1] += w * sy
+      sum[c * 3 + 2] += w * sz
     }
   }
   for (let c = 0; c < size; c++) if (weight[c]) { const much = smoothstep(REACH, WHOLE, Math.sqrt(near[c])) / weight[c]; for (let m = 0; m < 3; m++) sum[c * 3 + m] *= much }
