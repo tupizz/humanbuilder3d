@@ -498,9 +498,9 @@ function growLong(g: Growth): Strand[] {
       smooth(points)
       clear()
     }
-    // Turned aside by shoulder or collar a cut lock would stand out there as a ribbon, so it ends above it.
+    // Turned aside by shoulder or collar a cut lock would stand out there as a ribbon, so it ends above it. Behind it may come to rest on the collar.
     if (owned && !curly && !full && spec.level !== null) {
-      const turned = points.findIndex((p, i) => i > 3 && p[1] < chin + 0.01 && Math.hypot(p[0] - points[i - 1][0], p[2] - points[i - 1][2]) > 0.75 * (points[i - 1][1] - p[1]))
+      const turned = points.findIndex((p, i) => i > 3 && p[1] < chin + 0.01 && Math.hypot(p[0] - points[i - 1][0], p[2] - points[i - 1][2]) > lerp(0.75, 2.5, smoothstep(-25, -60, scalp.local(p)[2])) * (points[i - 1][1] - p[1]))
       if (turned > 0) points.length = turned
     }
     if (full) {
