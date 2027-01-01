@@ -134,43 +134,31 @@ export function dressLayers({ sock, style }: Layers, body: Body): Layer[] {
   return out
 }
 
-/** The bare ankle must run inside the opening even when a coarse triangle
- * reaches far below the collar. Apply the pressure to the display skin only. */
+/** The ankle must run inside the opening of a sock, a trainer or a boot even
+ * when a coarse triangle reaches far below the collar. Apply the pressure to
+ * the display skin only. A plain shoe is part of the body and already fits. */
 export function underCollar(p: Float32Array, rest: readonly Vec3[], layer?: Layer, positions = layer?.positions) {
-  const { ring, collar } = LAST_SHAPE
-  const shoe = layer?.slot === 'shoes', rows = upperRows(!!layer?.boot)
-  const sock = layer?.slot === 'socks'
+  if (!layer || !positions) return
+  const { ring } = LAST_SHAPE, rows = upperRows(!!layer.boot)
+  const sock = layer.slot === 'socks'
   if (sock && layer.reduction !== 'ankles' && layer.reduction !== 'covered') return
   let top = 0
-  if (sock && positions) for (let i = 1; i < positions.length; i += 3) top = Math.max(top, positions[i])
+  if (sock) for (let i = 1; i < positions.length; i += 3) top = Math.max(top, positions[i])
   const feet = [0, 1].map(f => {
     const ankle = rest[at(f ? 'foot_r' : 'foot_l')]
     if (sock) return { ankle, floor: () => top }
-    const data = shoe ? positions! : p
-    const base = shoe ? f * data.length / 6 + rows - 3 : data.length / 3 - (2 - f) * SHOE_VERTICES + collar * ring
+    const lip = f * positions.length / 6 + rows - 3
     const floor = level(Array.from({ length: ring }, (_, i) => {
-      const v = (base + i * (shoe ? rows : 1)) * 3
-      return [data[v], data[v + 1], data[v + 2]]
+      const v = (lip + i * rows) * 3
+      return [positions[v], positions[v + 1], positions[v + 2]]
     }))
     return { ankle, floor }
   })
-  const rim: number[] = []
   for (let i = 0; i < p.length - 6 * SHOE_VERTICES; i += 3) {
     const y = p[i + 1]
     if (y > 0.3) continue
     const { ankle, floor } = feet[+(p[i] < 0)]
     const d = floor(p[i + 2]) - y
-    if (!layer) {
-      // A plain shoe already fits the resting foot. Limit only the live
-      // fold against its stiff front and back, leaving the width alone.
-      const z = p[i + 2]
-      // Only press the instep inside the shoe. The tendon above the
-      // back can enter the shoe as the heel lifts on stairs.
-      const near = z > 0 ? smooth(0, 0.001, d) : smooth(-0.05, -0.019, d)
-      const amount = near * smooth(0.01, 0.029, Math.abs(z))
-      if (amount) rim.push(2 * i + 2, z, 0.016 * (1 - amount))
-      continue
-    }
     // Ease into the visible edge of the knit or trainer. Most of
     // the compression belongs below it, where it cannot leave a step.
     const pressure = layer.boot ? 0.46 * smooth(-0.012, 0.04, d)
@@ -178,13 +166,5 @@ export function underCollar(p: Float32Array, rest: readonly Vec3[], layer?: Laye
     if (!pressure) continue
     p[i] += (ankle[0] - p[i]) * pressure
     p[i + 2] += (ankle[2] - p[i + 2]) * pressure
-  }
-  // Each live vertex has three offsets followed by three normals.
-  // Clamping works even if the mixer reuses a previous fold.
-  if (rim.length) return (live: Float32Array) => {
-    for (let j = 0; j < rim.length; j += 3) {
-      const i = rim[j], front = rim[j + 1] > 0, slack = rim[j + 2]
-      live[i] = front ? Math.min(live[i], slack) : Math.max(live[i], -slack)
-    }
   }
 }
