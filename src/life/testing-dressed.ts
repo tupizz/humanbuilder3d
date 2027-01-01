@@ -122,9 +122,9 @@ export const firstSeen = (group: number) => test(`the people of group ${group} a
 const PASSING = 15, BRIEFLY = 0.35
 /**
  * Who goes past that and is accepted all the same, by name: the millimetres and seconds measured, with the next higher round number as their limit.
- * Face 101 a: as the hand leaves the chin, that forearm is up to 9.6 mm in the shirt, for 0.63 s. In pictures of eight moments of it, from the front and the side, near and as far as the page is, nobody finds it: sheet `face-101-P.png` of the pull request that wrote this.
+ * Face 101 a: as the hand leaves the chin, that forearm is up to 9.6 mm in the shirt, for 0.63 s on a Mac and 0.67 s on the Linux machines of the checks. In pictures of eight moments of it, from the front and the side, near and as far as the page is, nobody finds it: sheet `face-101-P.png` of the pull request that wrote this.
  */
-const ACCEPTED: Record<string, { deep: number; seconds: number }> = { 'face 101 a': { deep: 10, seconds: 0.65 } }
+const ACCEPTED: Record<string, { deep: number; seconds: number }> = { 'face 101 a': { deep: 10, seconds: 0.7 } }
 /** seconds with arms that hang, in which every hand has arrived, after which they come down again and in which they have */
 const HANGING = 3, ARRIVED = 2.4, DOWN = 2
 
