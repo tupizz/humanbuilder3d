@@ -13,97 +13,36 @@ const unit = (x: number, y: number, z: number) => {
   return [x / n, y / n, z / n]
 }
 
-/** The shirt can slide relative to the moving waist. An isolated pose
- * starts settled. In a sequence, follow the motion of the hanging shirt
- * and allow a little extra travel for sliding over the lap. Use the
- * pelvis as origin so a stride never holds the cloth back in space. */
-export function sliding(shirt: Tee, hem: number, plain: boolean, hips: number) {
+// A panel stores only its own last fit relative to the pelvis. Learning,
+// previews and finishing passes all act on a separate drawing buffer.
+export function sliding(shirt: Tee, hem: number) {
   const panel: number[] = []
   for (let v = 0; v < shirt.outer; v++) {
     if (shirt.arm[v] < 0.45 && shirt.positions[3 * v + 1] < hem + 0.5) panel.push(3 * v)
   }
-  const last = new Float32Array(3 * panel.length), free = plain ? last.slice() : undefined
-  let width = 0, chest = 0
-  for (const i of panel) {
-    const h = shirt.positions[i + 1] - hem
-    if (h < 0.05) width = Math.max(width, Math.abs(shirt.positions[i]))
-    if (h > 0.22 && h < 0.30) chest = Math.max(chest, Math.abs(shirt.positions[i]))
-  }
-  // A low hem reaches the leg earlier, especially when the shirt
-  // widens below the ribs and the side panels have room to swing.
-  const looseHem = smooth(0.04, 0.047, hips - hem) * (0.18 + 0.8 * smooth(0.01, 0.021, width - chest))
-  let knee: Vec3 | undefined, hanging = true, angle = 0
-  return (cloth: Float32Array, loose: Float32Array, J: Vec3[], weight: number, carried?: Float32Array, reset = false, clear?: (i: number, lag: number, plain: boolean) => number) => {
+  const last = new Float32Array(3 * panel.length)
+  let knee: Vec3 | undefined
+  return (cloth: Float32Array, J: Vec3[], reset: boolean, clear?: (i: number) => number) => {
     const root = J[pelvis], leg = normalize(sub(J[at('calf_l')], J[left]))
-    const next = !reset && knee && dot(knee, leg) > 0.985 && (weight || !hanging || !plain)
-    const other = normalize(sub(J[at('calf_r')], J[right]))
-    const rise = Math.acos(-Math.min(leg[1], other[1]))
-    const trunk = normalize(sub(J[at('spine_03')], root))
-    const fold = Math.acos(Math.min(1, Math.max(-1, -dot(trunk, normalize(lerp(leg, other, 0.5))))))
-    // Only a supported, nearly horizontal lap can take the whole
-    // hanging panel. As the chest closes, release it at the waist.
-    const flat = smooth(0.08, 0.16, weight) * Math.max(smooth(1.09, 1.16, rise), smooth(1.46, 1.56, fold + looseHem))
-    const reach = 0.105 * smooth(0.21, 0.96, rise) + 0.3 * flat
-    // At less than one degree of motion the renderer can skip a fit.
-    // In that case start where the bones have carried the last panel.
-    const quick = smooth(0.017, 0.026, Math.abs(rise - angle))
-    // Once it rests on the thighs, keep a point in the lap's frame.
-    // Transporting it with the chest would tug the edge off the leg.
-    const carry = (1 - quick) * (1 - flat)
-    angle = rise
-    hanging = !weight
+    const next = !reset && knee && dot(knee, leg) > 0.985
+    const limit = (i: number, v: number, travel: number) => {
+      const dx = cloth[i] - root[0] - last[v], dy = cloth[i + 1] - root[1] - last[v + 1], dz = cloth[i + 2] - root[2] - last[v + 2]
+      const length = Math.sqrt(dx * dx + dy * dy + dz * dz)
+      if (length <= travel) return
+      const t = travel / length
+      cloth[i] = root[0] + last[v] + t * dx
+      cloth[i + 1] = root[1] + last[v + 1] + t * dy
+      cloth[i + 2] = root[2] + last[v + 2] + t * dz
+    }
     for (let j = 0; j < panel.length; j++) {
       const i = panel[j], v = 3 * j
-      const x = cloth[i] - root[0], y = cloth[i + 1] - root[1], z = cloth[i + 2] - root[2]
-      const a = loose[i] - root[0], b = loose[i + 1] - root[1], c = loose[i + 2] - root[2]
-      const ox = last[v], oy = last[v + 1], oz = last[v + 2]
-      if (next) {
-        if (carried && carry) for (let k = 0; k < 3; k++) {
-          last[v + k] += carry * (carried[i + k] - root[k] - last[v + k])
-        }
-        const spread = Math.sqrt((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2)
-        const f = plain && spread > reach ? reach / spread : 1
-        const dx = a + f * (x - a) - last[v], dy = b + f * (y - b) - last[v + 1], dz = c + f * (z - c) - last[v + 2]
-        const length = Math.sqrt(dx * dx + dy * dy + dz * dz)
-        const motion = free ? Math.sqrt((a - free[v]) ** 2 + (b - free[v + 1]) ** 2 + (c - free[v + 2]) ** 2) : 0
-        // Each new cut also limits travel when the loose shirt folds
-        // back on itself. The ordinary shirt follows its hanging fit.
-        const travel = plain ? Math.min(0.018 + 0.009 * smooth(1.65, 1.72, fold), 0.0034 + (motion + 0.0011) * quick + 0.024 * flat) : 0.026
-        if (length > travel || f < 1) {
-          const t = length > travel ? travel / length : 1
-          cloth[i] = root[0] + last[v] + t * dx
-          cloth[i + 1] = root[1] + last[v + 1] + t * dy
-          cloth[i + 2] = root[2] + last[v + 2] + t * dz
-          hanging = false
-        }
-      }
-      // Only a stitch still sliding towards its fitted position needs
-      // another lift on the plain shirt. Leave the settled fit alone.
-      if (clear) {
-        const lag = plain ? smooth(0, 0.006 ** 2, (cloth[i] - root[0] - x) ** 2 +
-          (cloth[i + 1] - root[1] - y) ** 2 + (cloth[i + 2] - root[2] - z) ** 2) : 1
-        // Count the correction in the stitch's travel. Unaffected
-        // stitches still follow the body through a deep fold.
-        const budget = lag && clear(i, lag, plain)
-        if (budget && next) {
-          const dx = cloth[i] - root[0] - ox, dy = cloth[i + 1] - root[1] - oy, dz = cloth[i + 2] - root[2] - oz
-          const length = Math.sqrt(dx * dx + dy * dy + dz * dz)
-          if (length > budget) {
-            const t = budget / length
-            cloth[i] = root[0] + ox + t * dx
-            cloth[i + 1] = root[1] + oy + t * dy
-            cloth[i + 2] = root[2] + oz + t * dz
-          }
-        }
-      }
+      if (next) limit(i, v, 0.026)
+      // The correction over a wide leg counts towards the same step.
+      const budget = clear?.(i)
+      if (budget && next) limit(i, v, budget)
       last[v] = cloth[i] - root[0]
       last[v + 1] = cloth[i + 1] - root[1]
       last[v + 2] = cloth[i + 2] - root[2]
-      if (free) {
-        free[v] = a
-        free[v + 1] = b
-        free[v + 2] = c
-      }
     }
     knee = leg
   }
@@ -345,7 +284,7 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     // The hanging edge reaches nearer the hip than the settled panel.
     // Test its actual position after sliding, without advancing the clock
     // or letting the displaced edge outrun the rest of the panel.
-    const clear = (i: number, h: number, slide: boolean, lag = 1) => {
+    const clear = (i: number, h: number, slide: boolean) => {
       const a = project(high, i, axis), b = project(high, i, along), c = project(high, i, up)
       const start = slide ? 0.05 : 0.125, low = slide ? 0.03 : 0.04
       if (b < start || c < low) return 0
@@ -356,7 +295,7 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
         push = Math.max(push, d)
       }
       const share = slide ? moving * (short ? 1 : smooth(0.42, 0.52, -along[1])) * smooth(0.16, 0.09, h) : contact
-      const by = Math.min(slide ? 0.032 : 0.025, push) * lag * share * smooth(start, start + 0.055, b) * smooth(low, slide ? 0.07 : 0.09, c)
+      const by = Math.min(slide ? 0.032 : 0.025, push) * share * smooth(start, start + 0.055, b) * smooth(low, slide ? 0.07 : 0.09, c)
       for (let k = 0; k < 3; k++) high[i + k] += by * up[k]
       return by
     }
@@ -401,14 +340,14 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
       }
       if (contact && h < 0.2) clear(i, h, false)
     }
-    if (moving) return (i: number, lag: number, plain: boolean) => {
+    if (moving) return (i: number) => {
       const h = edge[i / 3]
       if (h >= 0.16) return 0
-      const pushed = clear(i, h, true, lag)
+      clear(i, h, true)
       // The wide leg can release the lower rows all at once as the
       // knee drops. Ease both arrival and release over the same patch.
       if (short) return 0.026 - 0.0148 * moving * smooth(0.16, 0.09, h)
-      return pushed && plain ? 0.018 : 0
+      return 0
     }
   }
 }

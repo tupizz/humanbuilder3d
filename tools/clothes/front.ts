@@ -1,14 +1,14 @@
 /** Gather the reference coordinates for waist.test.ts. Run tools/clothes/waist.ts
- * with SAVE_FRONT pointing to a directory on 4f90e5f2 and again on 1ea6d408.
- * Pass both directories in that order. Only the XYZ numbers go into the fixture. */
+ * with SAVE_FRONT pointing to a directory on 7ee4a183.
+ * Pass that directory here. Only the XYZ numbers go into the fixture. */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { subjects } from './waist.ts'
 
-const [live, lap] = process.argv.slice(2)
+const [live] = process.argv.slice(2)
 const pieces = []
 for (const seed of subjects) for (const name of ['take', 'put', 'crouch', 'squat']) {
-  const file = readFileSync(`${name === 'crouch' ? lap : live}/${seed}-${name}.f32`)
+  const file = readFileSync(`${live}/${seed}-${name}.f32`)
   const points = new Float32Array(file.buffer, file.byteOffset, file.length / 4)
   const bytes = Buffer.alloc(4 + 2 * points.length)
   bytes.writeUInt32LE(points.length)

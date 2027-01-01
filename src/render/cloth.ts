@@ -616,7 +616,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     },
     pose: (pose, travelled, weights = {}, slack = 0) => laidOn((slack) => body.pose(pose, travelled, weights, slack), pose, weights, slack),
     refine(pose, weights = {}, slack = 0) {
-      if (!advance(pose, slack)) return body.refine(pose, weights, slack)
+      if ((split || worn.long) && !advance(pose, slack)) return body.refine(pose, weights, slack)
       return laidOn(s => body.refine(pose, weights, s), pose, weights, slack)
     },
     prepare: () => void prepare(),

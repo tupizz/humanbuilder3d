@@ -397,14 +397,14 @@ export class Mind {
     }
   }
 
-  tick(): void {
+  tick(sample = false): void {
     // At share zero a picture shows the previous simulation frame.
     // Preserve it only when another tick arrives before the picture.
     this.tickNumber++
     // At most 50 ms of cloth work per picture. After a longer gap
     // a visible shirt starts settled, just like one returning to view.
     if (++this.pending > 3) this.earlier = undefined
-    else if (this.pending > 1) (this.earlier ??= []).push({ pose: copied(this.before.pose), breath: this.before.breath / 2 })
+    else if (sample && this.pending > 1) (this.earlier ??= []).push({ pose: copied(this.before.pose), breath: this.before.breath / 2 })
     this.job?.follow?.()
     this.breath = (this.breath + TICK * this.pace) % 1
     if (this.over && (this.over.left -= TICK / OVER) <= 0) this.over = undefined
