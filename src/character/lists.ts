@@ -48,7 +48,7 @@ export const MOVES = {
   wave: {
     // Halfway to the middle of a right-hand wave. Long arms still need room at the top.
     reach: ({ width = 1 }, { proportions: { arms, hands, shoulders } }) => ({
-      x: -0.06, y: 0.588, z: 0.07, tall: 1.295,
+      x: -0.06, y: 0.583, z: 0.07, tall: 1.295,
       wide: 0.66 + 0.18 * width + 0.04 * Math.max(0, arms, hands, shoulders),
     }),
     about: 'Greets with one hand.', data: ['wave.json'], options: { width: { range: [0, 1], unit: '', about: 'From a small wave to a broad one.' } },
