@@ -75,6 +75,9 @@ export function views(file: string, stage: Stage, page: Figure, first: GLTF, mea
       for (const i of [0, 1]) {
         page.object.visible = i === 0
         target.glb.scene.visible = i === 1
+        // Several poses can be drawn within one browser frame. Advance the
+        // skinning cache even when there has been no requestAnimationFrame.
+        renderer.updateFrame(1 / 30)
         renderer.render(scene, camera)
         ctx.drawImage(renderer.domElement, (2 * column + i) * width, row * high)
       }
