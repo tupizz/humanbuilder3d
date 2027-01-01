@@ -138,6 +138,9 @@ function drift(seed: number, p: V3, size: number): number {
 /** How hair grows in front of the ear: down and a little back. */
 const BURNS: V3 = [0, -1, -0.38]
 
+/** Metres off the skin at the least. The field is a millimetre off in places, and hair that is pressed down or wound wider than its cut has it lies there everywhere. */
+const above = ({ owned }: HairSpec, least: number) => (owned ? least + 0.0008 : least)
+
 /** The path of one cut lock. `burns`, 0..1, turns it the way of the sideburn. `length` and `height` in mm; `height` is how far off the skin it lies once it has left it. */
 function walk(g: Growth, root: Root, length: number, height: number, segments: number, stiff: number, lean = 0, burns = 0): V3[] {
   const { scalp, field } = g
@@ -168,7 +171,7 @@ function walk(g: Growth, root: Root, length: number, height: number, segments: n
     }
     d = normalize(add(d, [0, ((-0.0022 * ds * Math.min(s, 120)) / 12) * (1 + 0.9 * fall), 0]))
     p = add(p, scale(d, ds / 1000))
-    field.clear(p, 0.0006)
+    field.clear(p, above(g.spec, 0.0006))
     if (i % inner === 0) out.push(p)
   }
   return out
@@ -475,7 +478,7 @@ function growLong(g: Growth): Strand[] {
     const byEar = (p: V3) => { const q = scalp.local(p); return smoothstep(56, 64, Math.abs(q[0])) * smoothstep(-50, -30, q[1]) * smoothstep(50, 34, q[1]) * smoothstep(-50, -35, q[2]) * smoothstep(30, 15, q[2]) }
     const clear = () => {
       for (let i = 1; i < points.length; i++) {
-        const p = points[i], ear = curly ? 0 : byEar(p), want = 0.0008 + 0.006 * ear + (full ? (0.0015 + 0.004 * l.rank) * smoothstep(chin, chin - 0.06, p[1]) : 0)
+        const p = points[i], ear = curly ? 0 : byEar(p), want = above(spec, 0.0008) + 0.006 * ear + (full ? (0.0015 + 0.004 * l.rank) * smoothstep(chin, chin - 0.06, p[1]) : 0)
         // Over the ear it is lifted straight out: the slope of the rim would send one lock before it and the next behind it, and the ear would look out between them.
         if (ear > 0) for (let k = 0; k < 4; k++) p[0] += Math.sign(p[0]) * ear * Math.max(0, want - field.distance(...p))
         field.clear(p, want)
@@ -1502,7 +1505,7 @@ function growShort(g: Growth): Strand[] {
     if (curly) points = l.column >= Column.coil ? points : coiled(points, spec.radius * (0.5 + 0.35 * random.next()), (15 + 8 * random.next()) * waves.turn, 2.4 * drift(noise + 5, l.q, 25) + 0.8 * random.normal(), drift(noise + 15, l.q, 30) > 0 ? 1 : -1, seen ? 11 : l.rank > 0.6 ? 9 : 5)
     else if (spec.curl === 'wavy' && l.length > 26) points = wave(points, l.length * 1.6, spec.radius * 0.7, spec.pitch * 1.3, 2.4 * drift(noise + 5, l.q, 40) + 0.4 * random.normal(), centre)
     if (l.length > HANGS) relax(points, field, 0.0006)
-    for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0006)
+    for (let i = 1; i < points.length; i++) field.clear(points[i], above(spec, 0.0006))
     if (seen && points.some((p) => scalp.inside(scalp.local(p)) < 1)) continue
     // One that stands off the bare forehead throws a shadow there which seems to belong to nothing.
     if (curly && points.some((p) => { const q = scalp.local(p); return q[2] > 10 && q[1] > 20 && scalp.inside(q) < 4 && field.distance(...p) > 0.005 })) continue
@@ -1597,7 +1600,9 @@ function growShort(g: Growth): Strand[] {
         const off = field.distance(...p), m = field.normal(p, n)
         points.push(add(p, scale(m, height * Math.sin(Math.PI * Math.min(0.75, t * 0.9)) / 1000 - off)))
       }
-      push(curly ? coiled(points, spec.radius * 0.6, 14, 6.28 * random.next(), 1) : round(points), curly ? 3 : Math.min(4.5, 1.5 + length * 0.12), length < 16 && !leaves ? Column.clipped : leaves || curly || random.next() < 0.5 ? Column.lock : Column.full, 0, 0.6, shade(q) + 0.4 * (random.next() - 0.5), undefined, 0.4 * length)
+      const over = curly ? coiled(points, spec.radius * 0.6, 14, 6.28 * random.next(), 1) : round(points)
+      if (owned) for (const p of over.slice(1)) field.clear(p, 0.0014)
+      push(over, curly ? 3 : Math.min(4.5, 1.5 + length * 0.12), length < 16 && !leaves ? Column.clipped : leaves || curly || random.next() < 0.5 ? Column.lock : Column.full, 0, 0.6, shade(q) + 0.4 * (random.next() - 0.5), undefined, 0.4 * length)
     }
   }
 
