@@ -71,10 +71,10 @@ jobs:
             sudo timeout 60 dpkg --configure -a || true
             browser
           }
-      - name: Install the package in every example, as a stranger would
+      - name: Do what the README, the guide and the examples say, as a stranger would
         run: sh tools/library/try/setup.sh "$RUNNER_TEMP/projects"
-      - name: Run the code of the documentation that a machine without a graphics card can finish
-        run: node "$RUNNER_TEMP/projects/drive/drive.mjs" snippets
+      - name: Open the page of the README, and run the code of the documentation that a machine without a graphics card can finish
+        run: node "$RUNNER_TEMP/projects/drive/drive.mjs" follow snippets
         env:
           REPO: ${{ github.workspace }}
           SOFT: 1

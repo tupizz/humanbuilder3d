@@ -1,7 +1,7 @@
 # Start in five minutes
 
 You begin with an empty folder and end with a person in the browser who stands, walks and then changes.
-You need [Node.js](https://nodejs.org) 22.12 or later and a browser with WebGPU or WebGL 2.
+You need [Node.js](https://nodejs.org) 22.18 or later and a browser with WebGPU or WebGL 2.
 The library was tried in Chrome on a Mac, and nothing has been measured on a phone yet.
 
 ## Make the project
@@ -13,11 +13,16 @@ mkdir people
 cd people
 npm init -y
 npm pkg set type=module
-npm install three@0.188 https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz
+git clone --depth 1 https://github.com/tupizz/humanbuilder3d ../humanbuilder3d
+npm ci --prefix ../humanbuilder3d
+npm run library --prefix ../humanbuilder3d
+npm config set install-links=true --location=project
+npm install three@0.188 ../humanbuilder3d/dist-lib
 npm install -D vite typescript @types/three@0.188
 ```
 
-The library is not on npm yet, which is why its address is so long.
+The package comes to npm with version 0.1.0.
+Until then, these commands put the repository beside `people` and build the package there.
 
 Now make four files in the folder `people`.
 The first is the page, `index.html`:
