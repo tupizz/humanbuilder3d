@@ -13,22 +13,24 @@ const unit = (x: number, y: number, z: number) => {
   return [x / n, y / n, z / n]
 }
 
+export interface Slide { valid: boolean; moving: boolean }
+
 // A panel stores only its own last fit relative to the pelvis. Learning,
 // previews and finishing passes all act on a separate drawing buffer.
-export function sliding(shirt: Tee, hem: number) {
+export function sliding(shirt: Tee, hem: number, slide: Slide) {
   const panel: number[] = []
   for (let v = 0; v < shirt.outer; v++) {
     if (shirt.arm[v] < 0.45 && shirt.positions[3 * v + 1] < hem + 0.5) panel.push(3 * v)
   }
   const last = new Float32Array(3 * panel.length)
-  let knee: Vec3 | undefined
-  return (cloth: Float32Array, J: Vec3[], reset: boolean, clear?: (i: number) => number) => {
-    const root = J[pelvis], leg = normalize(sub(J[at('calf_l')], J[left]))
-    const next = !reset && knee && dot(knee, leg) > 0.985
+  return (cloth: Float32Array, J: Vec3[], clear?: (i: number) => number) => {
+    const root = J[pelvis], next = slide.valid
+    slide.moving = false
     const limit = (i: number, v: number, travel: number) => {
       const dx = cloth[i] - root[0] - last[v], dy = cloth[i + 1] - root[1] - last[v + 1], dz = cloth[i + 2] - root[2] - last[v + 2]
       const length = Math.sqrt(dx * dx + dy * dy + dz * dz)
       if (length <= travel) return
+      slide.moving = true
       const t = travel / length
       cloth[i] = root[0] + last[v] + t * dx
       cloth[i + 1] = root[1] + last[v + 1] + t * dy
@@ -44,7 +46,7 @@ export function sliding(shirt: Tee, hem: number) {
       last[v + 1] = cloth[i + 1] - root[1]
       last[v + 2] = cloth[i + 2] - root[2]
     }
-    knee = leg
+    slide.valid = true
   }
 }
 

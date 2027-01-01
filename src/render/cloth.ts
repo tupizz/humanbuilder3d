@@ -458,6 +458,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   wear.cut(worn)
   const maps = garmentLevels(worn, levels), foldNeck = neckFold(worn)
   const split = worn.ankle[0] < 0 ? separate(worn.trousers) : undefined
+  const slide = split || worn.long ? { valid: false, moving: false } : undefined
   const pressed = split && underShorts(joined, worn.trousers)
   if (pressed) body.mesh.geometry.setAttribute('position', new THREE.BufferAttribute(pressed, 3))
   const opening = worn.ankle[0] > 0 && worn.layers.some((l) => l.slot === 'shoes') ? legOpening(worn) : undefined
@@ -475,40 +476,28 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   const layers = worn.layers.map((layer) => layerMesh(layer, skeleton, wear)), follows = worn.layers.some((layer) => layer.from)
   body.object.add(shirt.mesh, trousers.mesh, ...layers.map((l) => l.mesh))
   body.hide(worn.hidden)
-  let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined, apart = (_: Pose) => Infinity
+  let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ReturnType<typeof moving> | undefined
   let tailor: ReturnType<typeof tailoring> | undefined, later: ReturnType<typeof setTimeout> | undefined
   const prepare = () => {
     clearTimeout(later)
-    return (fit ??= fitter(worn, cutFor.joined, cutFor.measures, atOnce((tailor ??= tailoring(worn, cutFor.joined)))))
+    return (fit ??= fitter(worn, cutFor.joined, cutFor.measures, atOnce((tailor ??= tailoring(worn, cutFor.joined, slide)))))
   }
   /** Gets the same ready between the pictures, long before somebody turns or squats. */
   const soon = () => {
     if (fit) return
-    tailor ??= tailoring(worn, cutFor.joined)
+    tailor ??= tailoring(worn, cutFor.joined, slide)
     for (const end = performance.now() + SLICE; performance.now() < end; ) {
       const { done, value } = tailor.next()
       if (done) return void (fit = fitter(worn, cutFor.joined, cutFor.measures, value))
     }
     later = setTimeout(soon)
   }
-  let reset = true
-  const fitted = (pose: Pose) => {
-    const result = prepare()(pose, body.whole(), reset)
-    reset = false
-    return result
+  const forget = () => {
+    if (slide) slide.valid = slide.moving = false
   }
   const learn = (moves: Moves) => {
     known = moves
-    const move = moving(moves)
-    apart = move.apart
-    learnt = (pose) => {
-      const strange = move(pose, out)
-      // to fit what will be learnt in a moment would stop the picture
-      if (!strange || (borrowed && strange < 1)) return out
-      const exact = fitted(pose)
-      if (strange < 1) for (let i = 0; i < out.length; i++) exact[i] += (1 - strange) * (out[i] - exact[i])
-      return exact
-    }
+    learnt = moving(moves)
   }
   // the same cloth on another body moves as it did until it has learnt better
   if (before && before.cut.length !== lay.length) before = undefined
@@ -522,13 +511,13 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   const laidOn = (skin: (slack: number) => boolean, pose: Pose, weights: Record<string, number>, slack: number, intermediate = false): boolean => {
     const settling = since !== undefined
     /** how far this pose moves the cloth, endless where only a fit knows */
-    const off = slack && last ? apart(pose) : Infinity
+    const off = slack && last && learnt ? learnt.apart(pose) : Infinity
     // The fold follows three joints, each turning by at most the largest
     // angle. A 15 cm reach includes the combined motion down to the collar.
     const neck = last && worn.long ? turned(last.pose, pose, neckBones) : 0
-    const waits = neck * 0.15 < slack && slack > 0 && !bare && !!last && !settling && !start && (stood || off === Infinity ? turned(last.pose, pose, BENDING) * SWING : off) < slack
+    const waits = !slide?.moving && neck * 0.15 < slack && slack > 0 && !bare && !!last && !settling && !start && (stood || off === Infinity ? turned(last.pose, pose, BENDING) * SWING : off) < slack
     // cloth that is fitted to the skin needs the skin of this very pose, and what it learnt does not, also while it is on its way there
-    const folded = skin(off === Infinity && !waits ? 0 : slack)
+    const folded = !intermediate && skin(off === Infinity && !waits ? 0 : slack)
     if (folded && follows) {
       const offset = body.whole()
       for (const layer of layers) layer.follow(offset, cutFor.joined.positions, joined.positions)
@@ -538,7 +527,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       share = 1 - t * t * (3 - 2 * t)
       if (t === 1) since = undefined
     }
-    if (waits || (last && !bare && !settling && neck < SAME && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH))) {
+    if (waits || (!slide?.moving && last && !bare && !settling && neck < SAME && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH))) {
       if (!intermediate && pending) {
         draw(pending.cloth, pending.pose)
         return true
@@ -547,12 +536,27 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     }
     last = { pose: copied(pose), weights: { ...weights } }
     bare = false
-    const cloth = learnt ? learnt(pose) : hung && turned(hung.pose, pose, BENDING) < HANGS ? (out.set(hung.clothes), out) : fitted(pose)
+    const hanging = !learnt && hung && turned(hung.pose, pose, BENDING) < HANGS ? hung.clothes : undefined
+    const strange = hanging ? 0 : learnt?.(pose, out) ?? 1
+    let cloth: Float32Array = out
+    if (!strange || (borrowed && strange < 1)) {
+      // The next fit must not start from a panel left behind before a
+      // turn, even if the legs happen to point the same way again.
+      forget()
+      if (hanging) out.set(hanging)
+    } else {
+      // Only an actual fit needs the skin of an intermediate tick.
+      if (intermediate) skin(0)
+      cloth = prepare()(pose, body.whole())
+      if (strange < 1) for (let i = 0; i < out.length; i++) cloth[i] += (1 - strange) * (out[i] - cloth[i])
+    }
     if (start) {
       for (let i = 0; i < cloth.length; i++) shift[i] = start[i] - cloth[i]
       start = undefined
       share = 1
-      // borrowed moves are those of another body: only the own ones are worth going over to
+      // A transferred bend belongs to the first pose on this body. It
+      // cannot outlive the bend while the worker is learning new moves.
+      if (borrowed && slide) stood = last.pose
       since = borrowed || stood ? undefined : performance.now()
     }
     if (stood) {
@@ -582,24 +586,29 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     shirt.move(cloth.subarray(0, first), matrices, world)
     trousers.move(cloth.subarray(first), matrices, world)
   }
-  // The mover already advances at 60 Hz. Use its actual intermediate
-  // poses, including the breath, instead of extrapolating a bend or
-  // counting pictures. Never catch up after a long absence.
+  // A visible pause still has a previous picture. Even beyond the
+  // retained ticks, take a bounded step from that fit. A hidden figure
+  // misses whole pictures, so it must start in its new pose instead.
   let tick: number | undefined
   const advance = (pose: Pose & Partial<SampledPose>, slack: number) => {
-    if (pose.tick === undefined) return true
-    const missed = tick === undefined ? 0 : pose.tick - tick - 1
+    if (!slide) return true
+    const previous = tick
     tick = pose.tick
-    if (missed < -1 || missed > (pose.earlier?.length ?? 0)) {
-      reset = true
+    if (tick === undefined || previous === undefined) {
+      forget()
       last = undefined
-    } else if (missed > 0 && pose.earlier) {
+    } else if (tick === previous) {
+      return !last || bare || !!start || since !== undefined
+    } else if (previous !== (pose.fromTick ?? tick - 1 - (pose.earlier?.length ?? 0))) {
+      forget()
+      last = undefined
+    } else if (pose.earlier) {
       for (const { pose: step, breath } of pose.earlier) {
         const weights = { belly: breath, ribs: breath }
         laidOn(s => body.refine(step, weights, s), step, weights, slack, true)
       }
     }
-    return missed !== -1 || !last || bare || !!start || since !== undefined
+    return true
   }
   return {
     ...body, moved,
@@ -614,9 +623,12 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       if (level < now) bare = true
       now = level
     },
-    pose: (pose, travelled, weights = {}, slack = 0) => laidOn((slack) => body.pose(pose, travelled, weights, slack), pose, weights, slack),
+    pose(pose, travelled, weights = {}, slack = 0) {
+      if (!advance(pose, slack)) return body.pose(pose, travelled, weights, slack)
+      return laidOn(s => body.pose(pose, travelled, weights, s), pose, weights, slack)
+    },
     refine(pose, weights = {}, slack = 0) {
-      if ((split || worn.long) && !advance(pose, slack)) return body.refine(pose, weights, slack)
+      if (!advance(pose, slack)) return body.refine(pose, weights, slack)
       return laidOn(s => body.refine(pose, weights, s), pose, weights, slack)
     },
     prepare: () => void prepare(),

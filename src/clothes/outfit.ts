@@ -7,7 +7,7 @@ import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { ARM, at, everyShare, smooth, type Body, type Garment } from './drape.ts'
 import type { Layer } from './footwear.ts'
-import { lapFit, lapSupport, restOnLap, shortsFall, sliding } from './bend.ts'
+import { lapFit, lapSupport, restOnLap, shortsFall, sliding, type Slide } from './bend.ts'
 import { dressLayers, layerMask, type Layers } from './layers.ts'
 import { unroll, type Live, type Relief } from './relief.ts'
 import { balls, bent, clear, flexed, gathered, hung, lifted, onLap, raised, resting, rider, taut, tucked, yielding, atOnce, type Ball } from './ride.ts'
@@ -121,7 +121,7 @@ function* each(count: number, of: (v: number) => number): Generator<void, Float3
 }
 
 /** Where shirt and trousers are, given the bent and skinned body: `offset` is what its folds added to each vertex at rest. */
-export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, ankle, rest }: Outfit, joined: JoinedPerson, sequence = true) {
+export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, ankle, rest }: Outfit, joined: JoinedPerson, slideState?: Slide) {
   const P = shirt.positions, top = hips + 0.1
   yield
   const collar = neck.map((v) => P.subarray(v * 3, v * 3 + 3)), firm = yield* each(shirt.outer, (v) => {
@@ -172,8 +172,8 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
   const knee = Float32Array.from({ length: trousers.outer }, (_, v) => (short ? smooth(bottom + 0.1, bottom + 0.05, Q[v * 3 + 1]) : 0))
   const supported = short || long
   const across = supported ? lapFit(shirt, trousers, relief.low, rest, short) : undefined
-  const restFront = supported ? restOnLap(shirt, trousers, relief.low, short, sequence) : undefined
-  const follow = supported && sequence ? sliding(shirt, relief.low) : undefined
+  const restFront = supported ? restOnLap(shirt, trousers, relief.low, short, !!slideState) : undefined
+  const follow = supported && slideState ? sliding(shirt, relief.low, slideState) : undefined
   const fall = short ? shortsFall(trousers) : undefined
   const makeRoom = yield* clear(shirt, trousers, worn, (v) => !!trunk(v) && P[v * 3 + 1] < hips + 0.22)
   yield
@@ -219,7 +219,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
     }
     return posed
   }
-  return (skinned: Float32Array, normals: Float32Array, offset: Float32Array, matrices: Float64Array, { position: J }: World, reset = false) => {
+  return (skinned: Float32Array, normals: Float32Array, offset: Float32Array, matrices: Float64Array, { position: J }: World) => {
     const down: [number, number, number] = [J[pelvis][0] - J[chest][0], J[pelvis][1] - J[chest][1], J[pelvis][2] - J[chest][2]], [l, r] = legs.map(([hip, knee]) => bent(J[hip], J[knee], down)), knees = legs.map(([hip, knee, ankle]) => flexed(J[hip] as Vec3, J[knee] as Vec3, J[ankle] as Vec3))
     const ankles = ['l', 'r'].map((s) => smooth(0.17, 0.72, closed(J as Vec3[], s)))
     const thighs = legs.map(([hip, knee]) => [0, 1, 2].map((k) => J[knee][k] - J[hip][k])), apart = smooth(short ? 0.02 : 0.1, short ? 0.09 : 0.4, Math.hypot(...thighs[0].map((c, k) => c - thighs[1][k])) / Math.hypot(...thighs[0]))
@@ -265,11 +265,11 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
     if (supported && lift) overSkin.lay(high, (v) => collarRoom[v] && overSkin.room(high, v) < collarRoom[v] ? (long ? lift : smooth(0, 0.45, lift)) : 0, collarRoom)
     if (support && restFront) {
       const clearSlide = restFront(high, low, J as Vec3[], support)
-      follow?.(high, J as Vec3[], reset, clearSlide)
+      follow?.(high, J as Vec3[], clearSlide)
     }
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
   }
 }
 
 /** All of it at once. */
-export const wearing = (worn: Outfit, joined: JoinedPerson) => atOnce(tailoring(worn, joined, false))
+export const wearing = (worn: Outfit, joined: JoinedPerson) => atOnce(tailoring(worn, joined))

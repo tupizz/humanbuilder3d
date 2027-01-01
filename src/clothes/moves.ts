@@ -99,16 +99,16 @@ export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array
 }
 
 /** Fits the clothes to a pose whose folds moved the skin at rest by `offset`; the answer is still without the bones. */
-export function fitter(worn: Outfit, joined: JoinedPerson, measures: Measures, fit = wearing(worn, joined)): (pose: Pose, offset: Float32Array, reset?: boolean) => Float32Array {
+export function fitter(worn: Outfit, joined: JoinedPerson, measures: Measures, fit = wearing(worn, joined)): (pose: Pose, offset: Float32Array) => Float32Array {
   const rest = measures.rest as Vec3[], count = joined.positions.length, first = worn.shirt.positions.length
   const bent = new Float32Array(count), skinned = new Float32Array(count), normals = new Float32Array(count), out = new Float32Array(first + worn.trousers.positions.length)
-  return (pose, offset, reset) => {
+  return (pose, offset) => {
     const world = forward(rest, pose), matrices = skinMatrices(rest, world)
     for (let i = 0; i < count; i++) bent[i] = joined.positions[i] + offset[i]
     skin(bent, joined.skinIndex, joined.skinWeight, matrices, skinned)
     vertexNormals(skinned, joined.indices, normals)
     const shirt = out.subarray(0, first)
-    const q = fit(skinned, normals, offset, matrices, world, reset)
+    const q = fit(skinned, normals, offset, matrices, world)
     unbent(worn.shirt, q.shirt, matrices, shirt)
     unbent(worn.trousers, q.trousers, matrices, out.subarray(first))
     return out
