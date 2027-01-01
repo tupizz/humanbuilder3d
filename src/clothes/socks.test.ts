@@ -2,12 +2,14 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { exposure } from '../../tools/clothes/exposure.ts'
 import { inspectLegs } from '../../tools/clothes/socks.ts'
-import { base, cut, data, mark, plan } from '../../tools/levels/people.ts'
+import { base, cut, data, folds, mark, plan } from '../../tools/levels/people.ts'
 import { MARK } from '../body/skin.ts'
 import { readLevels } from '../levels/file.ts'
 import { thinned } from '../levels/thin.ts'
 import { createPerson } from '../person/person.ts'
 import { shapeWhole } from '../person/whole.ts'
+import { skinMesh } from '../render/bodyMesh.ts'
+import { clothe } from '../render/cloth.ts'
 import { rings } from './cut.ts'
 import { patterns } from './middle.ts'
 import { outfit } from './outfit.ts'
@@ -40,22 +42,38 @@ test('a visible triangle, the same one behind fabric and one hidden by another l
   expect(exposure(leg, outer, [patch(0.004, 0.02)]).area[0]).toBe(0)
 })
 
-test('skin stays inside the lower layers during a stride and a deep bend', () => {
-  for (const id of [0, 1, 9]) {
+// A free heel can show the lining with no skin outside. A stiff one
+// cuts through the ankle, and too abrupt a bend turns the upper over.
+for (const [id, wearer] of [[0, '7'], [1, '76'], [4, '23'], [9, 'short heavy woman']] as const) {
+  test('the skin fills the opening without breaking through on ' + wearer, { timeout: 120_000 }, () => {
     const frames = inspectLegs(id, true)
-    expect(new Set(frames.map(f => f.name))).toEqual(new Set(['walk', 'full']))
     expect(new Set(frames.map(f => f.level))).toEqual(new Set([0, 1, 2]))
-    expect(new Set(frames.flatMap(f => Object.keys(f.pieces)))).toEqual(new Set(['shorts', 'low', 'high', 'boot', 'trainer', 'plain']))
-    for (const frame of frames) {
-      for (const result of Object.values(frame.pieces)) {
-        expect(Math.max(...result.area), JSON.stringify(frame)).toBe(0)
-        expect(result.mm).toBe(0)
-      }
+    if (id !== 4) expect(frames.map(f => f.name)).toEqual(expect.arrayContaining(['walk', 'full']))
+    if (id === 0) {
+      // The published cut (a685ae4f) measured 5.179 and 4.808 mm,
+      // including the thickness of the leather. Allow 0.1 mm for sampling.
+      const stood = frames.find(f => f.pair === 'shorts/none/plain' && f.name === 'stop' && f.level === 0)
+      expect(stood?.fit?.gap).toBeLessThan(5.28)
+      expect(stood?.fit?.back).toBeLessThan(4.91)
+      expect(frames.some(f => f.pair === 'pants/none/boot')).toBe(true)
     }
-    // Less than a pixel where the normal mesh replaces the close one.
-    for (const frame of frames) expect(frame.indent, JSON.stringify(frame)).toBeLessThan(3)
-  }
-}, 40_000)
+    if (id === 9) {
+      const heel = frames.filter(f => f.pair === 'shorts/none/trainer' && f.level === 0)
+      expect(heel.map(f => f.name + f.frame)).toEqual(expect.arrayContaining(['run180', 'up126', 'up144', 'full120']))
+      expect(Math.max(...heel.map(f => f.fit!.flips))).toBe(0)
+      expect(Math.max(...heel.map(f => f.fit!.stretch))).toBeLessThan(2)
+    }
+    for (const frame of frames) {
+      const label = JSON.stringify(frame)
+      for (const result of Object.values(frame.pieces)) {
+        expect(Math.max(...result.area), label).toBe(0)
+        expect(result.mm, label).toBe(0)
+      }
+      expect(frame.shrink, label).toBeLessThan(0.1)
+      expect(frame.indent, label).toBeLessThan(3)
+    }
+  })
+}
 
 test('the cut end of the shin stays inside a short sock even from far away', async () => {
   const { levels } = await readLevels(readFileSync(new URL('../levels/data/levels-1.bin', import.meta.url)))
@@ -68,5 +86,31 @@ test('the cut end of the shin stays inside a short sock even from far away', asy
     const edge = rings(list).flat().map(v => body.positions[3 * v + 1]).filter(y => y < top + 0.1)
     expect(edge.length).toBeGreaterThan(0)
     expect(Math.max(...edge)).toBeLessThan(top)
+  }
+})
+
+// With no pose between the resize and the draw, a stale top can push
+// the leg inward a full cuff-height away from the new opening.
+test('the first resize uses the new sock edge even before posing', { timeout: 120_000 }, () => {
+  const design = patterns(data, cut)({ short: true, long: false, sock: 'low', shoe: 'trainer' })
+  const make = (height: number) => {
+    const shape = shapeWhole(data, base, plan, createPerson(7, { height }))
+    const { body, measures, scale } = shape
+    const worn = outfit(design, body, measures)
+    const dressed = clothe(skinMesh(body, mark, measures, folds, scale), worn, body, measures)
+    return { ...shape, dressed, skin: dressed.mesh.geometry.getAttribute('position').array }
+  }
+  const small = make(1.51), tall = make(1.98)
+  try {
+    small.dressed.reshape(tall.body, tall.measures, tall.scale)
+    let mm = 0
+    for (let v = 0; v < data.count; v++) if (tall.skin[3 * v + 1] < 0.3) {
+      const i = 3 * v
+      mm = Math.max(mm, 1000 * Math.hypot(small.skin[i] - tall.skin[i], small.skin[i + 2] - tall.skin[i + 2]))
+    }
+    expect(mm).toBeLessThan(3)
+  } finally {
+    small.dressed.dispose()
+    tall.dressed.dispose()
   }
 })

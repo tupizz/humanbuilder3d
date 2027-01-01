@@ -15,7 +15,7 @@ export const wearers = [
   createPerson(77, { sex: 0, age: 30, height: 1.40, fat: max.fat[1], muscle: max.muscle[1] }),
 ]
 
-export function sockPoses(person: Person, measures: Measures, quick = false) {
+export function sockPoses(person: Person, measures: Measures, only?: ReadonlySet<string>) {
   const result: Sample[] = []
   const start = () => moves(createRig(measures), person)
   const sample = (m: ReturnType<typeof start>, name: string, frame: number) => {
@@ -25,19 +25,18 @@ export function sockPoses(person: Person, measures: Measures, quick = false) {
     result.push({ name, frame, pose: { ...copied(pose), translation: [0, pose.translation[1] - foot + measures.rest![bone('foot_l')][1], 0] } })
   }
   for (const name of ['stop', 'walk', 'run', 'up', 'down', 'half', 'full'] as const) {
-    if (quick && name !== 'walk' && name !== 'full') continue
+    if (only && ![...only].some(key => key.startsWith(name))) continue
     const m = start(), squat = name === 'half' || name === 'full'
     m.command(name === 'up' || name === 'down' ? { action: 'stairs', direction: name, count: 10 }
       : squat ? { action: 'crouch', depth: name === 'full' ? 1 : 0.5 } : { action: name })
     for (let i = 1; i <= 180; i++) {
       m.advance(1 / 60)
-      // In the regression, check opposite strides and both depths of the bend.
-      const take = quick ? (squat ? i === 60 || i === 120 : i === 126 || i === 162)
+      const take = only ? only.has(name + i)
         : name === 'stop' ? i === 180 : squat ? i <= 120 && i % 10 === 0 : i > 108 && i % 6 === 0
       if (take) sample(m, name, i)
     }
   }
-  if (!quick) {
+  if (!only) {
     const m = start()
     m.advance(1 / 60)
     for (const name of ['lift', 'put']) {

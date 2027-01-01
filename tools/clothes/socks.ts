@@ -17,6 +17,7 @@ import { skinMesh } from '../../src/render/bodyMesh.ts'
 import { clothe } from '../../src/render/cloth.ts'
 import { base, cut, data, folds, mark, plan } from '../levels/people.ts'
 import { exposure, type Exposure } from './exposure.ts'
+import { aboveRim, opening, type Opening } from './opening.ts'
 import { ruler, type Surface } from './ruler.ts'
 import { sockPoses, wearers } from './sock-poses.ts'
 
@@ -30,7 +31,7 @@ function drawn({ geometry: g }: SkinnedMesh, rest: Float32Array) {
   const weights = Float32Array.from(g.getAttribute('skinWeight').array, w => w / 32767)
   const positions = new Float32Array(pos.length), local = pos.slice()
   return {
-    positions, rest,
+    positions, rest, displayed: pos,
     move(matrices: Float64Array) {
       if (live) for (let i = 0; i < pos.length; i++) local[i] = pos[i] + live.array[(i - i % 3) * 2 + i % 3]
       skin(live ? local : pos, ids, weights, matrices, positions)
@@ -52,29 +53,34 @@ function faces(indices: Uint32Array, keep: (v: number) => boolean) {
   return Uint32Array.from(list)
 }
 
-interface Reading { id: number; name: string; frame: number; level: number; pair: string; indent: number; pieces: Record<string, Exposure> }
+interface Reading { id: number; name: string; frame: number; level: number; pair: string; indent: number; shrink: number; fit?: Opening; pieces: Record<string, Exposure> }
 const pairs: Style[] = [true, false].flatMap(short => ([undefined, 'low', 'high'] as const).flatMap(sock =>
   (['plain', 'trainer', 'boot'] as const).map(shoe => ({ short, long: false, shoe, sock }))))
 
-// Exercise every piece on each body. Alternate bare and socked boots,
-// and include the bare trainer on the heavy ankle, where the heel showed.
-function regressionPairs(id: number) {
-  return pairs.flatMap(({ short, sock, shoe }, i) => {
-    if (!short) return []
-    if (shoe === 'plain') return sock === 'low' ? [i] : []
-    if (shoe === 'boot') return sock === (id === 1 ? 'high' : undefined) ? [i] : []
-    return sock === 'high' || (id === 9 && !sock) ? [i] : []
-  })
+// The full comparison has 18 outfits and over a hundred poses per wearer.
+// The regression needs just the combinations that expose distinct failures.
+const cases: Record<number, Record<string, string[]>> = {
+  0: {
+    'shorts/none/plain': ['stop180', 'walk150'],
+    'shorts/low/plain': ['walk126'],
+    'shorts/high/trainer': ['walk126', 'full120'],
+    'pants/none/boot': ['run180'],
+  },
+  1: { 'shorts/high/boot': ['walk126', 'full120'], 'shorts/none/boot': ['run162'] },
+  4: { 'shorts/none/plain': ['up180'], 'shorts/none/trainer': ['up180'] },
+  9: { 'shorts/none/trainer': ['up126', 'up144', 'run138', 'run180', 'full120'], 'shorts/high/trainer': ['walk126', 'full120'] },
 }
 
-export function inspectLegs(id: number, quick = false, styles = quick ? regressionPairs(id) : pairs.map((_, i) => i)) {
+export function inspectLegs(id: number, quick = false, styles = pairs.map((_, i) => i)) {
   const person = wearers[id], { body, measures, scale } = shapeWhole(data, base, plan, person)
-  const film = sockPoses(person, measures, quick), readings: Reading[] = []
+  const selected = quick ? cases[id] : undefined
+  const film = sockPoses(person, measures, selected && new Set(Object.values(selected).flat())), readings: Reading[] = []
   const legs = BONES.map(b => /^(thigh|calf|foot|ball)/.test(b))
   const shin = (v: number) => v < data.count && legs[body.skinIndex[v * 4]]
   for (const index of styles) {
     const style = pairs[index], { short, sock, shoe } = style
     const pair = [short ? 'shorts' : 'pants', sock ?? 'none', shoe].join('/')
+    if (selected && !selected[pair]) continue
     const pattern = design(style), worn = outfit(pattern, body, measures)
     const man = skinMesh(body, mark, measures, folds, scale, {}, levels.map(l => l.body), [], worn.hidden)
     const clothes = clothe(man, worn, body, measures, undefined, undefined, levels)
@@ -104,14 +110,17 @@ export function inspectLegs(id: number, quick = false, styles = quick ? regressi
             }) }
           } else panels[sock!] = { ...part, indices: faces(part.indices, v => v < pattern.layers!.sock!.anchors.length) }
         }
-        return { all, level, leg, panels }
+        const opening = panels.low ? 'low' : !sock && panels.trainer ? 'trainer' : undefined
+        const shrink = opening ? aboveRim(leg, parts[0].displayed, panels[opening], opening) : 0
+        return { all, level, leg, panels, shrink }
       })
       clothes.show(0)
       for (const { name, frame, pose } of film) {
+        if (selected && !selected[pair].includes(name + frame)) continue
         clothes.pose(pose, 0)
         const matrices = skinMatrices(worn.rest, forward(worn.rest, pose))
         for (const part of parts) part.move(matrices)
-        for (const { all, level, leg, panels } of views) {
+        for (const { all, level, leg, panels, shrink } of views) {
           const pieces: Record<string, Exposure> = {}
           for (const [key, panel] of Object.entries(panels)) {
             if (!panel.indices.length) throw new Error('Missing ' + key)
@@ -127,7 +136,8 @@ export function inspectLegs(id: number, quick = false, styles = quick ? regressi
             const front = (v: number) => l.trim[3 * v + 1] > 0.012 && l.trim[3 * v + 2] < 0.04
             indent = Math.max(0, ruler(cuff)({ ...cuff, indices: l.lists[1] }, front).mm)
           }
-          readings.push({ id, name, frame, level, pair, indent, pieces })
+          const fit = !sock ? opening(leg, panels[shoe], shoe, matrices) : undefined
+          readings.push({ id, name, frame, level, pair, indent, shrink, fit, pieces })
         }
       }
     } finally { clothes.dispose() }
