@@ -267,7 +267,11 @@ export function lapSupport(J: Vec3[]) {
   const slide = smooth(0.32, 1.86, flex * 0.85 + fold * 0.15)
   const lower = smooth(0.51, 1.22, fold * 0.81 + flex * 0.19)
   const ease = smooth(0.81, 1.075, flex) * smooth(1.18, 1.075, flex)
-  return { weight, reach: slide + 0.56 * slide * (1 - slide), drop: lower - 0.23 * lower * (1 - lower) - 0.028 * ease }
+  // Wide shorts can reach the hanging hem before the whole lap
+  // supports it. Both knees still have to lead the bend. A leaning
+  // torso or one foot on a stair cannot push the hem forward.
+  const brush = smooth(0.575, 0.625, lowerThigh / Math.max(0.25, fold))
+  return { weight, brush, reach: slide + 0.56 * slide * (1 - slide), drop: lower - 0.23 * lower * (1 - lower) - 0.028 * ease }
 }
 
 /** In a two-legged squat the lower panel follows a tangent to the lap.
@@ -303,9 +307,9 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     // the whole panel. Clear just those stitches, with both knees ahead.
     const forward = normalize(cross(axis, [0, 1, 0]))
     const ahead = Math.min(dot(sub(K, L), forward), dot(sub(Q, R), forward))
-    const brush = short ? smooth(0.02, 0.08, ahead) * smooth(-0.96, -0.87, lean) * smooth(-0.32, -0.46, lean) : 0
+    const brush = short ? lap.brush * smooth(0.02, 0.08, ahead) * smooth(-0.96, -0.87, lean) * smooth(-0.32, -0.46, lean) : 0
     const contact = Math.max(resting, brush)
-    const moving = sequence ? (short ? 1 : smooth(0.08, 0.60, weight)) * smooth(0.025, 0.105, ahead) * smooth(-0.92, -0.76, lean) * smooth(0.16, 0, lean) : 0
+    const moving = sequence ? (short ? lap.brush : smooth(0.08, 0.60, weight)) * smooth(0.025, 0.105, ahead) * smooth(-0.92, -0.76, lean) * smooth(0.16, 0, lean) : 0
     if (!weight && !contact && !moving) return
     if (!chest.length) return
     const project = (p: Float32Array, i: number, a: Vec3) => (p[i] - origin[0]) * a[0] + (p[i + 1] - origin[1]) * a[1] + (p[i + 2] - origin[2]) * a[2]
