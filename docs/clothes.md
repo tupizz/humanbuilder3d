@@ -48,7 +48,7 @@ Changing a cut sends a new fitting order to the worker.
 The reference body fixes the cuts and vertex order.
 The wearer's skin, joint positions and normals determine the shape.
 The shirt hangs over the waistband.
-In a deep bend the front hem settles along the thighs.
+With a turtleneck or shorts, both thighs can support the hem in a deep bend.
 Each trouser leg moves with its own thigh.
 The inner panels flatten as one ankle swings past the other shin.
 A moving plane between them leaves room for two hems where the thighs touch.
@@ -68,14 +68,15 @@ During a height drag the four extremes of each sole move the entire upper, inclu
 The exact refit reuses the materials for each slot.
 The pose buffer holds the fit before collar, hem and leg adjustments so these changes apply once per frame.
 
-The moving shirt follows the 60 Hz simulation clock in `People`.
-Both thighs must rise before the hem rests on them.
-A picture at 20 Hz spans three simulation ticks.
-The fitter visits the first two poses with their breath weights and sends only the last required fit to the garment meshes.
-A picture within the same tick can still move the bones.
-The clock retains up to two intermediate poses, for pictures at most three ticks (50 ms) apart.
-After a longer pause or a missed sequence outside the camera, the shirt starts from its fit on the current pose.
-An isolated pose used to train the clothing model always starts settled.
+The T-shirt with long trousers fits the current pose directly, regardless of shoes, socks or print.
+With a turtleneck or shorts, the front slides over the lap at the 60 Hz simulation rate.
+The slide stores its last fit relative to the pelvis, before the renderer applies any weight preview or learned blend.
+A learned or hanging pose ends that slide.
+At 20 Hz, each picture spans three ticks.
+Only a tick that requires a new fit needs the intermediate skin folds.
+Up to five ticks can contribute to one picture.
+After a longer stall, visible cloth takes a single bounded step.
+A return to view, a call to `place` or a pose without a clock starts settled.
 
 The shader computes stripes, plaid and color blocks from the dye and the dimensions of each panel.
 For long sleeves the upper arm carries its own print coordinates.
@@ -104,7 +105,7 @@ bash tools/clothes/baseline.sh
 node tools/clothes/measure.ts 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 out/final
 HEAD_TEST=1 node tools/clothes/measure.ts 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 out/head-final
 node tools/clothes/running.ts > out/pr/stride.csv
-node tools/clothes/cadence.ts 7 plain
+node tools/clothes/cadence.ts 7 both
 COMPARE=1 node tools/clothes/thigh.ts 78 both > out/contact.csv 2> out/cadence.csv
 node tools/clothes/report.ts out/final
 node tools/clothes/feet.ts
