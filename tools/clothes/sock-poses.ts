@@ -29,11 +29,12 @@ export function sockPoses(person: Person, measures: Measures, quick = false) {
     const m = start(), squat = name === 'half' || name === 'full'
     m.command(name === 'up' || name === 'down' ? { action: 'stairs', direction: name, count: 10 }
       : squat ? { action: 'crouch', depth: name === 'full' ? 1 : 0.5 } : { action: name })
-    const count = name === 'stop' ? 1 : quick ? 4 : 12
     for (let i = 1; i <= 180; i++) {
       m.advance(1 / 60)
-      const step = (squat ? 120 : 72) / count
-      if (squat ? i <= 120 && i % step === 0 : (180 - i) % step === 0 && i > 180 - step * count) sample(m, name, i)
+      // In the regression, check opposite strides and both depths of the bend.
+      const take = quick ? (squat ? i === 60 || i === 120 : i === 126 || i === 162)
+        : name === 'stop' ? i === 180 : squat ? i <= 120 && i % 10 === 0 : i > 108 && i % 6 === 0
+      if (take) sample(m, name, i)
     }
   }
   if (!quick) {

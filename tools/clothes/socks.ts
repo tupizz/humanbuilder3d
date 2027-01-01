@@ -56,7 +56,18 @@ interface Reading { id: number; name: string; frame: number; level: number; pair
 const pairs: Style[] = [true, false].flatMap(short => ([undefined, 'low', 'high'] as const).flatMap(sock =>
   (['plain', 'trainer', 'boot'] as const).map(shoe => ({ short, long: false, shoe, sock }))))
 
-export function inspectLegs(id: number, quick = false, styles = quick ? [7, 5, 1, 3, 8] : pairs.map((_, i) => i)) {
+// Exercise every piece on each body. Alternate bare and socked boots,
+// and include the bare trainer on the heavy ankle, where the heel showed.
+function regressionPairs(id: number) {
+  return pairs.flatMap(({ short, sock, shoe }, i) => {
+    if (!short) return []
+    if (shoe === 'plain') return sock === 'low' ? [i] : []
+    if (shoe === 'boot') return sock === (id === 1 ? 'high' : undefined) ? [i] : []
+    return sock === 'high' || (id === 9 && !sock) ? [i] : []
+  })
+}
+
+export function inspectLegs(id: number, quick = false, styles = quick ? regressionPairs(id) : pairs.map((_, i) => i)) {
   const person = wearers[id], { body, measures, scale } = shapeWhole(data, base, plan, person)
   const film = sockPoses(person, measures, quick), readings: Reading[] = []
   const legs = BONES.map(b => /^(thigh|calf|foot|ball)/.test(b))

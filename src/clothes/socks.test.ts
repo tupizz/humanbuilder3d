@@ -45,6 +45,7 @@ test('skin stays inside the lower layers during a stride and a deep bend', () =>
     const frames = inspectLegs(id, true)
     expect(new Set(frames.map(f => f.name))).toEqual(new Set(['walk', 'full']))
     expect(new Set(frames.map(f => f.level))).toEqual(new Set([0, 1, 2]))
+    expect(new Set(frames.flatMap(f => Object.keys(f.pieces)))).toEqual(new Set(['shorts', 'low', 'high', 'boot', 'trainer', 'plain']))
     for (const frame of frames) {
       for (const result of Object.values(frame.pieces)) {
         expect(Math.max(...result.area), JSON.stringify(frame)).toBe(0)
