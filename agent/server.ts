@@ -2,6 +2,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
 import { CharacterError, writeCharacter, type Character } from '../src/index.ts'
+import { SOCK_COLOR } from '../src/character/character.ts'
 import { capture, close, views } from './camera.ts'
 import { choices, create, edit, type Args } from './character.ts'
 import { filename, load, RequestError, save } from './files.ts'
@@ -9,7 +10,7 @@ import { filename, load, RequestError, save } from './files.ts'
 const fields = {
   name: { type: 'string' },
   person: { type: 'object', description: 'For example {"sex":0,"age":46,"height":1.62,"hair":{"style":"bob"}}. See options for every field.' },
-  clothes: { type: 'object', description: 'For example {"top":{"color":"#167584"}}.' },
+  clothes: { type: 'object', description: `For example {"top":{"color":"#167584"},"socks":{"piece":"ankle"}}. New socks default to ${SOCK_COLOR}.` },
   mood: { type: 'object', description: 'Expression name and optional strength from 0 to 1.' },
   move: { type: 'object', description: 'Movement name and its options, for example {"name":"walk","speed":1.2}.' },
 }
@@ -20,7 +21,7 @@ function tool(name: string, description: string, properties: Record<string, obje
 const tools = [
   tool('options', 'List the fields, units, ranges and accepted names for create and change. Send just the fields you want to create or change.'),
   tool('create', 'Create a new person each time. Omit person.seed for a fresh seed or supply it to reproduce a character.', fields),
-  tool('change', 'Keep the same person and change only the given fields. Clear name, mood or move with null.',
+  tool('change', 'Keep the same person and change only the given fields. Set name, mood, move, clothes.socks or a pattern such as clothes.top.pattern to null to remove it. Keep top, bottom and shoes.',
     { ...fields, name: { type: ['string', 'null'] }, mood: { ...fields.mood, type: ['object', 'null'] }, move: { ...fields.move, type: ['object', 'null'] } }),
   tool('photo', 'Return a PNG of the current character. A pose previews a move at the given time without changing the sheet.', {
     view: { type: 'string', enum: views, default: 'body' }, move: fields.move,

@@ -232,3 +232,41 @@ test('changing sex and weight together honors both the new and explicit fat patt
   assert.equal(custom.person.fatPattern, 0)
   assert(Math.abs(weigh(personOf(custom)) - 65) < 1e-6)
 })
+
+test('change can take off socks and clear patterns without resetting the outfit', async (t) => {
+  const { ok, error } = await session(t)
+  const first = character(await ok('create', teacher))
+  const socks = { piece: 'knee', color: '#274563', pattern: 'blocks' }
+  const dressed = character(await ok('change', { clothes: { socks, top: { pattern: 'stripes' } } }))
+  assert.deepEqual(dressed.clothes.socks, socks)
+  assert.equal(dressed.clothes.top.pattern, 'stripes')
+  for (const place of ['top', 'bottom', 'shoes']) {
+    await error(new RegExp('clothes.' + place), 'change', { clothes: { [place]: null, socks: null } })
+  }
+  await error(/clothes/, 'change', { clothes: null })
+  await error(/color/, 'change', { clothes: { top: { pattern: null }, socks: { color: null } } })
+  assert.deepEqual(character(await ok('change')), dressed)
+  const plain = character(await ok('change', { clothes: { top: { pattern: null }, socks: { pattern: null } } }))
+  assert.deepEqual(plain, { ...first, clothes: { ...first.clothes, socks: { piece: 'knee', color: socks.color } } })
+  assert.deepEqual(character(await ok('change', { clothes: { socks: null } })), first)
+})
+
+test('change removes socks on their own', async (t) => {
+  const { ok } = await session(t)
+  const first = character(await ok('create', { ...teacher, clothes: { top: { pattern: 'plaid' } } }))
+  await ok('change', { clothes: { socks: { piece: 'ankle', color: '#334455' } } })
+  assert.deepEqual(character(await ok('change', { clothes: { socks: null } })), first)
+})
+
+test('new socks use the library color and a new length keeps an explicit color', async (t) => {
+  const { ok } = await session(t)
+  const socks = { piece: 'ankle' } as const
+  const drawn = createCharacter({ ...teacher, clothes: { socks } })
+  assert.equal(drawn.clothes.socks?.color, '#edeae1')
+  assert.deepEqual(character(await ok('create', { ...teacher, clothes: { socks } })), drawn)
+  await ok('create', teacher)
+  assert.deepEqual(character(await ok('change', { clothes: { socks } })), drawn)
+  await ok('change', { clothes: { socks: { color: '#cc5544' } } })
+  const longer = character(await ok('change', { clothes: { socks: { piece: 'knee' } } }))
+  assert.deepEqual(longer.clothes.socks, { piece: 'knee', color: '#cc5544' })
+})

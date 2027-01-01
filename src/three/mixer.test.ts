@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { figure, FOLDS } from '../../tools/preview/subjects/learned.ts'
+import * as folds from '../body/folds.ts'
 import type { Angles } from '../body/joints.ts'
 import { forward, skinMatrices } from '../body/pose.ts'
 import { grounded, POSES } from '../body/poses.ts'
@@ -7,6 +8,23 @@ import { bone, BONES } from '../body/skeleton.ts'
 import { vertexNormals } from '../person/part.ts'
 import { fromQuery } from '../person/url.ts'
 import { mixer } from './mixer.ts'
+import { createCharacter } from '../index.ts'
+import { unseen } from './testing.ts'
+
+// A high collar hides enough skin that one ring of neighbors can exceed the allowance
+// for sharing folds. The same cut on the same body must still share its packed data.
+test('two people in identical turtlenecks use one division of the folds', async () => {
+  const people = await unseen(), split = vi.spyOn(folds, 'parted')
+  try {
+    const dressed = createCharacter({ person: { seed: 7 }, clothes: { top: { piece: 'turtleneck' } } })
+    await people.add(dressed)
+    await people.add(dressed)
+    expect(split).toHaveBeenCalledTimes(1)
+  } finally {
+    split.mockRestore()
+    people.dispose()
+  }
+})
 
 const d = Math.PI / 180
 const PEOPLE = { shorts: 's=7', lean: 's=1&sx=1&a=28&h=1.78&f=0.1&m=21', muscular: 's=15&sx=1&a=35&h=1.74&f=0.13&m=24', heavy: 's=1&sx=1&a=45&h=1.72&f=0.38&m=22', old: 's=7&sx=1&a=78&h=1.70&f=0.24&m=18', 'lean woman': 's=4&sx=0&a=25&h=1.68&f=0.18&m=15.5', 'heavy woman': 's=16&sx=0&a=50&h=1.62&f=0.44&m=18.5' }

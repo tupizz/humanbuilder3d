@@ -3,7 +3,7 @@ import { MOODS } from '../head/moods.ts'
 import type { FaceControl } from '../head/shape.ts'
 import { describe } from '../human/fields.ts'
 import { limits, ORIGIN_KEYS, POSTURE_KEYS, PROPORTION_KEYS, SKIN_KEYS, type Range } from '../person/person.ts'
-import { COVERED, MOVES, PIECES } from './lists.ts'
+import { COVERED, MOVES, PATTERNS, PIECES } from './lists.ts'
 
 export type Rule = { about: string } & (
   | { is: 'number'; range: Range; unit?: string; whole?: true; /** the range is that of this sex */ of?: 'height' | 'fat' | 'muscle' }
@@ -65,7 +65,10 @@ const person = fields('The whole person, with nothing left to be drawn.', {
 
 const places = Object.entries(PIECES) as [string, Record<string, string>][], ABOUT: Record<string, string> = { top: 'On the trunk.', over: 'Over the top.', bottom: 'From the hips down.', socks: 'On the feet, inside the shoes.', shoes: 'On the feet.' }
 const clothes = fields('One garment for each place of the body.',
-  Object.fromEntries(places.filter(([, pieces]) => Object.keys(pieces).length).map(([place, pieces]) => [place, { is: 'kinds', by: 'piece', about: ABOUT[place], kinds: Object.fromEntries(Object.entries(pieces).map(([name, about]) => [name, fields(about, { color: { is: 'color', about: 'Its color.' } })])) } satisfies Rule])),
+  Object.fromEntries(places.filter(([, pieces]) => Object.keys(pieces).length).map(([place, pieces]) => [place, { is: 'kinds', by: 'piece', about: ABOUT[place], kinds: Object.fromEntries(Object.entries(pieces).map(([name, about]) => [name, fields(about, {
+    color: { is: 'color', about: 'Its color.' },
+    pattern: { is: 'name', names: PATTERNS, about: 'The pattern on the cloth. Plain when omitted.' },
+  }, ['pattern'])])) } satisfies Rule])),
   places.map(([place]) => place).filter((place) => !(COVERED as readonly string[]).includes(place)),
   { hints: Object.fromEntries(places.filter(([, pieces]) => !Object.keys(pieces).length).map(([place]) => [place, 'There is no garment for this place yet.'])) })
 

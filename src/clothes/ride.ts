@@ -1,4 +1,5 @@
 /** Cloth over a body that moves: it may leave the skin it was cut from a little, never enter it. */
+import { fair } from './edges.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
 import type { Vec3 } from '../person/vec.ts'
@@ -144,6 +145,7 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
   }
   /** Turns the hems in again, once every vertex has found its place. */
   const finish = (posed: Float32Array) => {
+    if (g.hems) for (const ring of g.hems) fair(posed, ring)
     const way = vertexNormals(posed.subarray(0, n * 3), outer)
     // where the cloth is pressed together its edges keep to one direction
     for (let round = 0; round < 6; round++) for (const v of pressed) {
@@ -359,7 +361,7 @@ export function* gathered(g: Garment, by: Float32Array): Generator<void, (posed:
       const cost = Math.hypot(...e.map((c, k) => c - s * u[k] - r * w[k])) + Math.max(0, -s, -r, s + r - 1)
       if (cost < best) (best = cost), (found = [[a / 3, 1 - s - r], [b / 3, s], [c / 3, r]])
     }
-    onto.push(found)
+    onto.push(found.length ? found : [[v, 1]])
   }
   yield
   const from = flat(onto), to = new Float32Array(moved.length * 3)

@@ -100,6 +100,7 @@ One row per source. Each session adds its own rows.
 | `src/motion/real/data/steps.json` | CMU | the same |
 | `src/motion/real/data/acts.json` | CMU | the same |
 | `tools/base-movimento/data/band-run.json` | CMU; used by a test, not in the package | the same |
+| `src/clothes/front.i16.gz` | `tools/clothes/waist.ts` measures clothing cut from the MHR 1.2.2 mesh in poses from CMU (`acts.json`) and our own `POSES.squat`. `tools/clothes/front.ts` packs the coordinates for the waist test. | Apache 2.0 for the mesh (`docs/licences/mhr.txt`), CMU for the motion (`src/motion/real/data/LICENSE-CMU.txt`) |
 | `src/motion/real/data/gait.json` | Van Criekinge, and Lencioni for other speeds | CC0 |
 | `tools/base-movimento/data/band-walk.json` | Van Criekinge and Lencioni; used by a test, not in the package | CC0 |
 | `src/motion/real/data/stairs.json` | Lencioni | CC0 |

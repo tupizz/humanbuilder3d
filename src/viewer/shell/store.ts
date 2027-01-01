@@ -46,7 +46,12 @@ export function createStore(): PersonStore {
   const link = (): string => {
     const { person, name, clothes, mood, move } = shown
     try {
-      return toLink(createCharacter({ person, name, mood, move, ...(clothes && { clothes: { top: { color: clothes.shirt }, bottom: { color: clothes.trousers }, shoes: { color: clothes.shoes } } }) }))
+      return toLink(createCharacter({ person, name, mood, move, ...(clothes && { clothes: {
+        ...clothes.pieces,
+        top: { ...clothes.pieces?.top, color: clothes.shirt },
+        bottom: { ...clothes.pieces?.bottom, color: clothes.trousers },
+        shoes: { ...clothes.pieces?.shoes, color: clothes.shoes },
+      } }) }))
     } catch {
       // an old address may hold values that no character may have, and goes on as it was
       return String(new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(toQuery(person))), ...(mood && { mood: mood.name, force: String(mood.strength) }), ...(move && { do: move.name }) }))

@@ -1,0 +1,20 @@
+import { spawnSync } from 'node:child_process'
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+
+test('the package build rejects compressed data without a source', () => {
+  // Remove a single credit in a disposable checkout, leaving the real table intact.
+  const root = join(import.meta.dirname, '../..'), copy = mkdtempSync(join(tmpdir(), 'credits-'))
+  try {
+    for (const file of ['src', 'docs', 'node_modules', 'tsconfig.json', 'package.json', 'README.md', 'LICENSE', 'NOTICE'])
+      symlinkSync(join(root, file), join(copy, file))
+    cpSync(import.meta.dirname, join(copy, 'tools/library'), { recursive: true, filter: path => !path.endsWith('/try') })
+    const file = 'src/clothes/front.i16.gz'
+    writeFileSync(join(copy, 'THIRD_PARTY.md'), readFileSync(join(root, 'THIRD_PARTY.md'), 'utf8').replace(file, ''))
+    const built = spawnSync(process.execPath, ['tools/library/build.ts'], { cwd: copy, encoding: 'utf8' })
+    expect(built.status).not.toBe(0)
+    expect(built.stderr).toContain(`THIRD_PARTY.md does not say where ${file} comes from`)
+  } finally { rmSync(copy, { recursive: true, force: true }) }
+}, 120_000)

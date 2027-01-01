@@ -1,6 +1,6 @@
 /** One person moving, without anything that draws: orders in, a pose out. The clock runs in sixtieths of a second. */
 import { EASE as OVER, easing, liftOf } from '../body/ease.ts'
-import { forward, type Pose } from '../body/pose.ts'
+import { copied, forward, type Pose } from '../body/pose.ts'
 import { inverse, mul, rotate, ry } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
 import { shared } from '../motion/files.ts'
@@ -15,6 +15,14 @@ import { createRng } from '../person/rng.ts'
 import type { Action, Actions, Flight, Held, Job, Load, Spot, Target, Vec3 } from './act.ts'
 
 export const TICK = 1 / 60
+
+/** Animation samples since the last picture. Keep only short gaps.
+ * A consumer that missed a whole picture can also tell by the tick number. */
+export interface SampledPose extends Pose {
+  tick: number
+  earlier?: { pose: Pose; breath: number }[]
+}
+
 const HEAD = bone('head'), PELVIS = bone('pelvis'), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const TAKES: Record<Action, readonly string[]> = { wave: ['width', 'side', 'speed'], talk: ['turn'], point: ['to'], walk: ['to', 'heading', 'speed'], run: ['to', 'heading', 'speed'], turn: ['to'], crouch: ['depth'], stairs: ['direction', 'riser', 'count'], take: ['thing', 'to', 'side'], put: [], stop: [] }
 const PLACES: readonly Taken[] = ['belly', 'shoulder', 'hand']
@@ -89,6 +97,9 @@ export class Mind {
   private lay?: Lies
   private lies?: Lies
   private share = 1
+  private tickNumber = 0
+  private pending = 0
+  private earlier: SampledPose['earlier']
   private readonly between: Pose = { rotations: [], translation: [0, 0, 0] }
   /** on their way from how their body before this one stood, and how much of that is left */
   private over?: { from: ReturnType<typeof easing>; left: number }
@@ -127,6 +138,8 @@ export class Mind {
     this.mover = move(createRig(this.measures), this.person, this.from, time)
     this.mover.wear(this.worn)
     this.before = this.now = this.mover.advance(0)
+    this.tickNumber = this.pending = 0
+    this.earlier = undefined
     // the pose begins with the feet a little before its origin
     const [x, , z] = this.at
     this.origin = [this.origin[0] + at[0] - x, at[1], this.origin[2] + at[2] - z]
@@ -385,6 +398,13 @@ export class Mind {
   }
 
   tick(): void {
+    // At share zero a picture shows the previous simulation frame.
+    // Preserve it only when another tick arrives before the picture.
+    this.tickNumber++
+    // At most 50 ms of cloth work per picture. After a longer gap
+    // a visible shirt starts settled, just like one returning to view.
+    if (++this.pending > 3) this.earlier = undefined
+    else if (this.pending > 1) (this.earlier ??= []).push({ pose: copied(this.before.pose), breath: this.before.breath / 2 })
     this.job?.follow?.()
     this.breath = (this.breath + TICK * this.pace) % 1
     if (this.over && (this.over.left -= TICK / OVER) <= 0) this.over = undefined
@@ -396,7 +416,7 @@ export class Mind {
   }
 
   /** The pose between the last two ticks, and how far the chest is raised. Mostly the same object every time. */
-  pose(share: number): { pose: Pose; breath: number } {
+  pose(share: number): { pose: SampledPose; breath: number } {
     const a = this.before.pose, b = this.now.pose, out = this.between
     this.share = share
     b.rotations.forEach((q, i) => {
@@ -408,7 +428,10 @@ export class Mind {
     for (let k = 0; k < 3; k++) out.translation[k] = a.translation[k] * (1 - share) + b.translation[k] * share
     // each shape is a whole breath in, and the person was made half way
     const { over } = this, pose = over ? over.from(out, Math.min(1, over.left + ((1 - share) * TICK) / OVER)) : out
-    return { pose, breath: (this.before.breath * (1 - share) + this.now.breath * share) / 2 }
+    const sampled = Object.assign(pose, { tick: this.tickNumber, earlier: this.earlier })
+    this.pending = 0
+    this.earlier = undefined
+    return { pose: sampled, breath: (this.before.breath * (1 - share) + this.now.breath * share) / 2 }
   }
 
   end(): void { this.job?.end('interrupted') }

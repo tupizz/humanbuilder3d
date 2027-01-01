@@ -220,15 +220,17 @@ This is a whole file:
 
 ### The clothes
 
-Each place of the body takes one garment, with `piece` and `color`.
+Each slot takes one garment with a `piece` and a `color`.
+For a print, set `pattern` to one of `stripes`, `plaid`, `blocks`.
+Omit it for a solid color.
 
 | Place | Garments | May be left out |
 | --- | --- | --- |
-| `top` | `tshirt`: A T-shirt. |  |
+| `top` | `tshirt`: A T-shirt. `turtleneck`: A folded collar and long sleeves. |  |
 | `over` | none yet | yes |
-| `bottom` | `trousers`: Long trousers. |  |
-| `socks` | none yet | yes |
-| `shoes` | `shoes`: Closed shoes. |  |
+| `bottom` | `trousers`: Long trousers. `shorts`: Shorts ending above the knee. |  |
+| `socks` | `ankle`: Ankle socks. `knee`: Socks ending below the knee. | yes |
+| `shoes` | `shoes`: Closed shoes. `sneakers`: Low lace-up sneakers. `boots`: Lace-up boots. |  |
 
 ### The mood
 
@@ -282,7 +284,7 @@ For a file with three mistakes, `message` is:
 This character has 3 problems:
 - person.age is 12, outside 18 to 90 years.
 - person.hair.style is "bobb", and there is no such name. Did you mean "bob"? It takes bald, buzz, crewcut, crop, brushed, sidepart, slickback, quiff, curlytop, coilfade, pixie, bixie, curlycrop, coils, curtains, flow, bob, frenchbob, lob, shag, rounded, afro, bigafro, long, layers, longbangs, wolf, ponytail, hightail, bun, puff, boxbraids, cornrows, locs, twists.
-- clothes.top.piece is "jacket", and there is no such piece. It takes tshirt. A newer humanbuilder3d may know more.
+- clothes.top.piece is "jacket", and there is no such piece. It takes tshirt, turtleneck. A newer humanbuilder3d may know more.
 ```
 
 Each problem has `path`, `got`, `message` and, where there is a list of names, `accepts` and `nearest`.

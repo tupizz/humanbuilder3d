@@ -1,4 +1,6 @@
 /** The one place where every tab asks for whole people. The workers stay, with the files they have opened. */
+import type { CharacterClothes } from '../../character/character.ts'
+import { orderFor, type Order } from '../../clothes/style.ts'
 import { hairSpec } from '../../hair/spec.ts'
 import type { Moves } from '../../clothes/moves.ts'
 import type { Person } from '../../person/person.ts'
@@ -36,7 +38,7 @@ export function follow(tell: (share: number) => void, fail: (why: Error) => void
 export const prepare = (): void => void (shop ??= open())
 
 /** Somebody new; how their lids and then their clothes move comes later. */
-export const make = (person: Person, later: { lids(lids: Lids): void; moves(moves: Moves): void; untaught(): void }, how?: Making) => {
+export const make = (person: Order, later: { lids(lids: Lids): void; moves(moves: Moves): void; untaught(): void }, how?: Making) => {
   const order = (shop ??= open()).make(person, later, how)
   order.built.catch(lose)
   return order
@@ -48,9 +50,9 @@ const REST = 140, LATER = 400
 /** What the face of somebody needs to move: asked for with the first expression. */
 export const feel = (person: Person, at: Placed): ReturnType<Workshop['feel']> => (shop ??= open()).feel(person, at)
 
-let next = (): Person[] => []
+let next = (): Order[] => []
 /** Who may be asked for after the one on the stage: they are made ready while nobody waits. */
-export const expect = (people: () => Person[]): void => void (next = people)
+export const expect = (people: () => Order[]): void => void (next = people)
 let soon = 0
 const callNext = () => {
   clearTimeout(soon)
@@ -72,8 +74,8 @@ interface Told {
  * For a tab with one person. A finger on a control gets an answer at once, in the hair and clothes that are there;
  * when it rests the exact person takes that place in one picture. What was made for an older wish is thrown away.
  */
-export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(person: Person): void; stop(shown?: Figure): void } {
-  let wished: Person | undefined, since = 0, shown: Person | undefined, making: Person | undefined, following = false, rest = 0, stopped = false, forget = () => {}, whole: Built | undefined, settled = false, holding = 0, giveUp = () => {}
+export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(person: Person, pieces?: CharacterClothes): void; stop(shown?: Figure): void } {
+  let wished: Order | undefined, since = 0, shown: Order | undefined, making: Order | undefined, following = false, rest = 0, stopped = false, forget = () => {}, whole: Built | undefined, settled = false, holding = 0, giveUp = () => {}
   /** What the finger goes on from is sent once the picture is out, or before the first question about it. */
   const hold = () => {
     if (holding) shop?.hold(whole!)
@@ -134,7 +136,9 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
   }
   better = () => { if (!stopped && !following && wished && wished !== shown && wished.seed === shown?.seed) void follow(wished) }
   return {
-    ask(person) {
+    ask(body, pieces) {
+      // The same order keys the bench, the exact build and the fitting worker.
+      const person = orderFor(body, pieces)
       wished = person
       since = performance.now()
       clearTimeout(rest)

@@ -5,6 +5,8 @@ import type { Placed, WornMouth } from '../person/whole.ts'
 import type { Ends, Near } from '../worker/near.ts'
 import type { Mips } from '../hair/atlas.ts'
 import type { Answer, Asked, Fixed, Hung, Lap, Lids, Made } from '../worker/people.ts'
+import { loadClothLevels } from '../clothes/levels.ts'
+import type { Order as Dressed } from '../clothes/style.ts'
 import type { Moves } from '../clothes/moves.ts'
 import type { Onto } from '../levels/thin.ts'
 import { shared } from '../motion/files.ts'
@@ -35,7 +37,7 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   const fittings = new Map<string, { id: number; ends?: Ends }>()
   const familyOf = (person: Person) => JSON.stringify({ ...person, fat: 0, muscle: 0, hair: 0 })
   /** `now`: a finger is waiting for them. `expected`: they are for somebody who may come */
-  const fit = (person: Person, { now, expected }: { now?: boolean; expected?: boolean } = {}) => {
+  const fit = (person: Dressed, { now, expected }: { now?: boolean; expected?: boolean } = {}) => {
     const of = familyOf(person), had = fittings.get(of) ?? { id: ++last }
     if (!had.ends) send({ fit: person, id: had.id, now, expected })
     fittings.delete(of)
@@ -117,7 +119,7 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     if ('made' in data) {
       const { outfit, whole: { paint } } = data.made
       // said now: such clothes would stop the picture as soon as somebody crouches, and skin without its bend cannot be drawn
-      if ((outfit && !outfit.shirt.from.start) || !paint.body.bend) return fail('worker.js comes from another version of humanbuilder3d than this page. Copy dist/worker.js and dist/data again, or empty the cache.')
+      if ((outfit && (!outfit.shirt.from.start || !outfit.layers)) || !paint.body.bend) return fail('worker.js comes from another version of humanbuilder3d than this page. Copy dist/worker.js and dist/data again, or empty the cache.')
       if (!thinned) {
         thinned = true
         console.warn('humanbuilder3d: worker.js comes from an older version, so people far away are drawn as heavy as those close by. Copy dist/worker.js and dist/data again, or empty the cache.')
@@ -163,14 +165,16 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     /** The curves everybody of this workshop moves by. Without a `base` the whole page has one copy. */
     movement: placed ? curves(placed) : shared(),
     /** `hung`, `lids` and `moves` come later, one after the other, and at last `built.lap`. Forgetting stops them. Whoever is only `expected` comes after all that somebody waits for, until they are `wanted`, and again once they are not. */
-    make(person: Person, later: Pick<Wait, 'hung' | 'lids' | 'moves' | 'untaught'>, { painted, expected, sooner }: Making = {}): Order {
+    make(person: Dressed, later: Pick<Wait, 'hung' | 'lids' | 'moves' | 'untaught'>, { painted, expected, sooner }: Making = {}): Order {
       const id = ++last
       const made = new Promise<Made>((yes, no) => {
         if (broken) return no(broken)
         waiting.set(id, { made: yes, failed: no, lap: (lap) => void built.then((one) => (one.lap = lap)), ...later })
         send({ make: person, id, painted, expected, sooner })
       })
-      const built: Promise<Built> = Promise.all([made, fixed, atlas, levels]).then(([one, all, atlas, levels]) => ({ ...one, ...all, atlas, levels }))
+      const { cut } = person
+      const extra = !painted && (cut?.long || cut?.short || cut?.sock) ? loadClothLevels() : undefined
+      const built: Promise<Built> = Promise.all([made, fixed, atlas, levels, extra]).then(([one, all, atlas, levels]) => ({ ...one, ...all, atlas, levels }))
       return {
         built,
         forget: () => void (waiting.delete(id) && send({ forget: id })),
@@ -198,7 +202,7 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
       sure = 1
     },
     /** Makes the light and the heavy clothes of somebody who may come and be changed, once nobody waits. */
-    fit: (person: Person): void => void fit(person, { expected: true }),
+    fit: (person: Dressed): void => void fit(person, { expected: true }),
     /** Whether `near` answers at once. */
     get follows(): boolean { return !!second?.ready && !!held },
     /** The body and face of `person` in the hair and clothes of the one that is held, a few hundredths of a second from now; ask for the next when this one is there. With `more` the next one about the same person is better. */

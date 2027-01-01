@@ -71,7 +71,7 @@ function unbent(g: Garment, posed: Float32Array, matrices: Float64Array, out: Fl
 }
 
 /** The normals that the bones will turn into those of the cloth as it lies: mixed bones squeeze it in a deep bend, so its own normals without them would be wrong. With a `part` only its vertices get one, the same as without. */
-export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array, part?: Part) => void {
+export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array, part?: Part) => Float32Array {
   const posed = new Float32Array(g.positions.length), normals = new Float32Array(posed.length), m = new Float64Array(posed.length * 4), all = every(posed.length / 3), whole: Part = { drawn: all, faces: Uint32Array.from(g.indices), read: all }
   return (cloth, matrices, out, { drawn, faces, read } = whole) => {
     mixed(g, read, matrices, m)
@@ -94,20 +94,22 @@ export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array
       const v = drawn[i] * 3, at = v * 4, x = normals[v], y = normals[v + 1], z = normals[v + 2], l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
       back(m, at, l * x, l * y, l * z, out, v)
     }
+    return posed
   }
 }
 
 /** Fits the clothes to a pose whose folds moved the skin at rest by `offset`; the answer is still without the bones. */
-export function fitter(worn: Outfit, joined: JoinedPerson, measures: Measures, fit = wearing(worn, joined)): (pose: Pose, offset: Float32Array) => Float32Array {
+export function fitter(worn: Outfit, joined: JoinedPerson, measures: Measures, fit = wearing(worn, joined)): (pose: Pose, offset: Float32Array, reset?: boolean) => Float32Array {
   const rest = measures.rest as Vec3[], count = joined.positions.length, first = worn.shirt.positions.length
   const bent = new Float32Array(count), skinned = new Float32Array(count), normals = new Float32Array(count), out = new Float32Array(first + worn.trousers.positions.length)
-  return (pose, offset) => {
+  return (pose, offset, reset) => {
     const world = forward(rest, pose), matrices = skinMatrices(rest, world)
     for (let i = 0; i < count; i++) bent[i] = joined.positions[i] + offset[i]
     skin(bent, joined.skinIndex, joined.skinWeight, matrices, skinned)
     vertexNormals(skinned, joined.indices, normals)
-    const q = fit(skinned, normals, offset, matrices, world)
-    unbent(worn.shirt, q.shirt, matrices, out.subarray(0, first))
+    const shirt = out.subarray(0, first)
+    const q = fit(skinned, normals, offset, matrices, world, shirt, reset)
+    unbent(worn.shirt, q.shirt, matrices, shirt)
     unbent(worn.trousers, q.trousers, matrices, out.subarray(first))
     return out
   }
