@@ -14,8 +14,10 @@ export interface Studio {
   controls: OrbitControls
   /** Calls `update` before every picture with the time in milliseconds, and returns what takes it out again. */
   onFrame(update: (ms: number) => void): () => void
-  /** Points the camera at a place and shows this many meters of the world from top to bottom. Once the visitor has touched the camera, `look` keeps their angle and ignores the degrees. */
-  look(at: readonly [number, number, number], height: number, degrees?: number): void
+  /** Points the camera at a place and shows this many meters of the world from top to bottom. The minimum width defaults to half the height. Once the visitor has touched the camera, `look` keeps their angle and ignores the degrees. */
+  look(at: readonly [number, number, number], height: number, degrees?: number, width?: number): void
+  /** @internal Follow the editor frame without resetting the orbit, visitor zoom or lighting. */
+  follow(at: readonly [number, number, number], height: number, width?: number, moving?: boolean): void
   /** Stops drawing and gives back what the studio made. People and whatever else you added are yours to dispose of, before this. */
   dispose(): void
 }
@@ -28,10 +30,11 @@ export async function createStudio(canvas: HTMLCanvasElement, { forceWebGL }: St
   return {
     renderer, scene, camera, controls,
     onFrame: (update) => stage.onFrame((time) => update(time * 1000)),
-    look(at, height, degrees) {
+    look(at, height, degrees, width) {
       stage.reframe()
-      stage.look([...at], height, degrees)
+      stage.look([...at], height, degrees, width)
     },
+    follow: stage.follow,
     dispose: () => stage.dispose(),
   }
 }
