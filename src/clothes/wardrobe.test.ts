@@ -16,7 +16,7 @@ const assortment = () => createCharacter({ person, clothes: {
 
 test('a patterned outfit survives a file and an address and rejects unknown patterns', () => {
   const c = assortment()
-  expect(c.version).toBe(1)
+  expect(c.version).toBe(2)
   expect(c.clothes.socks?.color).toBe('#ffeebb')
   expect(fromLink(toLink(readCharacter(writeCharacter(c))))).toEqual(c)
   expect(() => readCharacter(writeCharacter(c).replace('plaid', 'url(x)'))).toThrow(CharacterError)

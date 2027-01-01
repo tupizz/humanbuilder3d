@@ -32,17 +32,18 @@ function height(one: ReturnType<typeof grow>, region: 'top' | 'sides' | 'back') 
   }
   return mean([...cells.values()])
 }
-/** how often a lock turns from one side to the other on its way, and how far it goes aside, mm */
+/** how often a lock turns from one side to the other in ten centimetres of its way, and how far it goes aside, mm */
 function waves(strands: Strand[]) {
   const turns: number[] = [], wide: number[] = []
   for (const { points: P } of locks(strands).filter((s) => s.points.length > 30)) {
-    let last = 0, count = 0, far = 0
+    let last = 0, count = 0, far = 0, long = 0
+    for (let i = 3; i < P.length; i += 3) long += Math.hypot(P[i] - P[i - 3], P[i + 1] - P[i - 2], P[i + 2] - P[i - 1])
     for (let i = 6; i + 6 < P.length; i += 3) {
       const a = P[i] - (P[i - 6] + P[i + 6]) / 2, b = P[i + 2] - (P[i - 4] + P[i + 8]) / 2, off = Math.abs(a) > Math.abs(b) ? a : b
       far += Math.hypot(a, b) * 1000
       if (Math.abs(off) > 0.0004 && Math.sign(off) !== last) (count += last ? 1 : 0), (last = Math.sign(off))
     }
-    turns.push(count / (P.length / 3)), wide.push(far / (P.length / 3))
+    turns.push(count / long / 10), wide.push(far / (P.length / 3))
   }
   return { turns: mean(turns), wide: mean(wide) }
 }
