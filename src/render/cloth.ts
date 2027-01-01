@@ -599,7 +599,10 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       // on a body that was reshaped the shift is what makes them fit, and it stays
       const reshaped = base !== lay
       if (laid && !reshaped) start = laid.slice()
-      stood = borrowed || reshaped ? undefined : last?.pose
+      // When the new shorts finish learning, release the carried fit
+      // with the pose, just as on the first body. A timer would move
+      // both pieces even with the animation paused.
+      stood = reshaped || (borrowed && !split) ? undefined : last?.pose
       borrowed = false
       hung = undefined
       learn(moves)
