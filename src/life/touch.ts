@@ -258,6 +258,8 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const digits = (closed: number[], fist: number, share = 1): Arm => Object.fromEntries(DIGITS.map((d, i) => [d, share * (closed[i] - fist)]))
 /** how far on its way a hand that goes to an elbow or leaves it is open for it: closing any nearer, its thumb goes through the forearm */
 const OPEN = 0.5
+/** how far a finger closes or opens in a second at most, in fists: a whole one takes a hand a fifth of a second */
+const SHUTS = 4.5
 /** how much of their bend fingers hooked round an elbow lose halfway there, to take it and to let go of it */
 const STRAIGHTENS = 0.6
 const opening = (open: number[], share = 1): Arm => Object.fromEntries(DIGITS.map((d, i) => [d, -share * open[i]]))
@@ -911,6 +913,16 @@ export class Touch {
     return Object.fromEntries([...Object.entries(this.flat), ...DIGITS.map((d, k) => [d, (this.flat[d] ?? 0) + fist + more[k]] as const)].map(([k, v]) => [k, v * share]))
   }
 
+  /** how closed each digit of either hand was last */
+  private shut: number[][] = []
+
+  /** An arm whose digits get there no faster than digits close. */
+  private shutting(arm: Arm, i: number, tick: number): Arm {
+    const was = this.shut[i], fist = arm.fist ?? 0, wanted = DIGITS.map((d) => fist + (arm[d] ?? 0)), now = was ? wanted.map((v, k) => clamp(v, was[k] - SHUTS * tick, was[k] + SHUTS * tick)) : wanted
+    this.shut[i] = now
+    return now.every((v, k) => v === wanted[k]) ? arm : { ...arm, ...Object.fromEntries(DIGITS.map((d, k) => [d, now[k] - fist])) }
+  }
+
   /** What the round forms have to say between trunk and hand. */
   private lie(hold: Hold, i: number): number {
     const own = hold[SIDES[i]], top = hold.over === SIDES[i]
@@ -984,6 +996,7 @@ export class Touch {
     this.rested = FINDING
     this.last = undefined
     this.waits.fill(false)
+    this.shut = []
     this.taken = undefined
   }
 
@@ -1260,7 +1273,7 @@ export class Touch {
     this.hold = { l: { ...hold.l }, r: { ...hold.r }, over: hold.over }
     this.unfolding = clamp(this.unfolding + (folded < this.folded ? tick : -tick) / UNFOLDS, 0, 1)
     this.folded = folded
-    const wish = this.wish(numbers(l, r), hold), shown = (q: number[], scene: Scene) => ({ l: { ...l, ...armOf(q, 0), ...this.digits(scene, q, 0) }, r: { ...r, ...armOf(q, N), ...this.digits(scene, q, 1) } })
+    const wish = this.wish(numbers(l, r), hold), shown = (q: number[], scene: Scene) => ({ l: this.shutting({ ...l, ...armOf(q, 0), ...this.digits(scene, q, 0) }, 0, tick), r: this.shutting({ ...r, ...armOf(q, N), ...this.digits(scene, q, 1) }, 1, tick) })
     this.tick++
     this.since += tick
     const turn = this.tick % (this.rested > FINDING && !changes && !this.stirs ? CALMLY : EVERY)
