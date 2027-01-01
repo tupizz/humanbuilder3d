@@ -1,9 +1,10 @@
 /** Sock cuts are shared. A boot worn against bare skin covers a different part of each shin. */
 import { LAST_SHAPE, level, SHOE_VERTICES } from '../body/shoe.ts'
+import type { Vec3 } from '../person/vec.ts'
 import { cut, rings, whole, type Pattern } from './cut.ts'
 import { at, sew, smooth, under, type Body } from './drape.ts'
 import { fair, spaceEvenly } from './edges.ts'
-import { footwear, shaftHeight, type Layer } from './footwear.ts'
+import { footwear, shaftHeight, upperRows, type Layer } from './footwear.ts'
 import type { Style } from './style.ts'
 
 export interface Layers {
@@ -128,4 +129,40 @@ export function dressLayers({ sock, style }: Layers, body: Body): Layer[] {
   }
   if (style.shoe !== 'plain') out.push(footwear(body.joined, body.rest, style.shoe === 'boot', style.short))
   return out
+}
+
+/** The bare ankle must run inside the opening even when a coarse triangle
+ * reaches far below the collar. Apply the pressure to the display skin only. */
+export function underCollar(p: Float32Array, rest: readonly Vec3[], layer?: Layer, positions = layer?.positions) {
+  const { ring, collar } = LAST_SHAPE
+  const shoe = layer?.slot === 'shoes', rows = upperRows(!!layer?.boot)
+  const sock = layer?.slot === 'socks'
+  if (sock && layer.reduction !== 'ankles' && layer.reduction !== 'covered') return
+  let top = 0
+  if (sock && positions) for (let i = 1; i < positions.length; i += 3) top = Math.max(top, positions[i])
+  const feet = [0, 1].map(f => {
+    const ankle = rest[at(f ? 'foot_r' : 'foot_l')]
+    if (sock) return { ankle, floor: () => top }
+    const data = shoe ? positions! : p
+    const base = shoe ? f * data.length / 6 + rows - 3 : data.length / 3 - (2 - f) * SHOE_VERTICES + collar * ring
+    const floor = level(Array.from({ length: ring }, (_, i) => {
+      const v = (base + i * (shoe ? rows : 1)) * 3
+      return [data[v], data[v + 1], data[v + 2]]
+    }))
+    return { ankle, floor }
+  })
+  for (let i = 0; i < p.length - 6 * SHOE_VERTICES; i += 3) {
+    const y = p[i + 1]
+    if (y > 0.3) continue
+    const { ankle, floor } = feet[+(p[i] < 0)]
+    const d = floor(p[i + 2]) - y
+    // Low shoes follow the foot. On stairs the Achilles tendon turns
+    // with the shin instead, so ease the back in above a stiff counter.
+    const back = layer ? 0 : smooth(-0.008, -0.035, p[i + 2])
+    const heel = 0.23 * back * smooth(-0.052, -0.014, d)
+    const pressure = Math.max(heel, 0.46 * smooth(-0.012, layer ? 0.04 : 0.02, d))
+    if (!pressure) continue
+    p[i] += (ankle[0] - p[i]) * pressure
+    p[i + 2] += (ankle[2] - p[i + 2]) * pressure
+  }
 }
