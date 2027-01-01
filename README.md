@@ -37,8 +37,11 @@ Eight characters come with the library, each in [a small file](docs/character.md
 ```js
 import { cast } from 'humanbuilder3d/cast'
 
-const lila = await people.add(cast.find(({ id }) => id === 'lila').character)
+const { character } = cast.find(({ id }) => id === 'lila')
+const lila = await people.add({ ...character, move: undefined })
 ```
+
+Her file also says that she runs, and `move: undefined` keeps her where she stands.
 
 ## Use it
 
@@ -48,6 +51,8 @@ const lila = await people.add(cast.find(({ id }) => id === 'lila').character)
 | Say who somebody is | [Create people](docs/guide/people.md), [Face, skin, hair and clothes](docs/guide/face.md), [every option](docs/parameters.md) |
 | Save a character, or send it as a link | [Characters](docs/character.md) |
 | Put the character builder on your own page | [Character builder](docs/builder.md) |
+| Use a character in Blender, Godot, Unity or Unreal | [Export to other engines](docs/export.md) |
+| Let a coding agent make characters | [Create a character with a local agent](docs/agents.md) |
 | Bring them to life | [Movement](docs/guide/movement.md), [Life and gaze](docs/guide/life.md) |
 | Put them in your scene | [Light and shadow](docs/guide/light.md), [Several people and distance](docs/guide/many.md), [If your project uses WebGLRenderer](docs/webgl-renderer.md) |
 | Look something up | [API](docs/api.md), [When something goes wrong](docs/troubleshooting.md), [Serve the files from another address](docs/serving-files.md) |
