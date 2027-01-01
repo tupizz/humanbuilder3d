@@ -16,22 +16,23 @@ export const ry = (a: number): Quat => [0, Math.sin(a / 2), 0, Math.cos(a / 2)]
 export const rz = (a: number): Quat => [0, 0, Math.sin(a / 2), Math.cos(a / 2)]
 
 export function mul(...q: Quat[]): Quat {
-  return q.reduce((a, b) => [
-    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
-    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
-    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
-    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
-  ])
+  const first = q[0]
+  let x = first[0], y = first[1], z = first[2], w = first[3]
+  for (let i = 1; i < q.length; i++) {
+    const next = q[i], a = next[0], b = next[1], c = next[2], d = next[3], u = x, v = y, t = z
+    x = w * a + u * d + v * c - t * b
+    y = w * b - u * c + v * d + t * a
+    z = w * c + u * b - v * a + t * d
+    w = w * d - u * a - v * b - t * c
+  }
+  return [x, y, z, w]
 }
 
 export const inverse = (q: Quat): Quat => [-q[0], -q[1], -q[2], q[3]]
 
 export function rotate(q: Quat, v: Vec3): Vec3 {
-  const u: Vec3 = [q[0], q[1], q[2]]
-  const t = cross(u, v)
-  const t2: Vec3 = [2 * t[0], 2 * t[1], 2 * t[2]]
-  const c = cross(u, t2)
-  return [v[0] + q[3] * t2[0] + c[0], v[1] + q[3] * t2[1] + c[1], v[2] + q[3] * t2[2] + c[2]]
+  const a = q[0], b = q[1], c = q[2], w = q[3], x = 2 * (b * v[2] - c * v[1]), y = 2 * (c * v[0] - a * v[2]), z = 2 * (a * v[1] - b * v[0])
+  return [v[0] + w * x + (b * z - c * y), v[1] + w * y + (c * x - a * z), v[2] + w * z + (a * y - b * x)]
 }
 
 /** The shortest turn that takes direction `a` onto direction `b`. */

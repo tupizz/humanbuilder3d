@@ -1,14 +1,14 @@
 /** One whole person of the life tab, posed between two ticks of the engine. */
 import type { Pose } from '../../body/pose.ts'
 import type { Sight } from '../../head/gaze.ts'
-import type { Frame } from '../../motion/mover.ts'
 import type { Built } from '../person/builder.ts'
 import type { Figure as Whole } from '../person/figure.ts'
 import { createPresence } from '../person/presence.ts'
+import type { Shot } from './group.worker.ts'
 
 export interface Figure extends Pick<Whole, 'object'> {
   /** the pose between two ticks, `share` of the way from the first to the second; `sight` is in the frame the person moves in */
-  pose(before: Frame, now: Frame, share: number, delta: number, sight: Sight): void
+  pose(before: Shot, now: Shot, share: number, delta: number, sight: Sight): void
 }
 
 export function figure(built: Built, shown: Whole): Figure {

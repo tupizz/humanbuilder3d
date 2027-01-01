@@ -26,6 +26,12 @@ const plain = (positions: Float32Array, indices: Uint32Array, color: number[]): 
   positions, indices, normals: vertexNormals(positions, indices), colors: new Float32Array(positions.length).map((_, i) => color[i % 3]),
 })
 
+/** One person without paint, and the clothes. */
+export function shaped(person: Person) {
+  const shape = shapeWhole(body, base, plan, person)
+  return { ...shape, outfit: outfit(cut, shape.body, shape.measures) }
+}
+
 /** One person: the head and what lies under the hair, and everything but the hair as solids to draw. */
 export function dressed(person: Person) {
   const shape = shapeWhole(body, base, plan, person), worn = outfit(cut, shape.body, shape.measures), under = underHair(plan, shape, worn), hair = buildHair(person, shape.head, under), whole = painted(body, plan, person, shape, hair.strands.head)

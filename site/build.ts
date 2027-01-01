@@ -80,7 +80,8 @@ export function site(): Plugin {
         chunk.imports.forEach(want)
       }
       files.filter((f) => f.type === 'chunk' && f.name === (path === '/demo.html' ? 'demo' : 'scene')).forEach((f) => want(f.fileName))
-      const data = files.filter((f) => f.type === 'asset' && /\.bin$|\/people-[\w-]+\.js$/.test(f.fileName)).map((f) => f.fileName)
+      // hands on bodies are for the life tab alone, which asks for them itself
+      const data = files.filter((f) => f.type === 'asset' && /\.bin$|\/people-[\w-]+\.js$/.test(f.fileName) && !/\/fits-/.test(f.fileName)).map((f) => f.fileName)
       return html.replace('</body>', `  <script type="application/json" id="soon">${JSON.stringify({ scripts: [...scripts].map((f) => `/${f}`), data: data.map((f) => `/${f}`) })}</script>\n  </body>`)
     } },
     generateBundle() {

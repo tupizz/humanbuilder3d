@@ -6,12 +6,20 @@ import { clamp } from '../person/person.ts'
 import { createChance, deg, wrap, type Chance } from './chance.ts'
 import { isMoving, type Seen } from './notice.ts'
 import { EYES_ALONE } from './look.ts'
+import { OPENS, type Manner, type Opening } from './manner.ts'
 
 export type Gaze = Pick<Ask, 'face' | 'lead' | 'look'>
 
 interface Aim { yaw: number; pitch: number }
-/** ticks the chest and the hips start after the head */
+/** radians the eyes look down alone, and the furthest the head goes down with them */
+const EYES_DOWN = 20 * deg, HEAD_DOWN = 24 * deg
+/** seconds something has to stay at the side before the feet go after it */
+const ASIDE = 0.1
 const TICK = 1 / 60
+/** the furthest the head goes from the chest; what is within it needs no more steps */
+const REACH = 49 * deg
+/** seconds after which the head follows whatever the hips do */
+const PATIENCE = 1
 
 export class Attend {
   looking = 'far'
@@ -21,8 +29,13 @@ export class Attend {
   readonly home = 0
   private readonly draw: Chance
   private readonly attention: number
-  private readonly hipsLate: number
   private readonly neck: number
+  private readonly opens: (typeof OPENS)[Opening]
+  /** how far up the head was sent in the last tick */
+  private looked = 0
+  /** where the head stays while the hips set off, and where those were */
+  private waits?: { head: Aim; hips: number; since: number }
+  private readonly short: number
   /** share of a look to the side that the back takes */
   private readonly spine: number
   private aim: Aim
@@ -31,7 +44,6 @@ export class Attend {
   private until = 0
   private rest = 0
   private tilt = 0
-  private idle: number
   private glance: number
   private aside = 0
   /** only a passing look, for which nobody moves their feet */
@@ -39,16 +51,17 @@ export class Attend {
   /** the way the feet should end at */
   face = 0
   private back = Infinity
-  private readonly leads: { chest: number; hips: number }[] = []
+  /** what was wanted in the last ticks, the newest first: each part follows as late as this person has it */
+  private readonly wanted: { chest: number; hips: number; face: number }[] = []
 
-  constructor(seed: number, id: string, age: number, attention: number, neck: number) {
+  constructor(seed: number, id: string, age: number, attention: number, { neck, turn }: Manner) {
     this.neck = neck
+    this.opens = OPENS[turn.opens]
+    this.short = turn.short
     this.spine = age > 65 ? 0.42 : 0.36
     this.draw = createChance(seed, `${id}/look`)
     this.attention = attention
-    this.hipsLate = age > 65 ? 0.09 : 0.06
     this.aim = this.far(0)
-    this.idle = this.draw.long(7)
     this.glance = this.draw.long(30)
   }
 
@@ -91,16 +104,11 @@ export class Attend {
       this.glance = this.draw.long(30)
       return true
     }
-    if (this.idle > 0) return false
-    this.idle = this.draw.long(7)
-    this.aim = this.far(feetHeading(frame))
-    this.why = 'looking somewhere else'
-    return true
+    return false
   }
 
   step(dt: number, frame: Frame, seen: Seen[]): Gaze {
     const s = seen.find((s) => s.id === this.looking)
-    this.idle -= dt
     this.glance -= dt
     this.back -= dt
     this.held += dt
@@ -111,31 +119,39 @@ export class Attend {
     const around = wrap(this.aim.yaw - feet)
     this.aside = s && Math.abs(around) > 75 * deg ? this.aside + dt : 0
     // nobody moves their feet for a glance
-    if (s && !this.turning && !this.glancing && (Math.abs(around) > 110 * deg || (this.aside > 0.5 && this.attention > 0.55))) this.turn(frame, this.aim.yaw - Math.sign(around) * this.draw.range(0, 14) * deg)
+    if (s && !this.turning && !this.glancing && (Math.abs(around) > 110 * deg || (this.aside > ASIDE && this.attention > 0.55))) this.turn(frame, this.aim.yaw - Math.sign(around) * this.short)
     // what is followed has gone on while the feet were moving
-    else if (s && this.turning && Math.abs(wrap(this.aim.yaw - this.face)) > 30 * deg) this.turn(frame, this.aim.yaw)
+    else if (s && this.turning && Math.abs(wrap(this.aim.yaw - this.face)) > REACH) this.turn(frame, this.aim.yaw - Math.sign(around) * this.short)
     const left = wrap(this.face - feet)
     if (this.turning && frame.state === 'stand' && (['l', 'r'] as const).some((s) => Math.abs(wrap(this.face - frame.step[s].heading)) < 4 * deg)) this.turning = false
 
     const g = Math.abs(around), way = Math.sign(this.turning ? left : around)
-    this.leads.unshift(
-      this.turning
+    this.wanted.unshift({
+      face: this.face,
+      ...(this.turning
         ? { chest: feet + way * Math.min(Math.abs(left) + 10 * deg, 90 * deg), hips: feet + way * Math.min(Math.abs(left), 90 * deg) }
-        : { chest: feet + way * clamp((g - 8 * deg) * this.spine, 0, 36 * deg), hips: feet + way * clamp((g - 35 * deg) * 0.12, 0, 6 * deg) },
-    )
-    const late = (seconds: number) => this.leads[Math.min(this.leads.length - 1, Math.round(seconds / TICK))]
-    const lead = { chest: late(0.07).chest, hips: late(this.hipsLate).hips }
-    if (this.leads.length > 8) this.leads.pop()
+        : { chest: feet + way * clamp((g - 8 * deg) * this.spine, 0, 36 * deg), hips: feet + way * clamp((g - 35 * deg) * 0.12, 0, 6 * deg) }),
+    })
+    const after = (seconds: number) => this.wanted[Math.min(this.wanted.length - 1, Math.round(seconds / TICK))]
+    const lead = { chest: after(this.opens.chest).chest, hips: after(this.opens.hips).hips }, face = after(this.opens.hips).face
+    if (this.wanted.length > 20) this.wanted.pop()
+
+    if (this.waits) {
+      this.waits.since += dt
+      if (!this.turning || this.waits.since > PATIENCE || Math.abs(wrap(frame.angles.pelvis!.turn! - this.waits.hips)) > this.opens.after) this.waits = undefined
+    }
+    const aim = this.waits?.head ?? this.aim
+    this.looked = aim.pitch
 
     // the head goes only so far beyond the chest, less on the way round, and round the same way as the body
     const chest = frame.angles.pelvis!.turn! + (frame.angles.spine?.twist ?? 0)
-    let over = wrap(this.aim.yaw - chest)
+    let over = wrap(aim.yaw - chest)
     if (this.turning && Math.abs(over) > 120 * deg && Math.sign(over) !== way) over += way * 2 * Math.PI
-    const most = this.turning ? this.neck : 60 * deg
+    const most = this.turning ? this.neck : REACH
     return {
-      face: this.face,
+      face,
       lead,
-      look: { yaw: chest + clamp(over, -most, most), pitch: this.aim.pitch, tilt: s ? this.tilt : 0 },
+      look: { yaw: chest + clamp(over, -most, most), pitch: aim.pitch, tilt: s ? this.tilt : 0 },
     }
   }
 
@@ -157,7 +173,6 @@ export class Attend {
     this.looking = 'far'
     this.why = 'it had been looked at enough'
     this.aim = this.far(this.turning ? this.face : feetHeading(frame))
-    this.idle = this.draw.long(7)
     if (Math.abs(wrap(this.face - this.home)) > 40 * deg) this.back = 2 + this.draw.long(6)
   }
 
@@ -165,11 +180,16 @@ export class Attend {
     // never so far round that either way would do
     const feet = feetHeading(frame)
     this.face = feet + clamp(wrap(to - feet), -165 * deg, 165 * deg)
+    if (!this.turning && this.opens.after) {
+      const { pelvis, spine, neck, head } = frame.angles, hips = pelvis!.turn!
+      this.waits = { head: { yaw: hips + (spine?.twist ?? 0) + (neck?.twist ?? 0) + (head?.twist ?? 0), pitch: this.looked }, hips, since: 0 }
+    }
     this.turning = true
   }
 
+  /** straight ahead: where a head goes that looks at nothing is the learned wait's */
   private far(heading: number): Aim {
-    return { yaw: heading + clamp(this.draw.normal() * 13, -30, 30) * deg, pitch: this.draw.range(-9, 1) * deg }
+    return { yaw: heading, pitch: 0 }
   }
 }
 
@@ -182,7 +202,7 @@ export function feetHeading(frame: Frame): number {
 function aimAt(frame: Frame, at: readonly number[]): Aim {
   const head = frame.world.position[bone('head')]
   const x = at[0] - head[0], z = at[2] - head[2]
-  // the head goes most of the way down and the eyes would do the rest; a neck bent all the way looks broken
-  const down = Math.atan2(at[1] - head[1] - 0.06, Math.hypot(x, z)) * 0.8
-  return { yaw: Math.atan2(x, z), pitch: Math.max(-30 * deg, down) }
+  // the eyes go down first and take the most of it, then the head; the back hardly bends before 30 degrees in the recordings
+  const down = Math.atan2(at[1] - head[1] - 0.06, Math.hypot(x, z))
+  return { yaw: Math.atan2(x, z), pitch: clamp(down + Math.min(EYES_DOWN, -down / 2), -HEAD_DOWN, 25 * deg) }
 }
