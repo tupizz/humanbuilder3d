@@ -180,6 +180,7 @@ def middle(x, digits=2):
 
 if __name__ == '__main__':
     all_ = [person(r) for r in everyone(sys.argv[1] if len(sys.argv) > 1 else 'idle')]
+    os.makedirs('out', exist_ok=True)
     json.dump(all_, open('out/base-espera.json', 'w'))
     flat = lambda k: [v for p in all_ for v in p[k]]  # noqa: E731
     print(f"{len(all_)} people, {sum(p['minutes'] for p in all_):.0f} minutes; 10 / 25 / 50 / 75 / 90 of a hundred")
