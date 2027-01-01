@@ -185,8 +185,9 @@ export function moving({ short, mean, shapes, poses, weights }: Moves): Moving {
       nearest = Math.min(nearest, far)
       // The two hems of shorts part and meet within a walking stride.
       // Round the tip of each distance curve to spread that change across
-      // nearby poses. Only the actual distance decides when to refit.
-      const distance = short ? Math.sqrt(far * far + 0.92 ** 2) : far
+      // the range of poses covered by the learned fit. Only the actual
+      // distance decides when to refit.
+      const distance = short ? Math.sqrt(far * far + STRANGE ** 2) : far
       for (let k = 0; k < much.length; k++) much[k] += distance * weights[t][k]
     })
     return smooth(KNOWN, STRANGE, nearest)
