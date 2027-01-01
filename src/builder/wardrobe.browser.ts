@@ -28,7 +28,7 @@ try {
     const { createBuilder }: typeof import('./index.ts') = await load('/src/builder/index.ts')
     const { clothesOf, createCharacter, People, personOf }: typeof import('../three/index.ts') = await load('/src/three/index.ts')
     const compiled = new WeakSet<Object3D>(), requests: AbortSignal[] = []
-    let human: Human, people: InstanceType<typeof People>, programs = 0, before = 0, piece = '', pictures = 0, gaps = 0
+    let human: Human, people: typeof People.prototype, programs = 0, before = 0, piece = '', pictures = 0, gaps = 0
     const results: { piece: string; programs: number; prepared: boolean }[] = []
     const gl = WebGL2RenderingContext.prototype, create = gl.createProgram
     gl.createProgram = function () { programs++; return create.call(this) }
