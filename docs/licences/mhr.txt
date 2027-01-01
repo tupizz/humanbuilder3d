@@ -6,10 +6,12 @@ These files of this repository derive from it:
   src/body/data/person-2.bin, src/body/data/folds-2.bin, src/person/bodyTable.ts
   src/person/data/neck-1.bin, which joins it to the head of GNM
   src/levels/data/levels-1.bin, which names the points that stay when a person is drawn from further away
+  src/clothes/maps.ts, which maps vertices of long sleeves, shorts and socks to simpler meshes at each distance
   src/body/skin.ts, src/body/folds.ts, tools/mhr/mhr.ts
   the tables of the reduced bodies for people far away, where a version has them: body-*.pack, folds-*.pack and the *-net.json beside them
 
 In the installed package they are dist/data/person-2.bin, folds-2.bin, neck-1.bin and levels-1.bin and parts of dist/worker.js and dist/three.js.
+The clothing maps ship in a dist/shared-*.js file loaded by dist/three.js.
 
 The waist test also uses src/clothes/front.i16.gz, which stays out of the package.
 It holds the front vertex positions of a T-shirt and trousers cut from the MHR body mesh.

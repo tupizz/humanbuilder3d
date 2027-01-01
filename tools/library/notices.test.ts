@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { maps } from '../../src/clothes/maps.ts'
 
 const root = join(import.meta.dirname, '../..'), made = mkdtempSync(join(tmpdir(), 'notices-')), pack = join(made, 'package'), page = join(made, 'page')
 const read = (...path: string[]) => readFileSync(join(...path), 'utf8'), plain = (text: string) => text.replace(/^\uFEFF/, '').replace(/(?<=\s|^)[=-]{5,}(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim()
@@ -44,6 +45,17 @@ beforeAll(async () => {
 afterAll(() => rmSync(made, { recursive: true, force: true }))
 
 describe('the terms of what other people made', () => {
+  it('credits the MHR clothing maps in the source list and in the package that ships them', () => {
+    const blocks = Object.values(maps).flat()
+    const chunks = readdirSync(join(pack, 'dist')).filter(file => file.endsWith('.js') && read(pack, 'dist', file).includes(blocks[0]))
+    expect(chunks).toHaveLength(1)
+    const code = read(pack, 'dist', chunks[0])
+    expect(blocks.every(block => code.includes(block))).toBe(true)
+    expect(read(pack, 'dist/three.js')).toContain('./' + chunks[0])
+    for (const text of [read(root, 'docs/SOURCES.md'), read(pack, 'licenses/mhr.txt'), inPackage])
+      expect(text.includes('src/clothes/maps.ts')).toBe(true)
+  })
+
   it('are named for every kind of license', () => {
     expect(new Set(rows.flatMap((r) => licensesIn(r.terms)))).toEqual(new Set(Object.keys(WORDS)))
     for (const r of rows) if (!/CC0|CC BY-SA/.test(r.terms)) expect(licensesIn(r.terms), r.file).not.toEqual([])
