@@ -7,8 +7,8 @@ import { cast } from './cast.ts'
 import { unpack } from './kept.ts'
 import { Waiting } from './waiting.ts'
 
-/** Millimetres a tick that a speed may change by from one tick to the next. On such taps the engine alone, without the learned wait, changes that of a hand by 8 and that of a head by 7; a jump shows with its whole length. */
-const JOLT = { head: 10, hand: 10 }
+/** Millimetres a tick that a speed may change by from one tick to the next. On these taps a hand does 8.9 and a head 2.5, and 4.0 and 1.9 as the engine alone hands them over, before the learned wait is added; a jump shows with its whole length. */
+const JOLT = { head: 5, hand: 10 }
 /** seconds watched after a tap: the way round, and the arms on their way back to where they rest */
 const AFTER = 12
 /** what is looked at, and what carries it: a step carries the whole body, and a hand swings with its shoulder */
