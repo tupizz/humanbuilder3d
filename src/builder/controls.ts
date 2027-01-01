@@ -1,6 +1,6 @@
-import { createCharacter, personOf, weigh, type Character } from '../index.ts'
+import { personOf, weigh, type Character } from '../index.ts'
 import { zoneColor } from '../skin/tone/tone.ts'
-import { catalog, changeType, cutsFor, editBody, palette, rangeOf, type Part } from './edit.ts'
+import { catalog, changeType, cutsFor, editBody, editShape, newFace, palette, rangeOf, shapeRange, shapesOf, shapeValue, type Part } from './edit.ts'
 import { button, choices, element, icon, select } from './elements.ts'
 
 interface Editor {
@@ -44,7 +44,10 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
       input.max = String(max)
       input.step = String(step)
       input.value = String(value)
-      input.style.setProperty('--fill', `${100 * (value - min) / (max - min)}%`)
+      // What goes both ways is filled from its middle.
+      const at = (n: number) => `${(100 * (n - min)) / (max - min)}%`, from = Math.min(Math.max(min, 0), max)
+      input.style.setProperty('--from', at(Math.min(from, value)))
+      input.style.setProperty('--fill', at(Math.max(from, value)))
       const text = show(value)
       if (pigment) {
         const { skin } = current().person
@@ -78,6 +81,18 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
     slider(key, read, (v) => editBody(current(), key, v), () => rangeOf(current(), key), step, format[key] ?? (group === 'proportions' ? (n) => n.toFixed(1) : percent))
   }
 
+  const signed = (text: string, n: number) => (n > 0 ? '+' : '') + text
+  function shapes(part: 'face' | 'hair') {
+    for (const [title, keys] of shapesOf(current(), part)) {
+      panel.append(element('h3', '', say(title)))
+      for (const key of keys) {
+        const both = shapeRange(key)[0] < 0, aside = key === 'hair.part' || key.startsWith('sides.')
+        slider(key, () => shapeValue(current(), key), (v) => editShape(current(), key, v), () => shapeRange(key), key.startsWith('face.') ? 0.1 : 0.01,
+          key.startsWith('face.') ? (n) => signed(n.toFixed(1), Math.round(n * 10)) : aside ? (n) => (Math.round(n * 100) ? `${say(n > 0 ? 'Left' : 'Right')} ${percent(Math.abs(n))}` : '0%') : both ? (n) => signed(percent(n), Math.round(n * 100)) : percent)
+      }
+    }
+  }
+
   function fill() {
     const { person, mood, move, clothes } = current()
     switch (part) {
@@ -89,9 +104,9 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
       case 'face':
         for (const name of catalog.skin) body(name)
         panel.append(button(say('New face'), () => {
-          const { origins } = createCharacter({ person: { seed: crypto.getRandomValues(new Uint32Array(1))[0] } }).person
-          set({ ...current(), person: { ...current().person, origins } })
+          set(newFace(current()))
         }, 'dice'))
+        shapes('face')
         break
       case 'hair': {
         const hair = person.hair, cuts = cutsFor(hair)
@@ -105,6 +120,7 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
             set({ ...current(), person: { ...person, hair: next } })
           }, key === 'style' ? cuts.unfinished : undefined)
         }
+        shapes('hair')
         break
       }
       case 'clothes':

@@ -216,8 +216,37 @@ try {
       }
       await drag('Skin tone', 0.68)
       await shot('face')
+      // One slider moves one number and nothing else of the character.
+      const only = async (name: string, group: 'face' | 'sides' | 'hair', key: string, to: number) => {
+        const before = character()
+        await page.getByRole('slider', { name, exact: true }).scrollIntoViewIfNeeded()
+        await drag(name, to)
+        const after = character(), values = after.person[group] as Record<string, number>, old = before.person[group] as Record<string, number>
+        assert.notEqual(values[key], old[key], name)
+        assert.deepEqual({ ...after.person, [group]: { ...values, [key]: old[key] } }, before.person)
+        observations.push({ slider: name, from: old[key], to: values[key] })
+      }
+      await only('Tip', 'face', 'noseTip', 0.9)
+      await shot('face-shape')
+      await only('Smile', 'sides', 'smile', 0.8)
+      await targets()
       await tap('Hair')
-      await page.getByRole('combobox', { name: 'Cut' }).selectOption('buzz')
+      const cut = page.getByRole('combobox', { name: 'Cut' })
+      await page.getByRole('combobox', { name: 'Hair type' }).selectOption('wavy')
+      await cut.selectOption('bob')
+      await ready()
+      const { face, sides } = character().person
+      await only('Side', 'hair', 'part', 0.2)
+      await only('Top', 'hair', 'volumeTop', 0.9)
+      await only('Uneven ends', 'hair', 'tips', 0.95)
+      await shot('hair-shape')
+      await targets()
+      const worn = character().person.hair
+      await cut.selectOption('buzz')
+      await settled()
+      assert.equal(await page.getByRole('slider').count(), 0, 'a shaved head has nothing to part, wave or layer')
+      assert.deepEqual(character().person.hair, { ...worn, style: 'buzz', loss: 'none' })
+      assert.deepEqual([character().person.face, character().person.sides], [face, sides])
       await targets()
       await shot('hair')
       await tap('Clothes')

@@ -1,5 +1,8 @@
+import { hairSpec, hairTraitsOf } from '../hair/spec.ts'
 import { READY, STYLES, type Style, type StyleName } from '../hair/styles.ts'
 import { MOVES } from '../character/lists.ts'
+import { withShape } from '../human/fields.ts'
+import { traitRange, type Traits } from '../person/traits.ts'
 import { changePerson, characterSchema, createCharacter, describe, personOf, readCharacter, weightLimits, type Character, type CharacterHair, type CharacterMood, type CharacterMove, type Range } from '../index.ts'
 
 export const parts = ['body', 'face', 'hair', 'clothes', 'mood', 'move'] as const
@@ -31,6 +34,34 @@ export const catalog = {
   proportions: fields.map((f) => f.name).filter((name) => name.startsWith('proportions.')),
   skin: fields.map((f) => f.name).filter((name) => name.startsWith('skin.') && name !== 'skin.freckles'),
   nameLength: schema.name.maxLength,
+}
+
+/** The numbers of a face under the part of it they belong to. */
+const FACE = [
+  ['Shape', ['width', 'cheeks', 'jaw', 'chin', 'forehead']], ['Eyes', ['eyes', 'eyeSpacing', 'brows', 'browArch']],
+  ['Nose', ['noseProfile', 'noseBridge', 'noseTip', 'noseWidth']], ['Mouth', ['mouth', 'lips']],
+] as const
+export type ShapeKey = `${keyof Traits}.${string}`
+/** The sliders of a tab, in groups. Of the hair only what shows in this cut. */
+export function shapesOf(character: Character, part: 'face' | 'hair'): [title: string, keys: ShapeKey[]][] {
+  if (part === 'face') return [...FACE.map(([title, names]): [string, ShapeKey[]] => [title, names.map((name) => `face.${name}` as const)]), ['Asymmetry', ['sides.brows', 'sides.lids', 'sides.smile']]]
+  const shows = new Set<string>(hairTraitsOf(hairSpec(personOf(character)))), group = (title: string, names: string[]): [string, ShapeKey[]] => [title, names.filter((name) => shows.has(name)).map((name) => `hair.${name}` as const)]
+  return [group('Parting', ['part', 'partAngle']), group('Waves', ['waveSize', 'waveRate']), group('Volume', ['volumeTop', 'volumeSides', 'volumeBack']), group('Locks', ['fall', 'layering', 'taper', 'tips', 'clumps'])].filter(([, keys]) => keys.length > 0) as [string, ShapeKey[]][]
+}
+const split = (key: ShapeKey) => key.split('.') as [keyof Traits, string]
+export const shapeRange = (key: ShapeKey): Range => traitRange(...split(key))
+/** Somebody of version 1 has every number at rest. */
+export const shapeValue = (character: Character, key: ShapeKey): number => { const [group, name] = split(key); return Reflect.get(withShape(personOf(character)).traits![group], name) }
+/** Gives back the same character of version 2, in which only this is another. */
+export function editShape(character: Character, key: ShapeKey, value: number): Character {
+  const [group, name] = split(key)
+  return createCharacter({ ...character, person: withShape(personOf(character), { [group]: { [name]: value } }) })
+}
+const shaped = (character: Character, traits: Partial<Traits>): Character => createCharacter({ ...character, person: withShape(personOf(character), traits) })
+/** Another face on the same body: the blend it comes from and every number of it. The skin keeps its tone. */
+export function newFace(character: Character): Character {
+  const { origins, face, sides } = createCharacter({ person: { seed: seed() } }).person
+  return shaped({ ...character, person: { ...character.person, origins } }, { face, sides } as Partial<Traits>)
 }
 
 const suits = (style: StyleName, type: CharacterHair['type']) => (STYLES[style] as Style).curls.includes(type)
@@ -85,11 +116,17 @@ const seed = () => crypto.getRandomValues(new Uint32Array(1))[0]
 /** Only a whole new person gets a new seed. A restricted editor never rolls a hidden part. */
 export function randomize(before: Character, chosen: readonly Part[]): Character {
   const all = parts.every((p) => chosen.includes(p))
-  const drawn = createCharacter({ person: { seed: seed() } }), next = structuredClone(all ? drawn : before)
-  const { hair: _hair, origins, skin, seed: _seed, ...body } = drawn.person
+  const drawn = createCharacter({ person: { seed: seed() } }), { traits } = personOf(drawn)
+  let next = structuredClone(all ? drawn : before)
+  const { hair: _hair, origins, skin, face: _face, sides: _sides, seed: _seed, ...body } = drawn.person
   if (chosen.includes('body')) Object.assign(next.person, body)
-  if (chosen.includes('face')) Object.assign(next.person, { origins, skin })
+  if (chosen.includes('face')) {
+    Object.assign(next.person, { origins, skin })
+    next = shaped(next, { face: traits!.face, sides: traits!.sides })
+  }
   if (!all && chosen.includes('hair')) {
+    // its numbers belong to version 2
+    next = shaped(next, {})
     const { sex, age, skin } = next.person
     for (let i = 0; i < 8; i++) {
       const { hair } = createCharacter({ person: { seed: i ? seed() : drawn.person.seed, sex, age, skin } }).person

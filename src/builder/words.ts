@@ -4,6 +4,10 @@ const english: Record<string, string> = {
   years: 'years', 'skin.melanin': 'Skin tone', 'skin.blood': 'Blush', 'skin.tan': 'Tan', fat: 'Body fat', fatPattern: 'Fat distribution',
   darkbrown: 'Dark brown', lightbrown: 'Light brown', crewcut: 'Crew cut', sidepart: 'Side part', slickback: 'Slicked back',
   curlytop: 'Curly top', coilfade: 'Coily fade', curlycrop: 'Short curls', frenchbob: 'French bob', bigafro: 'Big afro',
+  'face.width': 'Width', 'face.cheeks': 'Cheekbones', 'face.jaw': 'Jaw', 'face.chin': 'Chin', 'face.forehead': 'Forehead', 'face.eyes': 'Opening', 'face.eyeSpacing': 'Spacing', 'face.brows': 'Brow height', 'face.browArch': 'Brow arch',
+  'face.noseProfile': 'Size', 'face.noseBridge': 'Bridge', 'face.noseTip': 'Tip', 'face.noseWidth': 'Nostrils', 'face.mouth': 'Mouth width', 'face.lips': 'Lips', 'sides.brows': 'Brows', 'sides.lids': 'Eyelids', 'sides.smile': 'Smile',
+  'hair.part': 'Side', 'hair.partAngle': 'Direction', 'hair.waveSize': 'Size', 'hair.waveRate': 'Frequency', 'hair.volumeTop': 'Top', 'hair.volumeSides': 'Sides', 'hair.volumeBack': 'Back',
+  'hair.fall': 'Weight', 'hair.layering': 'Layers', 'hair.taper': 'Tapering', 'hair.tips': 'Uneven ends', 'hair.clumps': 'Hold',
   longbangs: 'Long with bangs', hightail: 'High ponytail', boxbraids: 'Box braids', over: 'Outerwear', tshirt: 'T-shirt',
 }
 const portuguese: Record<string, string> = {
@@ -28,6 +32,11 @@ const portuguese: Record<string, string> = {
   bob: 'Chanel', frenchbob: 'Chanel com franja', lob: 'Chanel longo', rounded: 'Cachos redondos', afro: 'Black power',
   bigafro: 'Black power grande', long: 'Longo', layers: 'Em camadas', longbangs: 'Longo com franja', ponytail: 'Rabo de cavalo',
   hightail: 'Rabo alto', bun: 'Coque', cornrows: 'Nagô', locs: 'Dreads',
+  Shape: 'Formato', Eyes: 'Olhos', Nose: 'Nariz', Mouth: 'Boca', Asymmetry: 'Assimetria', Parting: 'Risca', Waves: 'Ondas', Volume: 'Volume', Locks: 'Mechas', Left: 'Esq.', Right: 'Dir.',
+  'face.width': 'Largura', 'face.cheeks': 'Maçãs', 'face.jaw': 'Mandíbula', 'face.chin': 'Queixo', 'face.forehead': 'Testa', 'face.eyes': 'Abertura', 'face.eyeSpacing': 'Distância', 'face.brows': 'Altura das sobrancelhas', 'face.browArch': 'Arco das sobrancelhas',
+  'face.noseProfile': 'Tamanho', 'face.noseBridge': 'Ponte', 'face.noseTip': 'Ponta', 'face.noseWidth': 'Narinas', 'face.mouth': 'Largura da boca', 'face.lips': 'Lábios', 'sides.brows': 'Sobrancelhas', 'sides.lids': 'Pálpebras', 'sides.smile': 'Sorriso',
+  'hair.part': 'Lado', 'hair.partAngle': 'Direção', 'hair.waveSize': 'Tamanho', 'hair.waveRate': 'Frequência', 'hair.volumeTop': 'Topo', 'hair.volumeSides': 'Laterais', 'hair.volumeBack': 'Trás',
+  'hair.fall': 'Peso', 'hair.layering': 'Camadas', 'hair.taper': 'Afilamento', 'hair.tips': 'Pontas irregulares', 'hair.clumps': 'Coesão',
   top: 'Parte de cima', bottom: 'Parte de baixo', over: 'Sobreposição', socks: 'Meias', Shoes: 'Calçados',
   tshirt: 'Camiseta', turtleneck: 'Gola alta', trousers: 'Calça', shorts: 'Bermuda', ankle: 'Cano curto', knee: 'Até o joelho',
   shoes: 'Sapatos', sneakers: 'Tênis', boots: 'Botas',
