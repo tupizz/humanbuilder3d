@@ -1,35 +1,58 @@
 /** Keeps a scene from working for nobody: it stands still while it is out of sight, and draws fewer pixels where the graphics card does not keep up. */
 import type { Studio } from 'humanbuilder3d/three'
 
-/** The browser itself stops in a hidden tab; this stops when the canvas has been scrolled away. */
-export function restOutOfSight(canvas: HTMLCanvasElement, { renderer }: Studio): void {
-  const draw = renderer.getAnimationLoop()
-  new IntersectionObserver(([{ isIntersecting }]) => void renderer.setAnimationLoop(isIntersecting ? draw : null)).observe(canvas)
+/** The browser itself stops in a hidden tab; this stops when the canvas has been scrolled away, until what it returns is called. */
+export function restOutOfSight(canvas: HTMLCanvasElement, { renderer }: Studio): () => void {
+  const draw = renderer.getAnimationLoop(), seen = new IntersectionObserver(([{ isIntersecting }]) => void renderer.setAnimationLoop(isIntersecting ? draw : null))
+  seen.observe(canvas)
+  return () => seen.disconnect()
 }
 
-/** Under 45 pictures a second for a while: a fifth fewer pixels to each side, twice at most. Where that does not help, the processor is what is slow, and the picture gets its pixels back. */
-export function fewerPixels({ renderer, onFrame }: Studio): void {
-  const SLOW = 1000 / 45, COUNT = 60, full = renderer.getPixelRatio()
-  let last = 0, wait = COUNT, before = 0, steps = 0, times: number[] = []
-  const stop = onFrame((ms) => {
-    const passed = ms - last
-    last = ms
-    // a pause, or what follows a change of size, says nothing about the graphics card
-    if (passed > 250 || wait-- > 0) return
-    if (times.push(passed) < COUNT) return
-    const usual = times.sort((a, b) => a - b)[COUNT >> 1]
-    times = []
-    wait = COUNT / 2
-    if (before && usual > before * 0.92) {
-      renderer.setPixelRatio(full * 0.8 ** --steps)
-      return stop()
-    }
-    before = 0
-    if (usual < SLOW) return
-    if (steps === 2) return stop()
-    before = usual
-    renderer.setPixelRatio(Math.max(1, full * 0.8 ** ++steps))
-  })
+/** Pixels along a side that every graphics card draws, which is where WebGPU stops when nobody asks it for more, and pixels of the whole picture: two to one on a screen of 3440 x 1440. */
+const SIDE = 8192, WHOLE = 18e6
+/**
+ * Draws `wished` pixels to one of the page, and fewer where the picture would be too large, as in a window over two screens or one that is zoomed far out.
+ * `ease` watches from then on whether the graphics card keeps up. Under 45 pictures a second for a while: a fifth fewer pixels to each side, twice at most. Where that does not help, the processor is what is slow, and the picture gets its pixels back.
+ */
+export function pixelsOf(canvas: HTMLCanvasElement, { renderer, onFrame }: Studio, wished: number): { ease: () => void; end: () => void } {
+  const SLOW = 1000 / 45, COUNT = 60
+  let steps = 0
+  const set = () => {
+    const { clientWidth: wide, clientHeight: tall } = canvas
+    if (!wide || !tall) return
+    const most = Math.min(wished, SIDE / wide, SIDE / tall, Math.sqrt(WHOLE / (wide * tall)))
+    renderer.setPixelRatio(Math.max(Math.min(1, most), most * 0.8 ** steps))
+  }
+  set()
+  const sized = new ResizeObserver(set)
+  sized.observe(canvas)
+  return {
+    ease() {
+      let last = 0, wait = COUNT, before = 0, times: number[] = []
+      const stop = onFrame((ms) => {
+        const passed = ms - last
+        last = ms
+        // a pause, or what follows a change of size, says nothing about the graphics card
+        if (passed > 250 || wait-- > 0) return
+        if (times.push(passed) < COUNT) return
+        const usual = times.sort((a, b) => a - b)[COUNT >> 1]
+        times = []
+        wait = COUNT / 2
+        if (before && usual > before * 0.92) {
+          steps--
+          set()
+          return stop()
+        }
+        before = 0
+        if (usual < SLOW) return
+        if (steps === 2) return stop()
+        before = usual
+        steps++
+        set()
+      })
+    },
+    end: () => sized.disconnect(),
+  }
 }
 
 /** Milliseconds after which nobody is kept waiting for a graphics card that does not answer. */

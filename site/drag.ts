@@ -10,13 +10,14 @@
  * ALONE=1 keeps the worker that follows a finger from ever being ready, as in the first seconds of the page: then only the stretching answers.
  * CLOTHES=1 looks at the clothes in every picture, which takes milliseconds of each: `far` is how far they are from the skin that they were cut on, millimeters, and `sharp` how much they bend from one triangle to the next, degrees,
  * both for the twentieth of the cloth that has most of it; `jump` is how far the twentieth that moved most went from one picture to the next, while the skin is taken to stand still: a hem in any direction, and the rest of the cloth in or out, since plain cloth that slides along itself looks the same. Trousers under the shirt bend and jump unseen, and are left out. `limbs` is how far an arm or a leg turned at most from one picture to the next, degrees. A drag fails, and the tool ends with 1, where that is more than what the exact people at both ends of it really wear, as LIMITS says.
- * STORY=usual,heavy,light,old names the rows of drags, each on a page of its own: `usual` are the five above. WHO=belly or WHO=eighty opens the page with somebody else, and GL=1 draws on WebGL 2.
+ * STORY=usual,heavy,light,old names the rows of drags, each on a page of its own: `usual` are the five above. WHO=alma, or another name of the cast, is who stands there, and GL=1 draws on WebGL 2.
  * MANY=20 drags that often in a row instead, and counts who is alive before and after. FILM=1 writes the page as it was seen beside the pictures.
  */
 import { cpus, loadavg } from 'node:os'
 import { join } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium, type CDPSession, type Page } from 'playwright'
+import { CAST, FIRST } from './home/cast.ts'
 import { serve } from './serve.ts'
 
 const from = process.argv[2] ?? join(import.meta.dirname, '../dist'), MANY = Number(process.env.MANY ?? 0), OUT = process.env.OUT ?? 'out', FILM = !!process.env.FILM
@@ -24,7 +25,7 @@ mkdirSync(OUT, { recursive: true })
 const SCREENS = { wide: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } }
 type Screen = keyof typeof SCREENS
 /** where each drag goes, as a share of the slider, and how long after the last exact person it begins, milliseconds */
-interface Drag { name: string; /** the slider, or the button for somebody else */ id: 'height' | 'weight' | 'age' | 'another'; to: number; after: number }
+interface Drag { name: string; /** the slider, or whoever is next in the cast */ id: 'height' | 'weight' | 'age' | 'another'; to: number; after: number }
 const USUAL: Drag[] = [
   { name: 'height, at once', id: 'height', to: 0.8, after: 0 },
   { name: 'weight', id: 'weight', to: 0.75, after: 3000 },
@@ -39,11 +40,6 @@ const STORIES: Record<string, Drag[]> = {
   heavy: [soon('weight', 0.9), soon('weight', 0.1), soon('weight', 0.9), soon('height', 0.8), soon('weight', 0.1)],
   light: [soon('height', 0.8), soon('weight', 0.9), soon('another'), soon('weight', 0.9), soon('weight', 0.1), soon('age', 0.8)],
   old: [soon('age', 0.95), soon('weight', 0.9), soon('weight', 0.1), soon('height', 0.2), soon('age', 0.1)],
-}
-/** Who the page opens with, in place of its own first person. */
-const WHO: Record<string, string> = {
-  belly: `{seed:11,sex:'male',age:45,height:1.78,weight:105,hair:{style:'crop',type:'wavy',beard:'full'}}`,
-  eighty: `{seed:322,sex:'female',age:80,origins:{europe:1},hair:{style:'pixie',type:'wavy'}}`,
 }
 /** millimeters, a share of what the exact clothes have, millimeters, and degrees in a sixtieth of a second */
 const LIMITS = { far: 12, sharp: 1.25, jump: 12, limbs: 2.5 }
@@ -240,8 +236,9 @@ async function alive(page: Page, cdp: CDPSession): Promise<Record<string, number
 }
 
 const server = await serve(from), browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
-const who = process.env.WHO
-let opened = false, failed = false
+const who = process.env.WHO ?? FIRST.id
+if (!CAST.some(({ id }) => id === who)) throw new Error(`WHO is one of ${CAST.map(({ id }) => id).join(', ')}`)
+let failed = false
 /** The worst that was seen of the clothes in a drag, against the two bodies that it goes between. */
 function clothesOf(name: string, { pictures }: Seen): string {
   const all = pictures.map((p) => p.cloth!), ends = [all[0].own, all.at(-1)!.own], top = (key: 'far' | 'sharp' | 'jump') => Math.max(...all.map((one) => one[key])), most = (key: 'far' | 'sharp') => Math.max(...ends.map((own) => own[key]))
@@ -264,15 +261,17 @@ try {
     page.on('pageerror', (e) => problems.push(String(e)))
     page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
     await page.addInitScript(watch, { alone: !!process.env.ALONE, clothes: !!process.env.CLOTHES })
-    if (who) await page.route('**/*.js', async (route) => {
-      const reply = await route.fetch(), text = await reply.text(), next = text.replace(/\{seed:301,sex:(?:[^{}]|\{[^{}]*\})*\}/, WHO[who])
-      if (next !== text) opened = true
-      await route.fulfill({ response: reply, body: next })
-    })
     const all: Record<string, Seen> = {}
     await page.goto(server.base + (process.env.GL ? '/?gl=1' : ''))
     await page.waitForFunction('window.SHOWN', undefined, { timeout: 180_000, polling: 20 })
-    if (who && !opened) throw new Error('the page no longer names its first person where this looks for them')
+    const chosen = () => page.waitForFunction('!document.documentElement.classList.contains("changing")', undefined, { timeout: 120_000 })
+    if (who !== FIRST.id) {
+      await page.evaluate((id) => document.querySelector<HTMLInputElement>(`#who-${id}`)!.click(), who)
+      await chosen()
+    }
+    // the sliders stand below the first screen
+    await page.evaluate(() => scrollTo({ top: document.querySelector<HTMLElement>('.panel')!.offsetHeight + innerHeight * 0.3, behavior: 'instant' }))
+    await page.waitForFunction(() => { const { top, bottom } = document.querySelector('.panel')!.getBoundingClientRect(); return top >= 0 && bottom <= innerHeight })
     console.log(`\n== ${[screen, story, who, process.env.GL && 'WebGL 2'].filter(Boolean).join(', ')}, load ${loadavg()[0].toFixed(1)} on ${cpus().length} cores`)
     if (MANY) {
       console.log('before', await alive(page, cdp))
@@ -284,8 +283,9 @@ try {
         await page.waitForTimeout(after)
         await forget(page)
         if (id === 'another') {
-          await page.evaluate(() => document.querySelector<HTMLButtonElement>('#another')!.click())
+          await page.evaluate(() => { const all = [...document.querySelectorAll<HTMLInputElement>('.cast input')]; all[(all.findIndex((one) => one.checked) + 1) % all.length].click() })
           await page.waitForFunction('DRAG.pictures.at(-1).who > BEFORE', undefined, { timeout: 120_000 })
+          await chosen()
         } else {
           await drag(page, id, to)
           await settled(page)

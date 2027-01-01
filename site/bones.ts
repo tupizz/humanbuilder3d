@@ -13,12 +13,12 @@ export function bonesOf(scene: THREE.Object3D, camera: THREE.Camera, { clientWid
   scene.traverse((o) => { if (o instanceof THREE.SkinnedMesh) (o.name.startsWith('hair') ? hairs : skins).push(o) })
   const { bones } = skins[0].skeleton, of = (name: string) => at(bones.find((b) => b.name === name)!.getWorldPosition(place))
 
-  // the head is an oval around the skin above the chin, wherever it is turned
+  // the head is an oval in the skin above the chin, wherever it is turned: what is around all of it stands beside a narrow head
   const pointsOf = (all: THREE.SkinnedMesh[]) => all.flatMap((skin) => Array.from({ length: skin.geometry.getAttribute('position').count }, (_, i) => skin.localToWorld(skin.getVertexPosition(i, new THREE.Vector3()))))
   const high = pointsOf(skins), hair = pointsOf(hairs).reduce((least, p) => Math.min(least, at(p)[1]), Infinity)
   const crown = high.reduce((most, { y }) => Math.max(most, y), 0), seen = high.filter(({ y }) => y > crown - 0.2).map(at)
   const [left, right, top, chin] = [0, 0, 1, 1].map((axis, i) => (i % 2 ? Math.max : Math.min)(...seen.map((p) => p[axis]).reduce(([low, most], v) => [Math.min(low, v), Math.max(most, v)], [Infinity, -Infinity])))
-  const cx = (left + right) / 2, cy = (top + chin) / 2, rx = (right - left) / 2, ry = (chin - top) / 2
+  const cx = (left + right) / 2, cy = (top + chin) / 2, rx = ((right - left) / 2) * 0.93, ry = ((chin - top) / 2) * 0.98
   lines.push(`M${show(left)} ${show(cy)}a${show(rx)} ${show(ry)} 0 1 1 ${show(2 * rx)} 0a${show(rx)} ${show(ry)} 0 1 1 ${show(-2 * rx)} 0`)
 
   // the collar bones leave the spine together, and the neck ends under the skull

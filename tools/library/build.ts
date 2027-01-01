@@ -7,6 +7,7 @@ import { filesOf, licenses, notices } from './notices.ts'
 import { chmodSync } from 'node:fs'
 import { freeFiles } from '../../src/export/licences.ts'
 import { boneMaps } from '../../src/export/maps.ts'
+import { ON_NPM, worded } from './install.ts'
 import { schemaText } from './schema.ts'
 
 const root = join(import.meta.dirname, '../..'), out = resolve(root, process.argv[2] ?? 'dist-lib'), dist = join(out, 'dist')
@@ -143,8 +144,9 @@ writeFileSync(join(out, 'package.json'), `${JSON.stringify({
   files: ['dist', 'types', 'cast', 'schema', 'licenses', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt'],
   peerDependencies, peerDependenciesMeta, publishConfig,
 }, null, 2)}\n`)
-// the package has no docs folder, so its links lead to the repository
-writeFileSync(join(out, 'README.md'), readFileSync(join(root, 'README.md'), 'utf8').replace(/\]\((?!https?:|#)([^)]+)\)/g, (_, to: string) => `](https://github.com/tupizz/humanbuilder3d/${/\.(jpg|png)$/.test(to) ? 'raw' : 'blob'}/main/${to})`))
+// the package has no docs folder, so its links lead to the repository; and npm shows this README beside a version that is on npm
+const readme = readFileSync(join(root, 'README.md'), 'utf8')
+writeFileSync(join(out, 'README.md'), (ON_NPM || version === '0.0.0' ? readme : worded('README.md', readme, true)).replace(/\]\((?!https?:|#)([^)]+)\)/g, (_, to: string) => `](https://github.com/tupizz/humanbuilder3d/${/\.(jpg|png|webp)$/.test(to) ? 'raw' : 'blob'}/main/${to})`))
 for (const f of ['LICENSE', 'NOTICE', 'THIRD_PARTY.md']) copyFileSync(join(root, f), join(out, f))
 
 // ---- the terms of what others made: every text once by itself, and all in one file

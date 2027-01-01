@@ -3,8 +3,10 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { program as handOut, programOf } from '../../site/code.ts'
+import { program as handOut, programFrom, programOf } from '../../site/code.ts'
+import { cast } from '../../src/character/cast/index.ts'
 import { createCharacter, createPerson, toLink } from '../../src/index.ts'
+import { BUILT, BY_NAME, example, examples, ON_NPM, pages, worded, wants } from './install.ts'
 import { api, character, parameters } from './reference.ts'
 import { links, PAGES, portuguese, program, snippets } from './snippets.ts'
 
@@ -18,8 +20,7 @@ beforeAll(() => {
 }, 120_000)
 afterAll(() => rmSync(made, { recursive: true, force: true }))
 
-const PACKAGE = 'https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz'
-const all = snippets(), of = (...langs: string[]) => all.filter((s) => langs.includes(s.lang)), examples = readdirSync(join(root, 'examples'), { withFileTypes: true }).filter((f) => f.isDirectory()).map((f) => f.name)
+const all = snippets(), of = (...langs: string[]) => all.filter((s) => langs.includes(s.lang))
 
 describe('the public pages', () => {
   it('show code that compiles against the package', () => {
@@ -28,7 +29,7 @@ describe('the public pages', () => {
     code.forEach((s, i) => writeFileSync(join(made, `${i}.ts`), program(s)))
     // what the site hands out: with options, walking, and as the text of an address
     const people = [createPerson({ seed: 7 }), createPerson({ seed: 5, skin: { melanin: 0.9 } })]
-    const handed = [handOut(people[0], { seed: 7 }), handOut(people[0], { seed: 7 }, true), handOut(people[1], { seed: 5, skin: { melanin: 0.9 } }), handOut(people[1]), programOf(toLink(createCharacter({ name: "D'Ávila", person: people[0], move: { name: 'walk' } })))]
+    const handed = [handOut(people[0], { seed: 7 }), handOut(people[0], { seed: 7 }, true), handOut(people[1], { seed: 5, skin: { melanin: 0.9 } }), handOut(people[1]), programOf(toLink(createCharacter({ name: "D'Ávila", person: people[0], move: { name: 'walk' } }))), programFrom(cast[0]), programFrom(cast[7], { height: 2.08, weight: 90, age: 50 }, true)]
     handed.forEach((text, i) => writeFileSync(join(made, `site-${i}.ts`), text))
     const flags = '--noEmit --strict --target es2023 --module esnext --moduleResolution bundler --lib es2023,dom,dom.iterable --types three --skipLibCheck'.split(' ')
     const { stdout } = spawnSync(join(root, 'node_modules/.bin/tsc'), ['--ignoreConfig', ...flags, ...code.map((_, i) => `${i}.ts`), ...handed.map((_, i) => `site-${i}.ts`)], { cwd: made, encoding: 'utf8' })
@@ -51,9 +52,27 @@ describe('the public pages', () => {
     const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> }
     for (const s of of('sh')) for (const line of s.code.split('\n')) {
       const run = line.match(/^npm run ([\w:-]+)/)?.[1], where = `${s.page}:${s.line} ${line}`
-      if (run) expect(s.page.startsWith('examples/') ? { dev: '' } : scripts, where).toHaveProperty(run)
-      if (/^npm install .*humanbuilder3d/.test(line)) expect(line, where).toContain(PACKAGE)
+      if (run) expect(s.page.startsWith('examples/') ? { ...scripts, dev: '' } : scripts, where).toHaveProperty(run)
     }
+  })
+
+  it('install the package in the one way that works today', () => {
+    // tools/library/follow.ts types these commands, in the check `projects`
+    const way = (ON_NPM ? BY_NAME : BUILT).split('\n'), gets = /\b(npm|npx|pnpm|yarn|bun)\b.*[\s/]humanbuilder3d(@|\.tgz|\/dist-lib|\s|$)|releases\/latest/, places = ['README.md', 'docs/install.md', 'docs/pt/install.md', 'docs/guide/start.md', 'docs/guide/pt/start.md']
+    expect(all.flatMap((s) => s.code.split('\n').filter((line) => gets.test(line) && !way.includes(line)).map((line) => `${s.page}:${s.line} ${line}`))).toEqual([])
+    for (const page of places) expect(read(page), page).toContain(`\n${way.join('\n')}\n`)
+    for (const page of pages) expect(worded(page, read(page)), page).toBe(read(page))
+    // the page of the examples on the site says the same as their README
+    expect(of('sh').find((s) => s.page === 'examples/README.md')!.code).toBe(example('vite', 'npm run dev'))
+  })
+
+  it('give the same commands in both languages', () => {
+    const typed = (page: string) => of('sh').filter((s) => s.page === page).map((s) => s.code)
+    for (const page of ['guide/start', 'install']) expect(typed(`docs/${page.replace('/', '/pt/')}.md`.replace('docs/install', 'docs/pt/install')), page).toEqual(typed(`docs/${page}.md`))
+  })
+
+  it('are ready for the day the package is on npm', () => {
+    for (const page of pages) expect(worded(page, read(page), true), page).not.toMatch(/dist-lib|install-links|0\.1\.0/)
   })
 
   it('hold the reference of the code as it is now', () => {
@@ -83,13 +102,14 @@ describe('the public pages', () => {
 })
 
 describe('the examples', () => {
-  it('are all in the list, and install the released package', () => {
-    const list = read('examples/README.md')
+  it('are all in the list, and take the package from where it is', () => {
+    const list = read('examples/README.md'), { from, npmrc } = wants()
     expect(examples.length).toBeGreaterThan(3)
     for (const name of examples) {
       const { dependencies, scripts } = JSON.parse(read('examples', name, 'package.json')) as { dependencies: Record<string, string>; scripts: Record<string, string> }
       expect(list, name).toContain(`[${name}](${name})`)
-      expect(dependencies.humanbuilder3d, name).toBe(PACKAGE)
+      expect(dependencies.humanbuilder3d, name).toBe(from)
+      expect(existsSync(join(root, 'examples', name, '.npmrc')) ? read('examples', name, '.npmrc') : null, name).toBe(npmrc)
       expect(dependencies.three, name).toMatch(/^\^0\.188\./)
       expect(Boolean(scripts.dev ?? scripts.start), name).toBe(true)
     }
