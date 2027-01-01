@@ -157,6 +157,9 @@ export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures
 
 /** How far a pose may lie from all the known ones, in radians over all joints, before the cloth no longer knows it, and where it has to be fitted. */
 const KNOWN = 0.5, STRANGE = 0.7
+// The wider legs pull the shirt further on a stair. Give the transition
+// to the exact fit another 0.05 radians, starting at the same distance.
+const STRANGE_SHORTS = 0.75
 /** The hems of shorts part and meet within one stride. Round the same
  * distance curve when solving for the weights and when applying them.
  * The actual angular distance still decides when a pose needs a new fit. */
@@ -195,7 +198,7 @@ export function moving({ short, mean, shapes, poses, weights }: Moves): Moving {
       const d = distance(far, short)
       for (let k = 0; k < much.length; k++) much[k] += d * weights[t][k]
     })
-    return smooth(KNOWN, STRANGE, nearest)
+    return smooth(KNOWN, short ? STRANGE_SHORTS : STRANGE, nearest)
   }
   let asked: Uint32Array | undefined, known = false
   const ask = (pose: Pose) => {
