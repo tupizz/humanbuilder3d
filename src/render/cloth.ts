@@ -6,7 +6,7 @@ import { copied, forward, skinMatrices, type Pose, type World } from '../body/po
 import { closeShirt, garmentLevels, layerLevels, reducedCloth } from '../clothes/levels.ts'
 import { PATTERNS, type PatternName } from '../character/lists.ts'
 import { resizeShoes, type Layer } from '../clothes/footwear.ts'
-import { collarShift, legOpening, neckFold } from '../clothes/finish.ts'
+import { legOpening, neckFold } from '../clothes/finish.ts'
 import { separate, underShorts } from '../clothes/bend.ts'
 import { grainOf, grainPlanes, shoulderCourse, sleeves } from '../clothes/grain.ts'
 import { vertexNormals } from '../person/part.ts'
@@ -517,10 +517,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     const settling = since !== undefined
     /** how far this pose moves the cloth, endless where only a fit knows */
     const off = slack && last ? apart(pose) : Infinity
-    // The bones carry a sideways glance. Only a nod that compresses the
-    // collar enough to change the fold needs a separate fit.
-    const neck = last && worn.long ? collarShift(last.pose, pose) : 0
-    const waits = neck < slack && slack > 0 && !bare && !!last && !settling && !start && (stood || off === Infinity ? turned(last.pose, pose, BENDING) * SWING : off) < slack
+    const waits = slack > 0 && !bare && !!last && !settling && !start && (stood || off === Infinity ? turned(last.pose, pose, BENDING) * SWING : off) < slack
     // cloth that is fitted to the skin needs the skin of this very pose, and what it learnt does not, also while it is on its way there
     const folded = skin(off === Infinity && !waits ? 0 : slack)
     if (folded && follows) {
@@ -532,8 +529,18 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       share = 1 - t * t * (3 - 2 * t)
       if (t === 1) since = undefined
     }
-    if (waits) return folded
-    if (last && !bare && !settling && neck < 0.006 && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
+    if (waits || (last && !bare && !settling && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH))) {
+      if (!worn.long || !laid || foldNeck.shift(pose) < Math.max(slack, 0.0002)) return folded
+      // Reapply the fold to the untouched fit. The last torso pose still
+      // decides when the rest of the clothes have moved far enough to refit.
+      const top = out.subarray(0, first)
+      top.set(laid.subarray(0, first))
+      foldNeck(top, pose)
+      for (let i = 0; i < first; i++) moved[i] = top[i] - base[i]
+      const rest = measures.rest as Vec3[], world = forward(rest, pose)
+      shirt.move(top, skinMatrices(rest, world), world)
+      return true
+    }
     last = { pose: copied(pose), weights: { ...weights } }
     bare = false
     const cloth = learnt ? learnt(pose) : hung && turned(hung.pose, pose, BENDING) < HANGS ? (out.set(hung.clothes), out) : fitted(pose)

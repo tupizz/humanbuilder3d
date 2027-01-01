@@ -11,10 +11,8 @@ const neckBones = ['neck_01', 'neck_02', 'head'].map(at)
 const facing = ({ rotations }: Pose) => rotate(mul(...neckBones.map((k) => rotations[k])), [0, 0, 1])
 const bowing = (y: number) => smooth(0.015, 0.6, -y)
 
-/** Estimate how far the chin compresses the front of the collar. */
-export function collarShift(a: Pose, b: Pose) {
-  return 0.036 * Math.abs(bowing(facing(a)[1]) - bowing(facing(b)[1]))
-}
+const turning = (x: number) => smooth(0.18, 0.66, Math.abs(x))
+const roomForTurn = 0.008
 
 /** Weights in rest space survive skinning, including a turn as well as a nod. */
 export function neckFold({ shirt, long, rest }: Outfit) {
@@ -28,10 +26,20 @@ export function neckFold({ shirt, long, rest }: Outfit) {
     const fall = smooth(jaw[1] - 0.135, jaw[1] - 0.062, y) * smooth(0.147, 0.086, Math.abs(x))
     if (fall) band.push(v, fall, x, z - neck[2])
   }
-  return (cloth: Float32Array, pose: Pose) => {
+  let last: Vec3 = [0, 0, 1]
+  // Compare with the last fold, independently of when the torso was fitted.
+  function shift(pose: Pose) {
+    const [x, y] = facing(pose)
+    return 0.036 * Math.abs(bowing(y) - bowing(last[1]))
+      + roomForTurn * Math.abs(turning(x) - turning(last[0]))
+      + 0.032 * bowing(y) * Math.abs(x - last[0])
+      + 0.002 * Math.abs(smooth(0.24, 0.6, y) - smooth(0.24, 0.6, last[1]))
+  }
+  function fold(cloth: Float32Array, pose: Pose) {
     if (!long) return
-    const { rotations } = pose, [x, y, z] = facing(pose)
-    const turn = smooth(0.18, 0.52, Math.abs(x))
+    last = facing(pose)
+    const { rotations } = pose, [x, y, z] = last
+    const turn = turning(x)
     const bow = bowing(y)
     // Looking up from a deep squat compresses the neck against the fold.
     const sideEase = 0.0045 + 0.002 * smooth(0.24, 0.6, y)
@@ -42,7 +50,7 @@ export function neckFold({ shirt, long, rest }: Outfit) {
       const ahead = smooth(0.004, 0.075, band[i + 3]) * smooth(-0.02, 0.055, band[i + 2] * x + band[i + 3] * z)
       const throat = band[i + 1] * smooth(0.018, 0.069, band[i + 3])
       cloth[v + 1] -= amount * ahead * 0.032 + excess * throat * 1.24
-      cloth[v + 2] += amount * ahead * 0.016 + turn * band[i + 1] * smooth(0.035, 0.081, band[i + 3]) * 0.003
+      cloth[v + 2] += amount * ahead * 0.016 + turn * band[i + 1] * smooth(0.028, 0.069, band[i + 3]) * roomForTurn
       const dx = band[i + 2], dz = band[i + 3] - 0.012
       const nape = 0.006 * bow * smooth(0.055, -0.03, dz)
       const ease = sideEase * smooth(0.025, 0.055, Math.abs(dx)) * smooth(0.055, 0.02, dz)
@@ -54,6 +62,7 @@ export function neckFold({ shirt, long, rest }: Outfit) {
       cloth[v + 2] += dz * room
     }
   }
+  return Object.assign(fold, { shift })
 }
 
 /** A padded tongue and counter take more room than the original low shoe. Let the trouser leg out at the hem. */
