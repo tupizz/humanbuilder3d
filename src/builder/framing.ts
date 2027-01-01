@@ -3,6 +3,10 @@ import type { CharacterMove } from '../character/character.ts'
 import type { Person } from '../person/person.ts'
 
 type Frame = typeof standing
+const DURATION = 0.3, TRAVEL = 4.3
+const pixels = (f: Frame, width: number, height: number) => Math.min(height / f.tall, width / f.wide)
+const distance = (a: Frame, b: Frame, before: number, after: number) =>
+  Math.hypot(a.x * before - b.x * after, (a.y - standing.y) * before - (b.y - standing.y) * after, a.z * before - b.z * after)
 const reach = (move: CharacterMove | undefined, person: Person) => move ? MOVES[move.name].reach(move, person) : standing
 const blend = (a: Frame, b: Frame, t: number): Frame => {
   const mix = (v: number, w: number) => v + (w - v) * t
@@ -32,6 +36,13 @@ export function framing(move: CharacterMove | undefined, person: Person) {
   return {
     get frame() { return current },
     get moving() { return current !== end },
+    // A hand rising from a crouch can outrun a camera limited to a few pixels per frame.
+    // Budget the same number of frames for the gesture and the trip across the screen.
+    maxStep(width: number, height: number) {
+      if (current === end) return 5 / 60
+      const trip = distance(start, end, pixels(start, width, height), pixels(end, width, height))
+      return Math.min(1 / 30, DURATION * TRAVEL / trip)
+    },
     change(previous: CharacterMove | undefined, next: CharacterMove | undefined, who: Person) {
       if (previous) {
         const old = reach(previous, who)
@@ -60,15 +71,13 @@ export function framing(move: CharacterMove | undefined, person: Person) {
         }
       }
       if (current === end || !width || !height) return false
-      const t = Math.min(1, (elapsed += seconds) / 0.3)
+      const t = Math.min(1, (elapsed += seconds) / DURATION)
       const next = t === 1 ? end : blend(start, end, t * t * (3 - 2 * t))
       // Bound both the scale and the travel of the subject on a tall screen or a slow frame.
-      const pixels = (f: Frame) => Math.min(height / f.tall, width / f.wide)
-      const before = pixels(current)
+      const before = pixels(current, width, height)
       const fits = (f: Frame) => {
-        const after = pixels(f)
-        const travel = Math.hypot(current.x * before - f.x * after, (current.y - standing.y) * before - (f.y - standing.y) * after, current.z * before - f.z * after)
-        return Math.abs(after / before - 1) <= 0.044 && travel <= 4.3
+        const after = pixels(f, width, height)
+        return Math.abs(after / before - 1) <= 0.044 && distance(current, f, before, after) <= TRAVEL
       }
       if (reduced) current = end
       else if (fits(next)) current = next
