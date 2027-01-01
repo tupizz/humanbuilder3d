@@ -35,7 +35,7 @@ export async function play(people: People, seed: number, cut: Combination, scene
         if (job.status !== 'done') throw new Error('Pickup ' + job.status)
         job = human.do('put')
       }
-      const n = advance[i % advance.length]
+      const n = rate === 'pause' && t !== 30 ? 1 : advance[i % advance.length]
       people.step(n / 60)
       t += n
       frame(human, t)
@@ -52,7 +52,7 @@ export async function compare(seed: number, cut: Combination, which: readonly Sc
     await people.bring('stairs')
     for (const scene of which) {
       const samples: Float32Array[] = [], roots: ReturnType<typeof panel>['origin'][] = []
-      for (const rate of ['60', '30', '20', 'irregular'] as const) {
+      for (const rate of ['60', '30', '20', '10', 'pause', 'irregular'] as const) {
         let peak = 0, when = 0, vertex = 0, pelvis = 0, frames = 0
         let shirt: ReturnType<typeof panel>
         await play(people, seed, cut, scene, rate, (human, tick) => {
