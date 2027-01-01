@@ -57,7 +57,16 @@ export function outfit(cut: Cut, joined: JoinedPerson, measures: Measures): Outf
   for (let i = 1; i < trousers.outer * 3; i += 3) low = Math.min(low, trousers.positions[i])
   const layers = cut.layers ? dressLayers(cut.layers, body) : []
   const covered = cut.layers && layerMask(cut.layers, body)
-  return { layers, long: cut.shirt.long, shirt, trousers, relief: unroll(shirt.folds, hem, top), ankle: [short ? -9 : low, foot[2], foot[0]], worn: trousers.indices.filter((_, i) => !under[(i / 3) | 0]), hidden: shirt.hidden.map((h, t) => h | trousers.hidden[t] | (covered?.[t] ?? 0)), neck: cut.shirt.edge.neck, hips: body.rest[at('thigh_l')][1], rest: body.rest }
+  // Each piece keeps skin within 30 mm of its own edge. A long
+  // triangle across the waistband can span both margins. Leave it
+  // out only when both patterns cover all three corners.
+  const overlap = (v: number) => shirt.under[v] && trousers.under[v]
+  const hidden = shirt.hidden.map((h, t) => {
+    const i = t * 3
+    return h || trousers.hidden[t] || covered?.[t] ||
+      (overlap(joined.indices[i]) && overlap(joined.indices[i + 1]) && overlap(joined.indices[i + 2]))
+  })
+  return { layers, long: cut.shirt.long, shirt, trousers, relief: unroll(shirt.folds, hem, top), ankle: [short ? -9 : low, foot[2], foot[0]], worn: trousers.indices.filter((_, i) => !under[(i / 3) | 0]), hidden, neck: cut.shirt.edge.neck, hips: body.rest[at('thigh_l')][1], rest: body.rest }
 }
 
 /** How far the shin leans over the foot, about 0.16 for one who stands. */
@@ -162,7 +171,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
   // knees that touch are bare below short legs: at the hem the cloth goes round each of them
   const knee = Float32Array.from({ length: trousers.outer }, (_, v) => (short ? smooth(bottom + 0.1, bottom + 0.05, Q[v * 3 + 1]) : 0))
   const across = lapFit(shirt, trousers, relief.low, rest, short)
-  const restFront = restOnLap(shirt, trousers, relief.low, short)
+  const restFront = restOnLap(shirt, trousers, relief.low, short, sequence)
   const follow = sequence ? sliding(shirt, relief.low, !short && !long, hips) : undefined
   const freeFront = sequence && !short && !long ? new Float32Array(shirt.positions.length) : undefined
   const fall = short ? shortsFall(trousers) : undefined
@@ -261,12 +270,12 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
     // Lifting both shoulders squeezes the skin beneath the folded collar.
     const lift = Math.max(...lifts)
     if (lift) overSkin.lay(high, (v) => collarRoom[v] && overSkin.room(high, v) < collarRoom[v] ? (long ? lift : smooth(0, 0.45, lift)) : 0, collarRoom)
-    if (weight) restFront(high, low, J as Vec3[], support)
+    const clearSlide = restFront(high, low, J as Vec3[], support)
     // Near a held pose, several frames can pass on the bones alone.
     // Carry the previous fit to this pose before sliding the panel.
     const carried = previous && freeFront && weight
       ? skin(previous, shirt.skinIndex, shirt.skinWeight, matrices, folded[0]) : undefined
-    follow?.(high, weight && freeFront ? freeFront : high, J as Vec3[], weight, carried, reset)
+    follow?.(high, weight && freeFront ? freeFront : high, J as Vec3[], weight, carried, reset, clearSlide)
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
   }
 }
