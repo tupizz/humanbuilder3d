@@ -112,7 +112,7 @@ npm adds `LICENSE` and the README to a package by itself, not `NOTICE`, `THIRD_P
 ### People behind the data
 
 - ISSA: the participants agreed to share anonymised data "for research purposes" ([article](https://doi.org/10.1038/s41597-025-04857-5)), which is narrower than the licence. We carry means and axes, no person's reading.
-- StayStill: participants may ask for their data to be removed ([paper](https://arxiv.org/abs/2605.13693)). `waits.json` keeps 50 pieces, each from one person. Its `lively` value has only three levels, so it does not link pieces of the same person.
+- StayStill: participants may ask for their data to be removed ([paper](https://arxiv.org/abs/2605.13693)). `waits.json` keeps 44 pieces, each from one person. Its `lively` value has only three levels and links nobody, but the curves can link pieces of the same person: five times one piece ends in the very moment another begins.
 
 ### Not checked
 

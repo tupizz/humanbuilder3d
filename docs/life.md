@@ -90,7 +90,7 @@ An empty `Ask` puts everybody in the same places as no `Ask`: `src/motion/golden
 | Fastest hand in a turn, against shoulders and neck | 0.38 to 1.39 m/s, middle 0.62, most 1.98 (StayStill, 34 turns of 35 to 77 degrees by 13 people, our own reading) | most 1.98 in 8 groups turning up to 165 degrees |
 | Upper back in a move of the neck | takes part in every direction, less than the neck ([Man Ther 2013](https://doi.org/10.1016/j.math.2013.03.002)) | 0.28 of a look down, 0.36 of a look aside |
 
-In a turn towards a ball behind, our heads go 33 to 62 degrees ahead of the chest, more than the study: held to its numbers, a blind judge saw heads carried round by the body.
+In a turn towards a ball behind, our heads go 31 to 51 degrees ahead of the chest, more than the study: held to its numbers, a blind judge saw heads carried round by the body.
 We found no published shoulder line for somebody resting on one leg, so the 4.3 degrees are our own choice.
 So are the hold of a look, the shape of the hands, the small steps, and how much people care.
 How the old wait is our own choice too: nobody recorded was over 65. They take the calmest pieces and keep the weight on both feet, led by Prado 2011, which found four times fewer full shifts.
@@ -121,6 +121,8 @@ node tools/life-record.ts hip 0 16      # everybody keeps both hands on the hips
 node tools/life-record.ts hip bodies 8  # a lean, an average and a heavy person instead of a group
 ```
 
+`face 0 16` does not pass today: kept under the elbow for 30 s, the man's hand goes 5 to 8 mm into that arm.
+
 It passes when nobody falls, no planted foot slides a millimetre and no hand goes deeper than 3 mm into cloth, bare skin or the other arm, and no resting hand is more than 8 mm off.
 It is measured on the finished person in shirt and trousers, in the pose of that moment (`tools/worn.ts`, `cloth-gap.ts`).
 
@@ -138,6 +140,7 @@ The worst of each, before and after hands kept one place:
 Deepest is from `dressed.test.ts`, sliding from `node tools/life-slip.ts hip 0 30` and `slip-arms.test.ts`.
 
 On the hip the palm hung in the air before: heel up to 20 mm off, knuckles 28 and fingertips 15. Now that is 2, 6 and 5 mm.
+Turning for a ball, a head or hand used to be somewhere else from one picture to the next, a head by up to 3.5 cm and a hand by up to 15. `jolt.test.ts` taps beside and behind the page's three, and lets the speed of neither change by more than 10 mm in a tick, where the engine alone stays within 8.
 Two more groups take up holds by themselves, one while it waits and one in the middle of a turn: once a hand is there it is in nothing by more than 5 mm (3.0 at most; 30 before).
 The page's three people also take up every hold from hanging arms: on the way there and back no arm goes further than 15 mm into cloth, skin or the other arm (6.9 at most), nor stays deeper than 5 mm for longer than 0.35 s. That is looked at 30 times a second, when they begin after three seconds.
 One person of another group is let past by name: as the hand leaves the chin, the forearm is up to 9.6 mm in the shirt for 0.7 s. Pictures of it do not show that.
@@ -147,13 +150,13 @@ The scenarios are simulated: the page and a real phone are not part of them.
 ## Limits
 
 - The shirt hangs free from the chest to the hip, so it turns with the chest while the hand on the hip stays with the pelvis. The cloth shears under the hand, and no hand that keeps its form can follow all of it: the best one still slides 4 to 8 mm over some part of the shirt in a second. Ours stays under 9 mm there in any second, against 5 in the other holds. Of 114 hands on hips, in 63 people who waited for 90 seconds (`life-slip.ts lived 0 90`, groups 0 to 20), two went 1.0 and 1.1 mm further, for 1.0 s of 4914 together. The tip of the thumb, furthest up, slides up to 34 mm. A real hand would hold the cloth in place. Ours does not pull it along.
-- On its way to or from a hold an arm can go deep into cloth, skin or the other arm. In the page's three people as they wait for three minutes none went further than 10 mm. But of 72 people of eight groups made to put a hand to the chin after 3, 3.6 and 4.3 seconds, 23 went further than 15 mm or stayed deeper than 5 mm for longer than 0.35 s, 19 went further than 10 mm, and two were 30 mm in or more when their hands should have been there. Without the soft spring it was 19 and 14, but then the page's three jolted by more than 7 mm in a tick 14 times in three minutes, against none now.
-- A hand that goes under an elbow may stop beside it and wait for the other arm. Of 192 hands two came more than a second late, 2.0 s at most.
-- Turning round for a ball, 16 of 72 people have the force of the floor come from more than 5 cm outside their feet, for 0.05 s at most, and 13 cm at the furthest. That is as a foot lands.
+- On its way to or from a hold an arm can go deep into cloth, skin or the other arm. In the page's three people as they wait for three minutes none went further than 10 mm. With taps on the floor for 160 minutes, a hand at the chin or under the elbow was up to 23 mm in, for 0.2 s. But of 72 people of eight groups made to put a hand to the chin after 3, 3.6 and 4.3 seconds, 23 went further than 15 mm or stayed deeper than 5 mm for longer than 0.35 s, 19 went further than 10 mm, and two were 30 mm in or more when their hands should have been there. Without the soft spring it was 19 and 14, but then a hand or elbow of the page's three got faster by more than 7 mm in a tick 14 times in three minutes, against none now.
+- A hand that goes under an elbow may stop beside it and wait for the other arm. Of 192 hands two came more than a second late, the later one 2.0 s. Once in some 200 chins of the page's three, with taps on the floor in between, and once in a group that is not on the page, the hand was caught behind the back and stayed there for 6 s. Now both hands come down after 1.5 s of that. So the hand is still seen behind the back for that long, and nobody has taught the arm the way round.
+- Turning round for a ball, none of 72 people has the force of the floor come from more than 5 cm outside their feet. With one tap after another it does in the page's three, as a foot lands: 7 cm at the furthest, for 0.02 s, in eight stretches of a minute and a half.
 - Nobody folds their arms or has their hands behind the back or together in front, though arms spent 22, 8 and 7 % of the recorded time so. In about one fold in a hundred one arm went through the other on the way there, in plain sight; kept from that, some people stopped halfway. `touch.ts` still works the folded arms out, because the shirt under the arm that props a chin is measured in them. Behind the back one hand went up to 3 cm through the other wrist on the way there, on some bodies. In front the hand on top held nothing: it hung 2 to 22 mm off the other wrist, which slid up to 26 mm under it in a second. The recorded pieces with any of them are left out.
 - With the arms just hanging, a forearm can reach 9.8 mm into the shirt or the trousers when the weight goes onto one leg, over 5 mm for 5.5 s of 180 in the page's three people. Close up it looks like an arm that lies against the cloth.
-- Before the soft spring the hand under an elbow once jumped about 1 cm and back within two frames, in 45 s of three people who are not on the page. That was not looked for again in other groups; in the page's three no hand or elbow got faster by more than 6.6 mm in a tick.
+- Before the soft spring the hand under an elbow once jumped about 1 cm and back within two frames, in 45 s of three people who are not on the page. That was not looked for again in other groups; in the page's three no hand or elbow got faster by more than 6.6 mm in a tick. With changes of direction counted too, 7 mm are passed 3 times in three minutes and 8 times in ten, 9.2 mm at most, and 11.8 in three other groups.
 - Nothing was tried on a real phone.
 
 The page is `?view=life`.
-`&n=3` gives another three, `&t=4` one moment, `&measure=3` the cost on this device, `&prova=1` the blind pairs.
+`&n=3` gives another three, `&t=4` one moment (with people whose hands nobody worked out yet, the first visit takes about half a minute on a computer), `&measure=3` the cost on this device, `&prova=1` the blind pairs.
