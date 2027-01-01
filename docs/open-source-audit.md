@@ -23,7 +23,7 @@ They overturned two lines, the CIE tables and the credit owed to the CDC, and fo
 | run in `curves.json` / `gait.json` | CMU, 7 people | see "CMU" | yes, free | yes | yes, inside a product | CMU notice |
 | `pieces.json`, `steps.json`, `acts.json` | CMU | see "CMU" | yes, free | yes | yes, inside a product | CMU notice |
 | `stairs.json` | Lencioni 2019 | CC0 | yes | yes | yes | nothing |
-| `src/life/waits.json` (gente-vida) | StayStill, [zenodo 18741736](https://zenodo.org/records/18741736), folder `freemocap` | Record and `LICENSE.txt`: MIT License | yes | yes | yes | `LICENSE-staystill.txt`, which today lies only in `tools` |
+| `src/life/waits.json` (gente-vida) | StayStill, [zenodo 18741736](https://zenodo.org/records/18741736), folder `freemocap` | Record and `LICENSE.txt`: MIT License | yes | yes | yes | `LICENSE-staystill.txt`, beside the file and in the package |
 | `src/motion/gaitData.ts` | Fukuchi 2018, [figshare 5722711](https://doi.org/10.6084/m9.figshare.5722711) | CC BY 4.0 in the DOI record and the article | yes | yes | yes | credit, link, "changed" |
 | `src/motion/studies.ts` | Fukuchi 2017, [figshare 4543435](https://doi.org/10.6084/m9.figshare.4543435); Reznick 2021, [collection 5175254](https://doi.org/10.6084/m9.figshare.c.5175254); Lencioni 2019 | CC BY 4.0 in the DOI record; CC0; CC0 | yes | yes | yes | credit for the first |
 | `src/skin/tone/colour.ts`, `tools/skin/issa.ts` | ISSA, [figshare 28228571](https://doi.org/10.6084/m9.figshare.28228571)| CC BY 4.0 in the DOI record | yes | yes | yes | credit |
@@ -112,7 +112,7 @@ npm adds `LICENSE` and the README to a package by itself, not `NOTICE`, `THIRD_P
 ### People behind the data
 
 - ISSA: the participants agreed to share anonymised data "for research purposes" ([article](https://doi.org/10.1038/s41597-025-04857-5)), which is narrower than the licence. We carry means and axes, no person's reading.
-- StayStill: participants may ask for their data to be removed ([paper](https://arxiv.org/abs/2605.13693)). `waits.json` keeps 51 pieces, each from one person, with a `lively` value that could link pieces of the same person. Make that value coarser or drop it.
+- StayStill: participants may ask for their data to be removed ([paper](https://arxiv.org/abs/2605.13693)). `waits.json` keeps 50 pieces, each from one person. Its `lively` value has only three levels, so it does not link pieces of the same person.
 
 ### Not checked
 
@@ -162,9 +162,9 @@ An ordinary merge of `gente-captura` brings in old versions where CMU and CC0 da
 1. Decide the words of the contract about CMU. Owner: coordinator. **Done**: commit 47b7310.
 2. Replace or relabel the two non-commercial numbers. Owner: body session.
 3. Put the CMU run in a file of its own and add `LICENSE-CMU.txt` beside the pieces. Owner: movement session.
-4. Move the StayStill notice to where the installed package finds it. Owner: behaviour session.
+4. Move the StayStill notice to where the installed package finds it. **Done**: it lies in `src/life`, and the package carries it.
 5. Complete `gnm-head.txt` (with the tongue's citation), `mhr.txt` (with the tables of `gente-longe`) and `SOURCES.md`, and bring back the credit to Karis. Owners: face, body, distance and hair sessions.
 6. Add `LICENSE`, `NOTICE`, `THIRD_PARTY.md` and the single notices file, and check that the package carries them. Owner: this task.
 7. Export the history with the noreply address, without `out/` of `gente-longe` and with the owner's name out of the two README files. Owner: coordinator.
 8. Move the CIE tables to a file of their own with the CC BY-SA notice, and add the credits to CIE and CDC. **Done**: the tables stay in `tools/skin/cie.ts`, and the package carries two short curves with the same colours (worst difference 0.001 CIEDE2000 over 203,401 skins).
-9. Make `lively` in `waits.json` coarser or drop it. Owner: behaviour session.
+9. Make `lively` in `waits.json` coarser or drop it. **Done**: three levels.
