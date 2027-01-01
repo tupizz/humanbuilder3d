@@ -6,7 +6,15 @@ import { at, smooth } from './drape.ts'
 import type { Outfit } from './outfit.ts'
 
 const shoulders = ['clavicle_l', 'clavicle_r'].map(at)
-export const neckBones = ['neck_01', 'neck_02', 'head'].map(at)
+const neckBones = ['neck_01', 'neck_02', 'head'].map(at)
+
+const facing = ({ rotations }: Pose) => rotate(mul(...neckBones.map((k) => rotations[k])), [0, 0, 1])
+const bowing = (y: number) => smooth(0.015, 0.6, -y)
+
+/** Estimate how far the chin compresses the front of the collar. */
+export function collarShift(a: Pose, b: Pose) {
+  return 0.036 * Math.abs(bowing(facing(a)[1]) - bowing(facing(b)[1]))
+}
 
 /** Weights in rest space survive skinning, including a turn as well as a nod. */
 export function neckFold({ shirt, long, rest }: Outfit) {
@@ -20,11 +28,11 @@ export function neckFold({ shirt, long, rest }: Outfit) {
     const fall = smooth(jaw[1] - 0.135, jaw[1] - 0.062, y) * smooth(0.147, 0.086, Math.abs(x))
     if (fall) band.push(v, fall, x, z - neck[2])
   }
-  return (cloth: Float32Array, { rotations }: Pose) => {
+  return (cloth: Float32Array, pose: Pose) => {
     if (!long) return
-    const [x, y, z] = rotate(mul(...neckBones.map((k) => rotations[k])), [0, 0, 1])
+    const { rotations } = pose, [x, y, z] = facing(pose)
     const turn = smooth(0.18, 0.52, Math.abs(x))
-    const bow = smooth(0.015, 0.6, -y)
+    const bow = bowing(y)
     // Looking up from a deep squat compresses the neck against the fold.
     const sideEase = 0.0045 + 0.002 * smooth(0.24, 0.6, y)
     const lift = shoulders.map((b) => smooth(0.008, 0.037, 1 - Math.abs(rotations[b][3])))
