@@ -698,10 +698,13 @@ export class People {
     try {
       for (let wish = this.changes.get(human), shown: Wish | undefined; wish && wish !== shown && wish.person.seed === human.person.seed; wish = this.changes.get(human)) {
         this.inform()
+        const body = hidden.get(human)!, built = body.built
         const near = await this.shop.near(wish.person)
-        // who was made meanwhile knows better, and hands that have something stay on it
-        if (!near || !this.changes.has(human) || this.all.get(human.id) !== human || !hidden.get(human)!.free) return
-        hidden.get(human)!.near(near, wish.person)
+        if (!near || !this.changes.has(human) || this.held !== human || !body.free) return
+        // Each build owns its cut and vertex order. Ask again for the new
+        // figure even if the finger moved on while this answer was in flight.
+        if (body.built !== built) continue
+        body.near(near, wish.person)
         shown = near.more ? undefined : wish
       }
     } finally {
