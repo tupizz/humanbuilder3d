@@ -21,6 +21,8 @@ export const FRAME = { shows: 0.8, crown: 0.14, side: 20, middle: 0.06 }
 export const PICTURE = { above: 0.035, tall: 1.5 }
 /** How wide somebody is from hand to hand, for the root of their weight in kilos over their height in meters: measured on the eight of the cast, 0.079 to 0.089. And the pixels that a narrow screen keeps free on both sides. */
 const BROAD = { each: 0.085, free: 26 }
+/** A full step seen from the side, in body heights, including the distance to the aim in front of the feet. */
+const STRIDE = 0.82
 /** Below the first screen: meters that stand between the bar and the feet, so that a tall person is seen to be taller, and the pixels kept free above and below. */
 const WHOLE = { meters: 2.04, above: 60, below: 34 }
 
@@ -75,7 +77,7 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
 
   // ---- the camera
   /** The height of whoever the first screen is framed for. */
-  let base = person.height, broad = 0, seen = ''
+  let base = person.height, broad = 0, seen = '', stride = 0
   /** How much broader than in their picture whoever is asked for shall be, for their height. */
   let stout = 1
   const girth = (who: typeof person) => Math.sqrt(weigh(who) / who.height)
@@ -88,19 +90,28 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
   measure()
   const root = document.documentElement, panel = hero.querySelector<HTMLElement>('.panel')!, picture = hero.querySelector<HTMLElement>('.figure')!
   /** From the first screen to the whole person, as far as the page has been scrolled. */
-  const frame = () => {
+  const frame = (stepping = false) => {
     const { clientWidth: wide, clientHeight: tall } = canvas, gone = Math.max(0, -hero.getBoundingClientRect().top), covered = panel.offsetHeight, now = [wide, tall, covered, gone, base, broad, stout].join()
-    if (!tall || now === seen) return
+    const same = now === seen
+    if (!tall || (same && !stepping)) return
     seen = now
     const way = calm.matches ? Number(gone > covered / 2) : Math.min(1, gone / (covered + innerHeight * 0.2)), share = way * way * (3 - 2 * way)
     // the buttons over the legs make room for the whole person, and the panel has the first of them
     root.classList.toggle('low', way > 0.15)
     const { above, below } = WHOLE
     /** pixels of a meter, and how far down the picture the floor is */
-    const most = tall / (FRAME.shows * base), near = Math.min(most, (wide - 2 * BROAD.free) / broad), far = Math.max(1, tall - covered - below - above) / WHOLE.meters, pixels = near * (far / near) ** share
-    const floor = (FRAME.crown * tall + base * near) * (1 - share) + (tall - covered - below) * share
-    studio.look([0, (floor - tall / 2) / pixels, FRAME.middle], tall / pixels, FRAME.side)
-    framed()
+    const most = tall / (FRAME.shows * base), near = Math.min(most, (wide - 2 * BROAD.free) / broad), far = Math.max(1, tall - covered - below - above) / WHOLE.meters
+    const usual = near * (far / near) ** share
+    // Keep the crown under the title while the hands and feet make room for a step.
+    const fit = (scale: number) => stride ? scale * Math.min(1, wide / (STRIDE * base * scale)) ** stride : scale
+    const pixels = fit(usual), floor = (FRAME.crown * tall + base * fit(near)) * (1 - share) + (tall - covered - below) * share
+    const at = [0, (floor - tall / 2) / pixels, FRAME.middle] as const
+    const width = pixels < usual ? wide / pixels : undefined
+    if (same) studio.follow(at, tall / usual, width, stride > 0 && stride < 1)
+    else {
+      studio.look(at, tall / usual, FRAME.side, width)
+      framed()
+    }
     // the picture that stands in for somebody who is on their way goes along, and answers the finger as well as a picture can
     const size = pixels / most, crown = floor - base * pixels
     picture.style.transform = share || near < most || stout !== 1 ? `translate(-50%, ${crown + PICTURE.above * tall - (FRAME.crown + PICTURE.above) * tall * size}px) scale(${size * stout}, ${size})` : ''
@@ -131,7 +142,10 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
   const home = spot
   let last = 0
   studio.onFrame((ms) => {
-    frame()
+    const step = calm.matches ? 1 : Math.min(1 / 18, Math.max(0, ms - last) / 300), before = stride
+    const walking = walks || (human.shown.seed === person.seed && human.speed > 0.05)
+    stride = walking ? Math.min(1, stride + step) : Math.max(0, stride - step)
+    frame(before !== stride)
     if (!live) return void (last = ms, people.step(0))
     people.update(ms)
     if (human.doing !== doing) name()
@@ -260,6 +274,8 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
     said = {}
     clothes = clothesOf(star.character)
     person = personOf(star.character)
+    stride = 0
+    seen = ''
     measure()
     if (walks) walk.click()
     else tell()
