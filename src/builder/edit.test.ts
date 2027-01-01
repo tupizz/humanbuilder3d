@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createCharacter, fromLink, readCharacter, toLink, weigh, personOf, type Character } from '../index.ts'
 import { MOVES, PIECES } from '../character/lists.ts'
+import { createRng } from '../person/rng.ts'
 import { catalog, editBody, historyOf, parts, randomize, rangeOf } from './edit.ts'
 
 const original = createCharacter({
@@ -76,6 +77,21 @@ it('a roll changes only the requested parts, even on unpicked bodies', () => {
   }
   expect(randomize(original, ['move', 'mood']).person).toEqual(original.person)
   expect(randomize(original, parts).person.seed).not.toBe(original.person.seed)
+})
+
+it('successive outfits differ as a whole and either top can go with either bottom', () => {
+  const draw = vi.spyOn(Math, 'random').mockImplementation(createRng(7).next)
+  const outfits = new Set<string>(), cuts = (who: Character) => catalog.places.map(({ name }) => who.clothes[name]?.piece)
+  let previous = original
+  try {
+    for (let i = 0; i < 256; i++) {
+      const next = randomize(previous, ['clothes'])
+      expect(cuts(next)).not.toEqual(cuts(previous))
+      outfits.add([next.clothes.top.piece, next.clothes.bottom.piece].join(' '))
+      previous = next
+    }
+    expect(outfits).toEqual(new Set(['tshirt trousers', 'tshirt shorts', 'turtleneck trousers', 'turtleneck shorts']))
+  } finally { draw.mockRestore() }
 })
 
 it('a repeated cut keeps the generated colour on a full roll and retries only a hair roll', () => {

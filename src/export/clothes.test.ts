@@ -16,6 +16,14 @@ test('a valid new garment cannot disappear from the GLB or turn into the default
   }
 })
 
+test('one error identifies every garment and pattern that prevents GLB export', async () => {
+  const sheet = createCharacter({ person: { seed: 7 }, clothes: {
+    top: { piece: 'tshirt', pattern: 'stripes' }, bottom: { piece: 'shorts' },
+    socks: { piece: 'knee' }, shoes: { piece: 'boots' },
+  } })
+  await expect(exportGLB(sheet)).rejects.toThrow(/(?=.*tshirt.*pattern)(?=.*shorts)(?=.*knee)(?=.*boots)/s)
+})
+
 test('a newly accepted garment field must not disappear during export', async () => {
   const module = await import('../character/character.ts')
   const sheet = createCharacter({ person: { seed: 7 }, clothes: { top: { piece: 'tshirt' } } })

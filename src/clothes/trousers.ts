@@ -189,8 +189,18 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Legs {
     const share = Math.max(0, Math.min(1, 1 - (goal[i * 3 + 1] - lowest) / 0.2)), back = smooth(0.03, -0.05, goal[i * 3 + 2] - rest[at('foot_l')][2])
     goal[i * 3 + 1] -= share * share * (FALL.front + (FALL.heel - FALL.front) * back)
   }
-  const sewn = sew({ ...plan.pattern, corners }, body, goal, hold, skin, normal, [{ ring: plan.waist, rows: HEM }, ...plan.legs.map((ring) => ({ ring, rows: CUFF, seamed: true }))], new Uint8Array(n), (b) => b, side)
-  const fly = new Float32Array(n).map((_, v) => smooth(0.13, 0.05, Math.abs(goal[v * 3])) * smooth(low - (snug ? EASE.snug : EASE.easy), low + 0.02, goal[v * 3 + 1]))
+  // A short hem has to go around the whole thigh, even where the two touch at rest.
+  if (lowest > rest[at('calf_l')][1]) for (let i = 0; i < n; i++) {
+    const mix = smooth(lowest + 0.21, lowest + 0.025, goal[i * 3 + 1])
+    const fall = smooth(lowest + 0.24, lowest, goal[i * 3 + 1])
+    const outside = smooth(0.01, 0.075, Math.abs(skin[i * 3]) - axis)
+    for (const k of [0, 2]) {
+      const a = i * 3 + k
+      goal[a] += mix * (skin[a] + normal[a] * (0.015 + fall * (k === 0 ? 0.022 * outside : 0.036)) - goal[a])
+    }
+  }
+  const sewn = sew({ ...plan.pattern, corners }, body, goal, hold, skin, normal, [{ ring: plan.waist, rows: HEM }, ...plan.legs.map((ring) => ({ ring, rows: CUFF, seamed: true }))], new Uint8Array(n), (b) => b, side, [], undefined, lowest > rest[at('calf_l')][1])
+  const fly = new Float32Array(n).map((_, v) => smooth(0.13, 0.05, Math.abs(goal[v * 3])) * smooth(low - (snug || lowest > rest[at('calf_l')][1] ? EASE.snug : EASE.easy), low + 0.02, goal[v * 3 + 1]))
   const legs = { ...sewn, fly, leg: plan.side, fork: low }
   shared(legs, fly, tied(legs))
   return legs

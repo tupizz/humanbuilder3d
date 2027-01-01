@@ -18,6 +18,7 @@ const TELLING = BENDING.filter((i) => !/twist|ball|pelvis/.test(BONES[i])), SHAP
 
 /** Both garments one after the other, shirt first, before the bones move them. */
 export interface Moves {
+  short?: boolean
   mean: Float32Array
   shapes: Float32Array[]
   /** what the known poses were, and for each of them and at last for all how it weighs on each shape */
@@ -71,7 +72,7 @@ function unbent(g: Garment, posed: Float32Array, matrices: Float64Array, out: Fl
 }
 
 /** The normals that the bones will turn into those of the cloth as it lies: mixed bones squeeze it in a deep bend, so its own normals without them would be wrong. With a `part` only its vertices get one, the same as without. */
-export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array, part?: Part) => void {
+export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array, part?: Part) => Float32Array {
   const posed = new Float32Array(g.positions.length), normals = new Float32Array(posed.length), m = new Float64Array(posed.length * 4), all = every(posed.length / 3), whole: Part = { drawn: all, faces: Uint32Array.from(g.indices), read: all }
   return (cloth, matrices, out, { drawn, faces, read } = whole) => {
     mixed(g, read, matrices, m)
@@ -94,6 +95,7 @@ export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array
       const v = drawn[i] * 3, at = v * 4, x = normals[v], y = normals[v + 1], z = normals[v + 2], l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
       back(m, at, l * x, l * y, l * z, out, v)
     }
+    return posed
   }
 }
 
@@ -142,14 +144,27 @@ export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures
     seen.forEach((s, t) => { const w = vectors[t][e] * l; for (let i = 0; i < size; i++) shape[i] += w * s[i] })
     return shape
   })
-  // straight lines between the known poses, as a thin plate through them all
-  const known = poses.map(read), rows = known.map((a, t) => [...known.map((b, u) => apart(a, b) - (t === u ? 1e-3 : 0)), 1, ...main.map((e) => vectors[t][e] * Math.sqrt(values[e]))])
+  // Rounding makes neighbouring poses more alike. A larger diagonal
+  // keeps nearly coincident samples from acquiring large opposite weights.
+  const short = worn.ankle[0] < 0, ridge = short ? 1e-2 : 1e-3
+  const known = poses.map(read), rows = known.map((a, t) => [
+    ...known.map((b, u) => distance(apart(a, b), short) - (t === u ? ridge : 0)),
+    1, ...main.map((e) => vectors[t][e] * Math.sqrt(values[e])),
+  ])
   rows.push([...known.map(() => 1), 0, ...main.map(() => 0)])
-  return { mean, shapes, poses: known, weights: solved(rows).map((r) => Float32Array.from(r)) }
+  return { short, mean, shapes, poses: known, weights: solved(rows).map((r) => Float32Array.from(r)) }
 }
 
 /** How far a pose may lie from all the known ones, in radians over all joints, before the cloth no longer knows it, and where it has to be fitted. */
 const KNOWN = 0.5, STRANGE = 0.7
+// The wider legs pull the shirt further on a stair. Give the transition
+// to the exact fit another 0.05 radians, starting at the same distance.
+const STRANGE_SHORTS = 0.75
+/** The hems of shorts part and meet within one stride. Round the same
+ * distance curve when solving for the weights and when applying them.
+ * The actual angular distance still decides when a pose needs a new fit. */
+const STRIDE = 0.75
+const distance = (radians: number, short = false) => short ? Math.hypot(radians, STRIDE) : radians
 
 /** Where the shapes reach furthest, a few points for each: whoever asks how far the cloth would move looks only there. No point was found to move further than `OVER` times what they say. */
 const ASKED = 12, OVER = 1.1
@@ -170,15 +185,20 @@ export interface Moving {
   /** Meters that the cloth would move from where the last pose put it, in a tenth of the time; endless where only a fit knows. */
   apart(pose: Pose): number
 }
-export function moving({ mean, shapes, poses, weights }: Moves): Moving {
+export function moving({ short, mean, shapes, poses, weights }: Moves): Moving {
   const much = new Float64Array(shapes.length), next = new Float64Array(shapes.length), none = new Float32Array(mean.length)
   /** how much of each shape a pose takes, and how strange it is */
   const mixedOf = (pose: Pose, much: Float64Array) => {
     const at = read(pose)
     let nearest = Infinity
     much.set(weights[poses.length])
-    poses.forEach((p, t) => { const far = apart(at, p); nearest = Math.min(nearest, far); for (let k = 0; k < much.length; k++) much[k] += far * weights[t][k] })
-    return smooth(KNOWN, STRANGE, nearest)
+    poses.forEach((p, t) => {
+      const far = apart(at, p)
+      nearest = Math.min(nearest, far)
+      const d = distance(far, short)
+      for (let k = 0; k < much.length; k++) much[k] += d * weights[t][k]
+    })
+    return smooth(KNOWN, short ? STRANGE_SHORTS : STRANGE, nearest)
   }
   let asked: Uint32Array | undefined, known = false
   const ask = (pose: Pose) => {

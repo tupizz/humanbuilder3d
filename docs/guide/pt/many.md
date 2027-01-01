@@ -54,7 +54,8 @@ await people.prepare([next], { scene, clothes: ana.clothes })
 await people.change(ana, next)
 ```
 
-A pessoa nova fica com as cores de roupa de quem ela substitui, por isso é preparada com as mesmas.
+A nova pessoa mantém o conjunto que você pediu, com as peças, as estampas e as cores que escolheu.
+Passe `ana.clothes` a `prepare` para deixar esse conjunto pronto para `change`.
 
 Com `scene`, a placa de vídeo também fica preparada, e nada trava por um momento quando elas aparecem.
 As três últimas ficam guardadas, ou quantas você pedir em uma chamada, e cada uma é usada uma vez.
@@ -180,8 +181,8 @@ Quanto mais longe a pessoa está, mais leve é a versão, até ela chegar mais p
 | Versão | Altura da pessoa na tela | Triângulos de pele, roupa e sapatos |
 | --- | --- | --- |
 | De perto | acima de 560 pontos | cerca de 52.000 |
-| Reduzida | de 125 a 560 pontos | cerca de 11.900 |
-| Distante | abaixo de 125 pontos | cerca de 3.300 |
+| Reduzida | de 125 a 560 pontos | cerca de 10.600 |
+| Distante | abaixo de 125 pontos | cerca de 3.100 |
 
 São os pontos físicos da tela, não os pixels do CSS.
 Na volta a troca acontece um pouco depois, em 145 e em 620 pontos, para ninguém piscar entre duas versões.

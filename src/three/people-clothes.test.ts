@@ -1,9 +1,25 @@
 /** What a new body wears once the wait for the box is over. */
+import { Vector3 } from 'three/webgpu'
+import { panel } from '../../tools/clothes/steps.ts'
 import type { Mesh } from 'three/webgpu'
-import { expect, test } from 'vitest'
-import { weigh } from '../index.ts'
+import { expect, test, vi } from 'vitest'
+import { clothesOf, createCharacter, weigh } from '../index.ts'
+import { unseen } from './testing.ts'
 import type { Human } from './people.ts'
 import { settled, somebody, steps, takes } from './testing-box.ts'
+
+test('null clothes pick the seed outfit on add and preserve the current outfit on change', async () => {
+  const people = await unseen()
+  try {
+    const human = await people.add({ seed: 7 }, { clothes: null })
+    expect(human.character.clothes).toEqual(createCharacter({ person: { seed: 7 } }).clothes)
+    const next = createCharacter({ person: human.person, clothes: { top: { piece: 'turtleneck', pattern: 'stripes' } } })
+    await people.change(human, {}, clothesOf(next))
+    await people.change(human, { age: 41 }, null)
+    expect(human.person.age).toBe(41)
+    expect(human.character.clothes).toEqual(next.clothes)
+  } finally { people.dispose() }
+})
 
 /** where the clothes lie on somebody, metres, as the page draws them before the bones bend them */
 const clothes = ({ object }: Human) => {
@@ -34,4 +50,60 @@ test('whoever waits for the box has the clothes of the new body as they learnt t
   expect(a).toHaveLength(2)
   for (const i of [0, 1]) expect(apart(a[i], b[i]), 'mm').toBeLessThan(3)
   all.dispose()
+})
+
+test.each([false, true])('a new cut frees the old geometry after drawing unless the page is hidden (%s)', async (hidden) => {
+  const people = await unseen()
+  try {
+    const human = await people.add({ seed: 7 }), [old] = human.object.children
+    const shirt = old.getObjectsByProperty('isMesh', true).find(o => (o as Mesh).geometry.hasAttribute('cut')) as Mesh
+    let disposed = false
+    shirt.geometry.addEventListener('dispose', () => { disposed = true })
+    const next = createCharacter({ person: human.person, clothes: { top: { piece: 'turtleneck' } } })
+    vi.stubGlobal('document', { hidden })
+    await people.change(human, human.person, clothesOf(next))
+    expect(human.object.children).toHaveLength(1)
+    expect(old.parent).toBeNull()
+    expect(disposed).toBe(hidden)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    expect(disposed).toBe(true)
+  } finally { vi.unstubAllGlobals(); people.dispose() }
+})
+
+// The old body can still be crouching or walking when an independent cut arrives.
+// Changing just the shoes leaves the same shirt to check in the first picture.
+test('a new cut starts in the last pose and eases to standing', { timeout: 240_000 }, async () => {
+  const people = await unseen()
+  try {
+    await people.bring('crouch')
+    const human = await people.add({ seed: 7 })
+    await human.ready
+    const point = (name: string) => {
+      human.object.updateMatrixWorld(true)
+      return human.object.getObjectByName(name)!.getWorldPosition(new Vector3())
+    }
+    const standing = point('pelvis')
+    human.do('crouch', { depth: 0.5 })
+    steps(people, 1.5)
+    const hip = point('pelvis'), head = point('head'), shirt = panel(human).positions
+    expect(standing.y - hip.y).toBeGreaterThan(0.15)
+    const shoes = createCharacter({ person: human.person, clothes: { shoes: { piece: 'sneakers' } } })
+    await people.change(human, {}, clothesOf(shoes))
+    expect(human.character.clothes.shoes.piece).toBe('sneakers')
+    expect.soft(point('pelvis').distanceTo(hip)).toBeLessThan(0.001)
+    expect.soft(point('head').distanceTo(head)).toBeLessThan(0.001)
+    const now = panel(human).positions
+    expect.soft(now.reduce((d, v, i) => Math.max(d, Math.abs(v - shirt[i])), 0)).toBeLessThan(0.01)
+    people.step(11 / 60)
+    expect.soft(point('pelvis').y).toBeCloseTo((standing.y + hip.y) / 2, 1)
+    people.step(10 / 60)
+    expect(point('pelvis').y).toBeCloseTo(standing.y, 1)
+
+    human.do('walk')
+    steps(people, 97 / 60)
+    const hand = point('hand_l')
+    const top = createCharacter({ person: human.person, clothes: { top: { piece: 'turtleneck' } } })
+    await people.change(human, {}, clothesOf(top))
+    expect(point('hand_l').distanceTo(hand)).toBeLessThan(0.001)
+  } finally { people.dispose() }
 })

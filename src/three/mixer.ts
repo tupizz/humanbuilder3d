@@ -146,24 +146,33 @@ function sorted({ positions, indices: all, skinIndex, skinWeight }: JoinedPerson
   return { corners, border, inside, turning: both((v) => !!turns[v] && !pulled[v]), pulled: both((v) => !!pulled[v]), read: listed(read, 3) }
 }
 
-/** The folds in two parts, for whoever is dressed alike. */
-const divided = new WeakMap<FoldData, { keep: Uint8Array; parts: [FoldData, FoldData] }[]>()
-function divide(folds: FoldData, needed: Uint8Array, indices: Uint32Array): { keep: Uint8Array; parts: [FoldData, FoldData] } {
-  const known = divided.get(folds) ?? [], fitting = known.find(({ keep }) => {
-    let own = 0, kept = 0
-    for (let i = 0; i < keep.length; i++) {
-      if (needed[i] > keep[i]) return false
-      own += needed[i]
-      kept += keep[i]
-    }
-    return kept < own * SPARE
-  })
-  if (fitting) return fitting
+interface Division { needed: Uint8Array; keep: Uint8Array; seen: FoldData; unseen: FoldData }
+
+/** Each mixer owns its division. The shared folds outlive every outfit and must not retain its packed data. */
+const divided = new WeakMap<FoldData, WeakRef<Division>[]>()
+function fits({ needed: previous, keep }: Division, needed: Uint8Array): boolean {
+  if (keep.length !== needed.length) return false
+  let own = 0, kept = 0, same = true
+  for (let i = 0; i < keep.length; i++) {
+    if (needed[i] > keep[i]) return false
+    if (needed[i] !== previous[i]) same = false
+    own += needed[i]
+    kept += keep[i]
+  }
+  // The extra ring alone can exceed SPARE. An identical request would add that same ring again.
+  return same || kept < own * SPARE
+}
+function divide(folds: FoldData, needed: Uint8Array, indices: Uint32Array): Division {
+  const known = divided.get(folds) ?? []
+  for (const ref of known) {
+    const fitting = ref.deref()
+    if (fitting && fits(fitting, needed)) return fitting
+  }
   // one more ring of the skin, and the next person, whose hem lies a little elsewhere, needs no parts of their own
   const keep = needed.slice()
   for (let i = 0; i < indices.length; i += 3) if (needed[indices[i]] || needed[indices[i + 1]] || needed[indices[i + 2]]) keep[indices[i]] = keep[indices[i + 1]] = keep[indices[i + 2]] = 1
-  const made = { keep, parts: parted(folds, keep) }
-  divided.set(folds, [...known, made])
+  const [seen, unseen] = parted(folds, keep), made = { needed, keep, seen, unseen }
+  divided.set(folds, [...known.filter(ref => ref.deref()), new WeakRef(made)])
   return made
 }
 /** how much more skin than their own somebody may work out before the folds are divided anew */
@@ -178,7 +187,7 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
     turns = new Float64Array(count * 12)
   }
   const area = relaxed(positions, indices, rest, scale), names = Object.keys(shapes)
-  let folded = folding(count), others = folding(count), faces: Faces, keep: Uint8Array, seen: FoldData, unseen: FoldData, blended: Uint32Array, own: Record<string, Shape>, world: World | undefined
+  let folded = folding(count), others = folding(count), faces: Faces, division: Division, blended: Uint32Array, own: Record<string, Shape>, world: World | undefined
   /** Places in lists of three numbers per vertex: the skin that `relax` goes by, the rest that folds or breathes, what only lies beside it, and all that a normal, or a part of one, is ever written to. */
   let led: Uint32Array, loose: Uint32Array, firm: Uint32Array, written: Uint32Array
   /** `area` with the knees that are drawn, and the knees that clothes hide */
@@ -214,7 +223,8 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
     // its normal takes the neighbors of a vertex, and evening out a shoulder takes all of it
     for (const list of [corners, faces.read]) for (let i = 0; i < list.length; i++) read[list[i] / 3] = 1
     for (let i = 0; i < area.read.length; i++) read[area.read[i]] = 1
-    ;({ keep, parts: [seen, unseen] } = divide(folds, read, indices))
+    division = divide(folds, read, indices)
+    const { keep } = division
     bared = { ...area, knees: kneesOf(area, keep, 1) }
     hidden = { ...area, knees: kneesOf(area, keep, 0) }
     own = Object.fromEntries(names.map((n) => [n, partOf(shapes[n], keep)]))
@@ -248,6 +258,7 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
     whole() {
       const all = new Float32Array(count * 3)
       if (!world) return all
+      const { keep, unseen } = division
       refold(unseen, world, scale, others)
       const { sum } = others
       for (let i = 0; i < all.length; i++) all[i] = sum[i] * STEP
@@ -271,7 +282,7 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
       if (moved) {
         by = grain
         world = forward(rest, pose)
-        refold(seen, world, scale, folded, grain)
+        refold(division.seen, world, scale, folded, grain)
         const { sum } = folded, matrices = skinMatrices(rest, world)
         for (let i = 0; i < led.length; i++) {
           const v = led[i]

@@ -140,7 +140,7 @@ export const view: View = {
       Object.assign(info, { speed: Number(frame.speed.toFixed(2)), seconds: Number(mover.time.toFixed(1)), state: frame.state, z: Number(frame.com[2].toFixed(2)), moveMs: moved, frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles })
     })
 
-    const ask = (p: Person) => build.ask(controls.show(p))
+    const ask = (p: Person) => build.ask(controls.show(p), store.clothes?.pieces)
     const unsubscribe = store.subscribe(ask)
     ask(store.get())
 

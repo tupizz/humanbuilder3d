@@ -4,7 +4,7 @@ import { grounded, POSES } from '../body/poses.ts'
 import { relax, relaxed } from '../body/relax.ts'
 import { MARK } from '../body/skin.ts'
 import { CharacterError, clothesOf, personOf, readCharacter, type Character } from '../character/character.ts'
-import { PIECES, type MoveName } from '../character/lists.ts'
+import type { MoveName } from '../character/lists.ts'
 import { facing, fitter } from '../clothes/moves.ts'
 import { creased, outfit } from '../clothes/outfit.ts'
 import { buildHair } from '../hair/build.ts'
@@ -20,6 +20,7 @@ import { motions } from './motion.ts'
 import { posedNeck } from './neck.ts'
 import { relief, seamCoordinates, seamMap } from './relief.ts'
 import { complexion, hairMap, iris, linear, ribbonLayers, skinPaint, weave } from './paint.ts'
+import { glbPieces } from './pieces.ts'
 
 export { boneMaps, type BoneMap } from './maps.ts'
 
@@ -34,14 +35,6 @@ export interface ExportOptions {
   pose?: 'stand' | 'armsUp'
 }
 
-// Pin the three pieces the fitted mesh implements, regardless of their order in the catalog.
-const fittedPieces = { top: PIECES.top.tshirt, bottom: PIECES.bottom.trousers, shoes: PIECES.shoes.shoes }
-const implemented = new Map<string, string>()
-for (const place of Object.keys(fittedPieces) as (keyof typeof fittedPieces)[]) {
-  const entries = Object.entries(PIECES[place]).filter(([, piece]) => piece === fittedPieces[place])
-  if (entries.length === 1) implemented.set(place, entries[0][0])
-}
-
 // A field can be newer than the sheet reader too. Keep its structured problems
 // and identify the garment even when the reader rejects the sheet first.
 function sheetForExport(source: Character | string) {
@@ -51,7 +44,7 @@ function sheetForExport(source: Character | string) {
     const { clothes } = typeof source === 'string' ? JSON.parse(source.replace(/^\ufeff/, '')) : source
     throw new CharacterError(error.problems.map(problem => {
       const place = /^clothes\.([^.]+)\./.exec(problem.path)?.[1]
-      const piece = place && implemented.get(place)
+      const piece = place && glbPieces.get(place)
       if (!piece || clothes?.[place]?.piece !== piece) return problem
       return { ...problem, message: `For "${piece}", ${problem.message}` }
     }))
@@ -64,12 +57,13 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const level = sizes.indexOf(options.size ?? 'close'), poseName = options.pose ?? 'stand'
   if (level < 0) throw new RangeError('Size must be close, medium or far.')
   if (poseName !== 'stand' && poseName !== 'armsUp') throw new RangeError('Pose must be stand or armsUp.')
+  const unsupported: string[] = []
   for (const [place, garment] of Object.entries(character.clothes)) {
-    if (garment.piece !== implemented.get(place)) throw new RangeError(`The exporter does not know the garment "${garment.piece}" yet.`)
-    for (const field of Object.keys(garment)) {
-      if (field !== 'piece' && field !== 'color') throw new RangeError(`The exporter cannot draw "${garment.piece}" with the field "${field}" yet.`)
-    }
+    const fields = Object.keys(garment).filter(field => field !== 'piece' && field !== 'color')
+    if (garment.piece !== glbPieces.get(place) || fields.length)
+      unsupported.push(`"${garment.piece}"` + (fields.length ? ` (${fields.join(', ')})` : ''))
   }
+  if (unsupported.length) throw new RangeError(`The exporter cannot draw ${unsupported.join(', ')}.`)
   const person = personOf(character), colors = clothesOf(character)
   const { body: data, plan, cut, base, levels, folds, credits } = await assets(), onto = levels[level - 1]
   const shape = shapeWhole(data, base, plan, person), { body, measures, scale } = shape

@@ -1,6 +1,10 @@
 # Export a character
 
 Save a [character sheet](character.md) as `person.json`.
+GLB export currently supports a T-shirt (`tshirt`), long trousers (`trousers`) and closed shoes (`shoes`) in solid colors.
+Leave out `socks` and remove any `pattern` fields.
+If the sheet includes other garments or patterns, the exporter lists them all in one error.
+
 In a project with the package installed, run the following command with Node.js.
 The installed package needs Node 20.16 or later on the 20.x line, or Node 22.3 or later.
 The repository scripts use Node 26.
@@ -56,8 +60,6 @@ If the move is unavailable, you still get the character in the initial pose and 
 For a still character, leave `move` out of the sheet and request no extras.
 The file uses meters, Y up and +Z forward.
 The left hand is on the +X side.
-The exporter supports a piece and a color for each garment.
-It stops if it cannot draw a piece or a field accepted by the sheet and names the unsupported item.
 
 ## Play a clip
 

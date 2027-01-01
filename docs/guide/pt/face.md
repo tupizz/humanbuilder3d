@@ -91,9 +91,24 @@ const joao = await people.add({ seed: 12, sex: 'male', hair: { type: 'wavy', sty
 
 ## Roupas
 
-Todo mundo usa camisa, calça e sapatos fechados.
-Você escolhe as cores, como `shirt`, `trousers` e `shoes`, em qualquer forma que o three.js aceite: `'#7a2e2e'`, `0x7a2e2e` ou `'navy'`.
-Ainda não há outras peças.
+A roupa padrão tem camiseta, calça e sapatos fechados.
+Na ficha, escolha as peças, as cores e as estampas de cada pessoa.
+A lista completa está na [documentação da ficha](../../character.md).
+
+```ts
+const outfit = createCharacter({
+  person: ana.person,
+  clothes: {
+    top: { piece: 'turtleneck', color: '#136766', pattern: 'stripes' },
+    bottom: { piece: 'shorts', color: '#334260', pattern: 'plaid' },
+    socks: { piece: 'knee', color: '#f1dfb6' },
+    shoes: { piece: 'boots', color: '#8e482b' },
+  },
+})
+await people.change(ana, {}, clothesOf(outfit))
+```
+
+Para mudar só uma cor, use `shirt`, `trousers` ou `shoes` com uma cor que o three.js aceite.
 
 Em `people.add`, as cores vão no segundo objeto, como `clothes`.
 Em `people.change`, elas são o terceiro argumento:
@@ -104,4 +119,5 @@ await people.change(ana, {}, { shirt: 'navy' })
 
 Isso mantém a pessoa e muda só a camisa, já no próximo quadro.
 Pessoas com cores diferentes usam os mesmos shaders, então uma cor nova não compila nada.
-`ana.clothes` tem as cores que você pediu, e não as que a seed sorteou.
+`ana.clothes` guarda o conjunto que você pediu, com as peças, as estampas e as cores que escolheu.
+Para ver o conjunto completo, inclusive as cores que a semente sorteou, leia `ana.character.clothes`.

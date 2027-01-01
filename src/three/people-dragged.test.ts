@@ -1,9 +1,30 @@
 /** The clothes of somebody who follows a finger: in every picture they are as smooth as those they would really wear. */
 import type { Mesh } from 'three/webgpu'
-import { expect, test } from 'vitest'
-import { weigh } from '../index.ts'
+import { expect, test, vi } from 'vitest'
+import { clothesOf, createCharacter, weigh } from '../index.ts'
 import type { Human } from './people.ts'
 import { threaded, unseen, type Made } from './testing.ts'
+
+test('the body follows a weight drag while a different cut is on the way', { timeout: 120_000 }, async () => {
+  const workers: Made[] = [], people = await unseen({ worker: threaded(workers), hold: true })
+  try {
+    const human = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 })
+    people.hold(human)
+    await human.ready
+    const outfit = clothesOf(createCharacter({ person: human.person, clothes: { top: { piece: 'turtleneck' } } }))
+    const shown = new Set<number>(), changes: Promise<void>[] = []
+    for (let i = 0; i <= 60; i++) {
+      changes.push(people.change(human, { weight: 65 + i / 2 }, outfit))
+      await new Promise(resolve => setTimeout(resolve, 40))
+      if (human.shown !== human.person) shown.add(Math.round(weigh(human.shown) * 2))
+    }
+    await Promise.all(changes)
+    expect(shown.size, 'distinct approximate weights during 61 inputs').toBeGreaterThan(3)
+    expect(human.shown).toBe(human.person)
+    expect(weigh(human.person)).toBeCloseTo(95, 1)
+    expect(human.character.clothes.top.piece).toBe('turtleneck')
+  } finally { people.dispose() }
+})
 
 /** How sharply the clothes that are drawn bend from one triangle to the next, degrees: what the sharpest twentieth of all edges has at least. Cloth that is pressed together has about twice of what lies. */
 function sharp({ object }: Human): number {
@@ -111,4 +132,40 @@ test('somebody new answers at once, and clothes become right by and by while the
     expect(apart(lay(), last!), `${how}: millimeters from the last guess to what they wear`).toBeLessThan(25)
   }
   all.dispose()
+})
+
+// Delay only delivery. A preview for trousers can arrive after shorts have
+// replaced them, with a new weight request already waiting for a preview.
+test('a late preview cannot put trouser vertices into shorts', { timeout: 240_000 }, async () => {
+  const workers: Made[] = [], people = await unseen({ worker: threaded(workers), hold: true })
+  try {
+    const human = await people.add({ seed: 7 })
+    await human.ready
+    people.hold(human)
+    const holder = () => workers.find(w => w.said.some(m => m.what === 'holds'))
+    await vi.waitFor(() => expect(holder()).toBeDefined(), { timeout: 30_000 })
+    const { worker } = holder()!, receive = worker.onmessage!
+    let release!: () => void
+    const sent = new Promise<void>(resolve => {
+      worker.onmessage = event => {
+        if (!('near' in event.data)) return receive.call(worker, event)
+        worker.onmessage = receive
+        release = () => receive.call(worker, event)
+        resolve()
+      }
+    })
+    const kg = weigh(human.person)
+    const shorts = createCharacter({ person: human.person, clothes: { bottom: { piece: 'shorts' } } })
+    await Promise.all([people.change(human, { weight: kg + 3 }, clothesOf(shorts)), sent])
+    expect(human.character.clothes.bottom.piece).toBe('shorts')
+    const before = sharp(human)
+    const next = people.change(human, { weight: kg + 4 })
+    release()
+    await Promise.resolve()
+    people.step(0)
+    expect.soft(human.shown).toBe(human.person)
+    expect.soft(sharp(human)).toBeLessThan(before * 1.25)
+    await next
+    expect(weigh(human.person)).toBeCloseTo(kg + 4, 1)
+  } finally { people.dispose() }
 })

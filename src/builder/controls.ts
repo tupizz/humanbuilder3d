@@ -109,11 +109,13 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
       }
       case 'clothes':
         for (const { name, pieces, optional } of catalog.places) {
-          const garment = clothes[name]
-          if (pieces.length > 1 || optional) select(panel, say, name, optional ? ['', ...pieces] : pieces, garment?.piece ?? '', (piece) => {
-            set({ ...current(), clothes: { ...clothes, [name]: piece ? { piece, color: garment?.color ?? palette[0] } : undefined } })
+          // The place and the closed shoes both have the key 'shoes'.
+          const title = name === 'shoes' ? 'Shoes' : name, garment = clothes[name]
+          if (pieces.length > 1 || optional) select(panel, say, title, optional ? ['', ...pieces] : pieces, garment?.piece ?? '', (piece) => {
+            const character = current(), { clothes } = character
+            set({ ...character, clothes: { ...clothes, [name]: piece ? { color: palette[0], ...clothes[name], piece } : undefined } })
           })
-          else panel.append(element('h3', '', say(name)))
+          else panel.append(element('h3', '', say(title)))
           if (!garment) continue
           const row = element('div', 'colors')
           const color = (color: string, group?: string) => {
@@ -122,12 +124,12 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
           }
           const input = element('input')
           input.type = 'color'
-          input.setAttribute('aria-label', say(name) + ' · ' + say('Color'))
+          input.setAttribute('aria-label', say(title) + ' · ' + say('Color'))
           input.value = garment.color
           input.oninput = () => color(input.value, name)
           input.onchange = end
           for (const shade of palette) {
-            const chip = button(say(name) + ' ' + shade, () => color(shade), undefined, false)
+            const chip = button(say(title) + ' ' + shade, () => color(shade), undefined, false)
             const swatch = element('span')
             swatch.style.background = shade
             swatch.append(icon('check'))

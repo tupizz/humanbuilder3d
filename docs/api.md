@@ -102,10 +102,12 @@ people.hold(ana); addEventListener('pointermove', (e) => people.change(ana, { we
 Changes what you name about a human and keeps the rest, in the same place. The old body stays until the new one is made, and then what they were doing ends.
 Whoever has something in their hands keeps the old body until it is on the floor, and only then does the promise end.
 Where only colors change the body stays: the next picture shows them, and whatever they do goes on.
+Omit `clothes` or pass `null` to keep the current outfit.
+When only the cut changes, pass the scene to compile the new materials before the swap.
 Give a whole `Person` and somebody else stands there. Of several changes asked for in a row only the last one shows, with all of them in it.
 
 ```ts signature
-change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes?: Clothes): Promise<void>;
+change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes?: Clothes | null, scene?: THREE.Scene): Promise<void>;
 ```
 
 ```ts
@@ -184,7 +186,7 @@ get shown(): Person;
 
 #### human.clothes
 
-The colors that were asked for.
+The requested outfit, including pieces, patterns and color overrides. Read `human.character.clothes` for the full outfit with seed colors filled in.
 
 ```ts signature
 get clothes(): Clothes;
@@ -359,7 +361,8 @@ interface PeopleOptions extends WorkshopOptions {
 interface AddOptions extends Spot {
   // Name to find this human by in `people.humans`.
   id?: string;
-  clothes?: Clothes;
+  // Omit this or pass `null` to use the character's outfit or the seed's default.
+  clothes?: Clothes | null;
   // Stops the making of somebody nobody waits for any more.
   signal?: AbortSignal;
 }
@@ -409,10 +412,11 @@ interface WorkshopOptions {
 
 ### Clothes
 
-Colors of the clothes. What you leave out is drawn from the seed.
+A complete outfit from a character, with optional color overrides. Omitted clothes come from the seed.
 
 ```ts signature
 interface Clothes {
+  pieces?: CharacterClothes;
   shirt?: THREE.ColorRepresentation;
   trousers?: THREE.ColorRepresentation;
   shoes?: THREE.ColorRepresentation;
@@ -507,13 +511,14 @@ function personOf({ person }: Character): Person;
 
 ### clothesOf
 
-The colors of the clothes of a character, as `people.prepare` and `people.change` take them.
+The clothes for `people.prepare` and `people.change`. The three colors can still be overridden separately.
 
 ```ts signature
-const clothesOf: ({ clothes: { top, bottom, shoes } }: Character) => {
+function clothesOf({ clothes }: Character): {
   shirt: string;
   trousers: string;
   shoes: string;
+  pieces?: CharacterClothes;
 };
 ```
 
@@ -645,16 +650,18 @@ interface CharacterClothes {
 
 ### Garment
 
-One garment: which piece, and its color as `#rrggbb`.
+One garment, its color as `#rrggbb` and an optional pattern.
 
 ```ts signature
 type Garment<Place> =
   // top
-  | { piece: 'tshirt'; color: string }
+  | { piece: 'tshirt'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' } | { piece: 'turtleneck'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' }
   // bottom
-  | { piece: 'trousers'; color: string }
+  | { piece: 'trousers'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' } | { piece: 'shorts'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' }
+  // socks
+  | { piece: 'ankle'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' } | { piece: 'knee'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' }
   // shoes
-  | { piece: 'shoes'; color: string };
+  | { piece: 'shoes'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' } | { piece: 'sneakers'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' } | { piece: 'boots'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' };
 ```
 
 ### CharacterMood

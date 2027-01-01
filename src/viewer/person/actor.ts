@@ -92,7 +92,7 @@ export function createActor({ stage, finger = false, command, clothes, enter, fa
   })
   return {
     report, sight,
-    ask: build.ask,
+    ask: (person: Person) => build.ask(person, clothes?.()?.pieces),
     feel: feelings.feel, settle() {
       feelings.settle()
       // long enough for the eyes to turn, and then until no blink is on its way
