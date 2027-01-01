@@ -29,6 +29,8 @@ const SMALL = { fist: 0.25, wrist: 0.16, turn: 0.12, trunk: 0.022, sway: 0.012 }
 
 /** Radians a second that the chest turns over the hips at most, and how fast it closes in: while a hand lies on a hip, since the shirt goes with the chest and would be drawn away under that hand; of whoever stands, with the hips and what they do together, no faster than the recorded people; and on the way round. */
 const CHEST = { held: { most: 8.5 * deg, closing: 5 }, stands: { most: 55 * deg, closing: 12 }, goes: { most: 300 * deg, closing: 60 } }
+/** seconds in which whoever sets off or stops gets from one of these to the other */
+const LOOSENS = 0.25
 /** Seconds in which a look goes over to somebody's own or back: at least, and for every radian that the head then has to go, so that it does not outrun the recorded ones. */
 const LOOK = { least: 0.5, round: 0.0123 / deg }
 /** how much a leg that swings draws at the shirt over the hip, of what a trunk that bends does */
@@ -71,6 +73,8 @@ export class Life {
   private bent: number[] = []
   /** which way the hips were turned then */
   private hips = 0
+  /** how far the chest is let go as on the way round, 0 to 1 */
+  private loosened = 0
   /** the way the learned back takes for straight ahead */
   private readonly facing = new Soft(0)
   /** how far trunk and arms take the centre of mass from where the engine had it, metres to the left and ahead of the feet */
@@ -226,12 +230,13 @@ export class Life {
   /** The chest goes round slowly while a hand lies on a hip, and slower still while trunk or legs draw at the shirt too; head and neck make up for it. */
   private turned(to: number, { angles, state }: Frame, { trunk }: Upper, dt: number): number {
     const { l, r } = this.moment.hold, held = Math.max(l.hip, r.hip), was = this.bent
-    const turn = angles.pelvis?.turn ?? 0, hips = state === 'stand' ? wrap(turn - this.hips) * (1 - held) : 0
+    this.loosened = clamp(this.loosened + (state === 'stand' ? -dt : dt) / LOOSENS, 0, 1)
+    const turn = angles.pelvis?.turn ?? 0, hips = wrap(turn - this.hips) * (1 - held) * (1 - this.loosened), of = (k: 'most' | 'closing') => CHEST.stands[k] + (CHEST.goes[k] - CHEST.stands[k]) * this.loosened
     this.hips = turn
     this.bent = [(angles.spine?.flex ?? 0) + trunk.flex * this.trunk.value, trunk.side, ...[angles.l, angles.r].flatMap((side) => [side?.leg?.flex ?? 0, side?.leg?.abd ?? 0].map((v) => v * SWINGS))]
     if (this.twist === undefined) return (this.twist = to)
-    const bends = Math.hypot(...this.bent.map((v, i) => v - was[i])) / dt, slow = Math.sqrt(Math.max(CHEST.held.most ** 2 - bends ** 2, deg ** 2)), loose = CHEST[state === 'stand' ? 'stands' : 'goes']
-    const most = slow ** held * loose.most ** (1 - held) * dt, share = Math.min(1, CHEST.held.closing ** held * loose.closing ** (1 - held) * dt)
+    const bends = Math.hypot(...this.bent.map((v, i) => v - was[i])) / dt, slow = Math.sqrt(Math.max(CHEST.held.most ** 2 - bends ** 2, deg ** 2))
+    const most = slow ** held * of('most') ** (1 - held) * dt, share = Math.min(1, CHEST.held.closing ** held * of('closing') ** (1 - held) * dt)
     return (this.twist += clamp((to - this.twist) * share, -most - hips, most - hips))
   }
 
