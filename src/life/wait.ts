@@ -22,6 +22,8 @@ const SAY: Record<Rest, string> = { hang: 'hanging', hips: 'on the hips', 'hip l
 const SETTLE = 1.6, ARMS = 1.1
 /** seconds the recorded arms are softened over */
 const UNHURRIED = 0.5
+/** seconds in which a hand called back on its way turns round */
+const ROUND = 0.25
 /** seconds a foot needs to find another place */
 const STEP = 2
 /** pieces a person does not come back to at once: fewer for the old, whom only the calm ones suit */
@@ -140,6 +142,8 @@ export class Wait {
   /** seconds a hand takes from one place to another: 0.7 to 0.9 in the middle of the recordings, more in the old (our choice) */
   private readonly travel: number
   private readonly hold: Hold = { l: free(), r: free(), over: 'l' }
+  /** which way each of them goes: 1 to its place, -1 away, and through 0 where it turns round */
+  private readonly goes: Record<Side, Record<Way, number>> = { l: free(), r: free() }
   /** how fast the piece goes on: nearly not at all while somebody beside is moving and this person was about to */
   private readonly flow = new Soft(1, 0.6)
   /** the recorded arms, without the haste of a hand that goes up to the face in a third of a second */
@@ -338,14 +342,16 @@ export class Wait {
 
   /** The hands on their way to what the piece has them lie on. */
   private reach(dt: number): void {
-    const { hold, travel } = this, ahead = travel / 2
+    const { hold, goes, travel } = this, ahead = travel / 2
     for (const s of SIDES) for (const w of WAYS) {
       let to = Number(this.way(s, ahead) === w)
       // a hand goes under an elbow once that arm is up
       if (w === 'cross' && !hold[s].cross && this.way(other(s), ahead) === 'face' && hold[other(s)].face < 0.6) to = 0
       // and is out from under it before that arm comes down
       if (w === 'face' && hold[s].face === 1 && hold[other(s)].cross > 0.5 && this.way(other(s), ahead) !== 'cross') to = 1
-      hold[s][w] = clamp(hold[s][w] + (to ? dt : -dt) / travel, 0, 1)
+      const way = to ? 1 : -1, by = (2 * dt) / ROUND
+      goes[s][w] = hold[s][w] === 0 || hold[s][w] === 1 ? way : goes[s][w] + clamp(way - goes[s][w], -by, by)
+      hold[s][w] = clamp(hold[s][w] + (goes[s][w] * dt) / travel, 0, 1)
     }
   }
 }
