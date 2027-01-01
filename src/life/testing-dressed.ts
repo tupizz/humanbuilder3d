@@ -9,8 +9,9 @@ import { outfitOf, wear } from '../../tools/worn.ts'
 import { fromQuery } from '../person/url.ts'
 import { here } from '../motion/analyse.ts'
 import { cast } from './cast.ts'
-import { measured, Shape } from './shape.ts'
+import { measured } from './shape.ts'
 import { clothedSkin } from './skin.ts'
+import { looks } from './testing-looks.ts'
 import { free, type Hold, type Way } from './touch.ts'
 import { Wait } from './wait.ts'
 import { Waiting } from './waiting.ts'
@@ -97,22 +98,6 @@ export const arrives = (when: string, group: number, turns: number, from: number
   expect(Object.keys(deepest).length).toBeGreaterThan(0)
   expect(Object.entries(deepest).filter(([, deep]) => deep > LIMIT)).toEqual([])
 }, 900_000)
-
-/** How often an arm is put together to see what it is near to: nearly all the work that hands on bodies are, and the same on a busy computer. */
-export function looks(act: () => void): number {
-  const { limb } = Shape.prototype
-  let count = 0
-  Shape.prototype.limb = function (...given) {
-    count++
-    return limb.apply(this, given)
-  }
-  try {
-    act()
-  } finally {
-    Shape.prototype.limb = limb
-  }
-  return count
-}
 
 /** The first seconds on screen, after some that nobody saw and in which only the last had hands. */
 export const firstSeen = (group: number) => test(`the people of group ${group} are in nothing when they are first seen, and come much sooner than by living all of it`, () => {
