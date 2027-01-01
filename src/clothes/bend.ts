@@ -316,6 +316,8 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
  * after skinning, along the moving thigh, so bending a knee cannot pinch
  * the opening back onto the skin. */
 export function shortsFall(g: Legs) {
+  let low = Infinity
+  for (let v = 0; v < g.outer; v++) if (g.leg[v]) low = Math.min(low, g.positions[3 * v + 1])
   const axis = new Float32Array(g.outer), depth = new Float32Array(g.outer), lateral = new Float32Array(g.outer)
   const step = 0.005, last = 120, rows = [new Float32Array(last + 1), new Float32Array(last + 1)]
   const corners = [-1, -0.5, 0.5, 1].map(slope => ({ slope, width: new Float32Array(last + 1) }))
@@ -340,7 +342,6 @@ export function shortsFall(g: Legs) {
     // cease to support it. The weight alone changes too fast then.
     const lap = support.weight * smooth(0.5, 0.9, support.drop)
     const top = g.fork + 0.05 * lap
-    const below = (v: number) => smooth(top, top - 0.07, g.positions[v * 3 + 1])
     const across = sub(J[left], J[right])
     for (const side of [-1, 1]) {
       // Release a folded leg. With both knees supporting the shirt
@@ -388,9 +389,18 @@ export function shortsFall(g: Legs) {
         if (!r) continue
         const t = h / size
         const desired = peaks[k] * (1 - (k ? 0.115 : 0.23) * t)
-        // The waistband contributes to the profile but stays under the shirt.
+        // Spread the hanging front from fork to hem. A shorter ramp
+        // leaves a step as the knee advances. Only when both thighs
+        // form a lap does the cloth need its full depth near the hip
+        // to support the shirt. The back hangs straight from the seat.
+        let reach = 1
+        if (d > 0) {
+          const y = g.positions[3 * v + 1]
+          reach = Math.max(0, (top - y) / (top - low))
+          if (lap) reach = reach * (1 - lap) + lap * smooth(top, top - 0.07, y)
+        }
         const radius = Math.max(r, desired * (1 - 0.5 * lap))
-        const by = hang * below(v) * smooth(0, 0.07, h) * Math.sign(d)
+        const by = hang * reach * smooth(0, 0.07, h) * Math.sign(d)
           * Math.max(0, desired - r) * Math.min(1, 1.25 * Math.abs(d) / radius)
         depth[v] += by
         for (let j = 0; j < 3; j++) p[v * 3 + j] += by * forward[j]
@@ -429,7 +439,7 @@ export function shortsFall(g: Legs) {
           const w = sample(width, axis[v] - 0.04)
           excess = Math.max(excess, smooth(0.04, 0.07, w) * (slope * lateral[v] - depth[v] - w - 0.004))
         }
-        const by = hang * below(v) * excess * smooth(0.17, 0.23, axis[v]) * smooth(0, -0.025, depth[v])
+        const by = hang * excess * smooth(0.17, 0.23, axis[v]) * smooth(0, -0.025, depth[v])
         for (let j = 0; j < 3; j++) p[v * 3 + j] += by * forward[j]
       }
     }
