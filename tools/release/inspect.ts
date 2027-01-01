@@ -12,7 +12,8 @@ const NEEDED = ['package.json', 'README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY.m
 /** by chance, numbers can read like an address of e-mail, but not like these two */
 const IN_NUMBERS = new Set(['a folder of a computer', 'a key'])
 const TRACES: [string, RegExp][] = [
-  ['a folder of a computer', /\/(Users|home)\/[\w.-]+|\/(private\/var|var\/folders|private\/tmp)\/|[A-Z]:\\{1,2}Users\\/],
+  // `site/home/` is a folder of this repository, named in THIRD_PARTY.md
+  ['a folder of a computer', /(?<!\bsite)\/(Users|home)\/[\w.-]+|\/(private\/var|var\/folders|private\/tmp)\/|[A-Z]:\\{1,2}Users\\/],
   ['an address of e-mail', /[\w.+-]+@[\w-]+(\.[\w-]+)*\.[a-z]{2,}\b/i],
   // since 2026 a ghs_ key of GitHub has dots and no fixed length: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github
   ['a key', /(?<![A-Za-z0-9])(npm_[A-Za-z0-9]{30,}|gh[a-z]_[\w.-]{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|AKIA[A-Z0-9]{16})|-----BEGIN [A-Z ]*PRIVATE KEY/],

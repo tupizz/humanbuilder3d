@@ -1,5 +1,5 @@
 /**
- * node site/look.ts <folder> [pages|making|visit ...] : photographs the built site as a visitor meets it, on a phone and on a desk, and films the start.
+ * node site/look.ts <folder> [pages|making|visit ...] : photographs the site built in dist, or in the folder DIST, as a visitor meets it, on a phone and on a desk, and films the start.
  * `making` films the loading, first as this computer is and then four times slower; `visit` films somebody who changes the person and copies the code.
  */
 import { execFileSync } from 'node:child_process'
@@ -11,7 +11,7 @@ import { serve } from './serve.ts'
 
 const [to = 'out/site', ...wanted] = process.argv.slice(2), wants = (name: string) => !wanted.length || wanted.includes(name)
 mkdirSync(to, { recursive: true })
-const server = await serve(join(import.meta.dirname, '../dist')), { base } = server
+const server = await serve(process.env.DIST ?? join(import.meta.dirname, '../dist')), { base } = server
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK: BrowserContextOptions = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5 }
 const problems: string[] = []
@@ -93,7 +93,7 @@ try {
     }
     for (const time of ['first', 'second']) {
       const [seed] = (await shown()).split(' ')
-      await page.tap('#another')
+      await page.tap('.cast label:has(:checked) + label')
       await until(`${time} other person after`, `return seed !== ${seed}`)
       await page.waitForTimeout(1500)
     }

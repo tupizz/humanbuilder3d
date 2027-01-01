@@ -34,7 +34,7 @@ studio.scene.add(people.object)
 studio.onFrame((ms) => people.update(ms))
 
 const { character, color, text } = cast.find(({ id }) => id === 'iris')!
-const iris = await people.add(character)
+const iris = await people.add({ ...character, move: undefined })
 Object.assign(document.body.style, { background: color, color: text })
 ```
 
@@ -49,6 +49,7 @@ Object.assign(document.body.style, { background: color, color: text })
 | Clara (`clara`) | 34 | 1.65 m | `lob` | `smile` | `#b3264f` |
 | Nilo (`nilo`) | 37 | 1.73 m | `locs` | `doubt` | `#ead9b6` |
 
+Each file also gives the person a walk or a run, which soon takes them out of the picture. `move: undefined` keeps them where you put them.
 `color` is for the page around them, and `text` is dark or light, whichever reads well on it.
 The files are in the package too, such as `humanbuilder3d/cast/iris.json`, to begin a character of your own from.
 

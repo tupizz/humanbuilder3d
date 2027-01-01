@@ -1,6 +1,6 @@
 /**
  * node site/touch.ts <built folder> [<another one>] : how long the first touch waits on a page that was just opened, and what the page is still doing then.
- * WHAT=weight,another,three : a finger that takes the weight up within a second, a tap on the button for somebody else, or three of them in a row, of which only the last one counts. PAGES=/,/demo and SCREENS=wide,phone say where.
+ * WHAT=weight,another,three : a finger that takes the weight up within a second, a tap on somebody else, or three of them in a row, of which only the last one counts. PAGES=/,/demo and SCREENS=wide,phone say where.
  * The touch comes AFTER milliseconds (0) after the page can be used. With two folders the visits alternate between them, TIMES rounds (5), so that a busy computer is as unkind to both.
  * `opens` is the first picture of the person, `answer` from the touch to the first picture with another body, or with the last person who was asked for, and `exact` to the person that was asked for.
  * TRACE=1 prints what went to the workers and came back, from the touch on. All of it goes to out/touch.json, or to the folder OUT.
@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { fromLink } from '../src/index.ts'
-import { NEXT } from './home/first.ts'
+import { CAST, FIRST } from './home/cast.ts'
 import { serve } from './serve.ts'
 
 const folders = process.argv.slice(2), OUT = process.env.OUT ?? 'out', TIMES = Number(process.env.TIMES ?? 5), AFTER = Number(process.env.AFTER ?? 0), list = (name: string, usual: string) => (process.env[name] ?? usual).split(',')
@@ -20,6 +20,8 @@ type Screen = keyof typeof SCREENS
 interface Said { at: number; worker: number; way: 'to' | 'from'; what: string; id?: number; seed?: number }
 interface Seen { said: Said[]; pictures: { at: number; seed: number; body: string; exact: boolean }[]; touched: number; taps: number; before?: string }
 
+/** Who comes on the start after so many taps: its cast, one after the other. */
+const after = (taps: number): number => CAST[(CAST.indexOf(FIRST) + taps) % CAST.length].character.person.seed
 /** milliseconds between two taps in a row */
 const TAPS = 150
 
@@ -69,9 +71,9 @@ function watch({ what, after, taps }: { what: string; after: number; taps: numbe
     if (what !== 'weight') {
       const dice = shadow?.querySelector<HTMLButtonElement>('button[aria-label="Randomize all"], button[aria-label="Sortear tudo"]')
       const tap = () => {
+        const cast = [...document.querySelectorAll<HTMLInputElement>('.cast input')]
         seen.before = location.search
-        if (dice) dice.click()
-        else document.querySelector<HTMLButtonElement>('#another')!.click()
+        ;(dice ?? cast[(cast.findIndex((one) => one.checked) + 1) % cast.length]).click()
         seen.taps++
       }
       tap()
@@ -117,7 +119,7 @@ try {
           return seen.taps === n && location.search !== seen.before
         }, taps, { timeout: 180_000 })
         seed = fromLink(page.url()).person.seed
-      } else seed = NEXT[taps - 1].seed
+      } else seed = after(taps)
     }
     // the finger is up for as long as the page needs to make whom it asked for
     await page.waitForFunction(({ what, seed }) => { const { pictures, touched, said } = (window as any).TOUCH as Seen, last = pictures.at(-1); if (!last || !(last.at > touched)) return false; const was = pictures.findLast(({ at }) => at < touched)!; return what !== 'weight' ? last.seed === seed : last.at > touched + 1500 && last.exact && last.body !== was.body && !said.some(({ way, what, at }) => way === 'to' && what === 'make' && at > last.at) }, { what, seed }, { timeout: 180_000, polling: 50 })

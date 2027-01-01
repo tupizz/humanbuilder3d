@@ -39,7 +39,9 @@ if (film) await page.addInitScript(() => {
     document.addEventListener('pointercancel', end)
   }, true)
 })
-const ready = async () => { await page.locator('canvas[aria-busy=false]').first().waitFor() }
+// site/demo.ts writes the address up to 120 ms after a change, so nobody reads it sooner than that.
+const settled = () => page.waitForTimeout(200)
+const ready = async () => { await page.locator('canvas[aria-busy=false]').first().waitFor(); await settled() }
 const shot = async (name: string) => {
   await ready()
   await page.screenshot({ path: `out/pr/${name}.png` })
@@ -47,7 +49,7 @@ const shot = async (name: string) => {
   observations.push({ name, width: page.viewportSize()!.width })
 }
 const button = (name: string) => page.getByRole('button', { name, exact: true })
-const tap = (name: string) => button(name).tap()
+const tap = async (name: string) => { await button(name).tap(); await settled() }
 const character = () => fromLink(page.url())
 const file = async (name: string) => { await tap('File'); await tap(name) }
 const download = async () => {
@@ -63,6 +65,7 @@ const drag = async (name: string, to: number) => {
   for (const share of [0.47, 0.55, to]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(share) })
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await touch.detach()
+  await settled()
 }
 const targets = async () => {
   const small = await page.locator('button:visible, input:visible, select:visible, a:visible').evaluateAll((nodes) => nodes.filter((node) => {

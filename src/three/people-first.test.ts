@@ -73,3 +73,23 @@ test('of three people asked for in a row the last one does not wait for those in
   expect(said('made')).toBe(4)
   people.dispose()
 })
+
+// A canceled order can still be in the cache before its promise rejects, or finish during upload.
+// Use real workers and a renderer that accepts the upload without drawing.
+test('canceling a preparation allows an immediate retry of the same request', { timeout: 240_000 }, async () => {
+  const people = await unseen({ renderer: { isWebGPURenderer: true, compileAsync: async () => {}, backend: {} } as never })
+  try {
+    const person = createPerson({ seed: 7 }), first = new AbortController(), second = new AbortController()
+    const canceled = people.prepare([person], { signal: first.signal })
+    first.abort()
+    const retry = people.prepare([person], {
+      signal: second.signal, sooner: true, scene: {} as never,
+      progress: ({ part, share }) => { if (part === 'upload' && share < 1) second.abort() },
+    })
+    const [one, two] = await Promise.allSettled([canceled, retry])
+    expect(one).toMatchObject({ status: 'rejected', reason: first.signal.reason })
+    expect(second.signal.aborted).toBe(true)
+    expect(two).toMatchObject({ status: 'rejected', reason: second.signal.reason })
+    expect((await people.add(person)).person).toEqual(person)
+  } finally { people.dispose() }
+})
