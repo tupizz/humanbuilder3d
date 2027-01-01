@@ -73,7 +73,7 @@ export function homePage(lang: Lang): string {
   const w = WORDS[lang], { id, character, color, text } = FIRST, person = personOf(character), bones = figures(), f = bones[id], number = (v: number, digits: number) => v.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
   const [light, heavy] = weightLimits(person), names = CAST.map(({ id, character }) => ({ of: `of-${id}`, ...drawing(character.name!) }))
   const letters = () => names.map(({ of, width, height }) => `<svg class="${of}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMin meet"><use href="#${of}" /></svg>`).join('')
-  const picture = (id: string) => `/site/media/cast-${id}.webp`
+  const films = FILMS.filter(({ id }) => there(`${id}-${lang}.mp4`)).map((one) => film(one, lang)), picture = (id: string) => `/site/media/cast-${id}.webp`
   return shell({
     lang, kind: 'home', title: w.title, about: w.about, other: lang === 'en' ? '/pt' : '/', color: tonesOf(color).field,
     head: `<link rel="preload" as="image" href="${picture(id)}" fetchpriority="high" />
@@ -116,7 +116,7 @@ export function homePage(lang: Lang): string {
         <p class="said" role="status" data-making="${w.making}" data-ready="${w.ready}"></p>
         <p class="failed" role="alert" hidden><span>${w.failed}</span> <button type="button">${w.again}</button></p>
       </section>
-      ${FILMS.filter(({ id }) => there(`${id}-${lang}.mp4`)).map((one) => film(one, lang)).join('')}
+      ${films.slice(0, 1).join('')}<div class="pair">${films.slice(1).join('')}</div>
       ${RANGES.filter(({ id }) => there(`${id}.webp`)).map((one) => range(one, lang)).join('')}
       <section class="use" id="use">${heading(w.use)}
         <div class="steps">${box(paint(INSTALL, 'sh'), w.copy, ' data-kind="sh"')}${box(paint(programFrom(FIRST), 'ts'), w.copy, ' id="made"')}

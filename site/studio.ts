@@ -62,7 +62,7 @@ const boneAt = (name: string): THREE.Vector3 => {
 let held: [number, number, number] | undefined
 /** Behind everybody a flat color and a large word, as on the page. `moves` says how far the word has gone to the left, as a share of the picture; it comes back on the other side. */
 function poster({ color, word: { width, height, inner }, tall, top }: Sign, moves = 0): (moved: number) => void {
-  const { field, ink } = tonesOf(color), { clientWidth: wide, clientHeight: high } = renderer.domElement, sharp = 2, sheet = document.createElement('canvas'), to = sheet.getContext('2d')!
+  const { field, ink } = tonesOf(color), { clientWidth: wide, clientHeight: high } = renderer.domElement, sharp = moves ? 2 : renderer.getPixelRatio(), sheet = document.createElement('canvas'), to = sheet.getContext('2d')!
   const scale = Math.min((tall * high) / height, moves ? Infinity : (wide * 0.93) / width), gap = moves ? 0.45 * height * scale : wide - width * scale, period = width * scale + gap
   sheet.width = Math.round(period * sharp)
   sheet.height = high * sharp

@@ -114,6 +114,9 @@ html:not(.moves) .panel { display: none; }
 .film :is(img, video) { width: 100%; }
 .film video { position: absolute; inset: 0; height: 100%; }
 .film.walk :is(img, video) { min-height: 62svh; object-fit: cover; }
+/* beside each other where there is room, and never larger than they were filmed */
+.pair :is(img, video) { max-width: 1440px; margin-inline: auto; }
+@media (min-width: 700px) { .pair { display: grid; grid-template-columns: 1fr 1fr; } }
 .range { --above: clamp(24px, 4vw, 56px); position: relative; overflow: hidden; padding: var(--above) var(--side) 0; background: var(--field); }
 /* the heads go up into the word, and never out of the poster */
 .range .row { margin: max(-22%, -100% * var(--high) - var(--above)) calc(var(--side) * -1) 0; overflow-x: auto; scrollbar-width: none; }

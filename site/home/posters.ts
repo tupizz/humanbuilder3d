@@ -7,8 +7,8 @@ export interface Poster extends Record<Lang, Told> { id: string; color: string; 
 /** Films have their word in the picture, so each language has its own. */
 export const FILMS: Poster[] = [
   { id: 'walk', color: '#efc22e', size: [1440, 720], en: { word: 'Walk', title: 'People walk with the steps of recorded people, fitted to each body' }, pt: { word: 'Andar', title: 'As pessoas andam com passos de pessoas gravadas, ajustados a cada corpo' } },
-  { id: 'look', color: '#a11d5a', size: [720, 720], en: { word: 'Look', title: 'Eyes and head follow a point, an object or another person' }, pt: { word: 'Olhar', title: 'Olhos e cabeça seguem um ponto, um objeto ou outra pessoa' } },
-  { id: 'feel', color: '#0a6b4c', size: [720, 720], en: { word: 'Feel', title: 'A face smiles, laughs, doubts, worries and gets tired' }, pt: { word: 'Sentir', title: 'O rosto sorri, ri, duvida, se preocupa e se cansa' } },
+  { id: 'look', color: '#a11d5a', size: [1440, 1440], en: { word: 'Look', title: 'Eyes and head follow a point, an object or another person' }, pt: { word: 'Olhar', title: 'Olhos e cabeça seguem um ponto, um objeto ou outra pessoa' } },
+  { id: 'feel', color: '#0a6b4c', size: [1440, 1440], en: { word: 'Feel', title: 'A face smiles, laughs, doubts, worries and calms down' }, pt: { word: 'Sentir', title: 'O rosto sorri, ri, duvida, se preocupa e se acalma' } },
 ]
 /** Counted when the site is built, so the words follow the library. */
 const CUTS = describe().finishedStyles.length

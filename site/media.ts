@@ -15,7 +15,8 @@ import { FILMS, RANGES } from './home/posters.ts'
 const wanted = process.argv.slice(2), wants = (name: string) => !wanted.length || wanted.includes(name)
 const out = join(import.meta.dirname, 'media')
 mkdirSync(out, { recursive: true })
-const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+// it knows every package from the start, in a place of its own: one that is found later makes the page begin again in the middle of a picture
+const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error', cacheDir: join(import.meta.dirname, '../out/vite/media'), optimizeDeps: { entries: ['site/studio.html'], include: ['three', 'three/webgpu', 'three/tsl'] } })
 await server.listen()
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
 /** Pictures of people are taken this many times larger than they are kept: hair in front of a light word shows it through in points otherwise. */
@@ -101,11 +102,11 @@ const POSTERS: Record<string, { people: Stand[]; look: [at: [number, number, num
 }
 /** Without these a browser guesses how the colors are written, and the film does not match its first picture and the page around it. */
 const COLOURS = 'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
-/** Seconds of each film, how tall its word is and where it begins. */
-const FILM: Record<string, { seconds: number; tall: number; top: number; moods?: [string, number][] }> = {
+/** Seconds of each film, how tall its word is and where it begins, and the pixels that it has for one of the page it is filmed from. */
+const FILM: Record<string, { seconds: number; tall: number; top: number; dense?: number; moods?: [string, number][] }> = {
   walk: { seconds: 6.6, tall: 0.62, top: 0.1 },
-  look: { seconds: 6, tall: 0.5, top: 0.08 },
-  feel: { seconds: 7.5, tall: 0.5, top: 0.08, moods: [['smile', 1], ['laugh', 0.9], ['doubt', 1], ['worry', 0.9], ['calm', 1]] },
+  look: { seconds: 6, tall: 0.5, top: 0.08, dense: 2 },
+  feel: { seconds: 7.5, tall: 0.5, top: 0.08, dense: 2, moods: [['smile', 1], ['laugh', 0.9], ['doubt', 1], ['worry', 0.9], ['calm', 1]] },
 }
 
 try {
@@ -180,7 +181,7 @@ try {
     await page.close()
   }
   for (const { id, color, size, ...told } of FILMS) for (const lang of ['en', 'pt'] as const) if (wants(id) || wanted.includes(`${id}-${lang}`)) {
-    const { seconds, moods, ...place } = FILM[id], page = await open(size[0], size[1], FINER), dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), FPS = 30, frames = Math.round(seconds * FPS)
+    const { seconds, moods, dense = 1, ...place } = FILM[id], page = await open(size[0] / dense, size[1] / dense, dense * FINER), dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), FPS = 30, frames = Math.round(seconds * FPS)
     page.on('console', (m) => m.type() === 'log' && console.log(m.text()))
     await page.evaluate(`STUDIO.film(${JSON.stringify(id)}, ${JSON.stringify({ color, word: drawing(told[lang].word), ...place })})`)
     if (moods) for (const [mood, amount] of moods) {
@@ -188,6 +189,8 @@ try {
       await page.evaluate(`STUDIO.feel('${mood}', ${amount})`)
       await page.waitForTimeout(1200)
     }
+    // as whole as any other picture, and packed in a fraction of the time
+    const quick = await page.context().newCDPSession(page)
     // every picture is asked for by its time, so the film is smooth however busy this computer is
     for (let i = 0; i < frames; i++) {
       if (moods && i % Math.round(frames / moods.length) === 0) {
@@ -196,9 +199,9 @@ try {
         await page.waitForTimeout(1200)
       }
       await page.evaluate(`STUDIO.at(${(i * 1000) / FPS})`)
-      writeFileSync(join(dir, `${String(i).padStart(4, '0')}.png`), await page.screenshot())
+      writeFileSync(join(dir, `${String(i).padStart(4, '0')}.png`), Buffer.from((await quick.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, clip: { x: 0, y: 0, width: size[0] / dense, height: size[1] / dense, scale: dense * FINER } })).data, 'base64'))
     }
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-vf', `scale=iw/${FINER}:-1:flags=area:out_color_matrix=bt709:out_range=tv,${COLOURS}`, '-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(out, `${id}-${lang}.mp4`)])
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-vf', `scale=iw/${FINER}:-1:flags=area:out_color_matrix=bt709:out_range=tv,${COLOURS}`, '-c:v', 'libx264', '-crf', dense > 1 ? '27' : '24', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(out, `${id}-${lang}.mp4`)])
     webp(`${id}-${lang}.webp`, readFileSync(join(dir, '0000.png')), 82, FINER)
     rmSync(dir, { recursive: true })
     await page.close()
