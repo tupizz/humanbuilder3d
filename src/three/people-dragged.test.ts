@@ -1,9 +1,30 @@
 /** The clothes of somebody who follows a finger: in every picture they are as smooth as those they would really wear. */
 import type { Mesh } from 'three/webgpu'
 import { expect, test } from 'vitest'
-import { weigh } from '../index.ts'
+import { clothesOf, createCharacter, weigh } from '../index.ts'
 import type { Human } from './people.ts'
 import { threaded, unseen, type Made } from './testing.ts'
+
+test('the body follows a weight drag while a different cut is on the way', { timeout: 120_000 }, async () => {
+  const workers: Made[] = [], people = await unseen({ worker: threaded(workers), hold: true })
+  try {
+    const human = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 })
+    people.hold(human)
+    await human.ready
+    const outfit = clothesOf(createCharacter({ person: human.person, clothes: { top: { piece: 'turtleneck' } } }))
+    const shown = new Set<number>(), changes: Promise<void>[] = []
+    for (let i = 0; i <= 60; i++) {
+      changes.push(people.change(human, { weight: 65 + i / 2 }, outfit))
+      await new Promise(resolve => setTimeout(resolve, 40))
+      if (human.shown !== human.person) shown.add(Math.round(weigh(human.shown) * 2))
+    }
+    await Promise.all(changes)
+    expect(shown.size, 'distinct approximate weights during 61 inputs').toBeGreaterThan(3)
+    expect(human.shown).toBe(human.person)
+    expect(weigh(human.person)).toBeCloseTo(95, 1)
+    expect(human.character.clothes.top.piece).toBe('turtleneck')
+  } finally { people.dispose() }
+})
 
 /** How sharply the clothes that are drawn bend from one triangle to the next, degrees: what the sharpest twentieth of all edges has at least. Cloth that is pressed together has about twice of what lies. */
 function sharp({ object }: Human): number {

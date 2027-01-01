@@ -654,12 +654,14 @@ export class People {
       setTimeout(() => this.inform())
     }
     try {
-      if (sameCut && wish.person.seed === human.person.seed && !this.kept.has(keyOf(wish.person, wish.clothes))) {
-        if (this.held === human && this.shop.follows) {
-          void this.trail(human)
-          await new Promise((rest) => setTimeout(rest, REST))
-          if (!current()) return
-        }
+      const refit = wish.person.seed === human.person.seed && !this.kept.has(keyOf(wish.person, wish.clothes))
+      // Follow the finger in the current clothes, even while a different cut is on the way.
+      if (refit && this.held === human && this.shop.follows) {
+        void this.trail(human)
+        await new Promise((rest) => setTimeout(rest, REST))
+        if (!current()) return
+      }
+      if (refit && sameCut) {
         const puts = (make: () => Ready) => body.empty(() => {
           const next = make()
           wear(next)
