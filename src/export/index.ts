@@ -2,18 +2,20 @@ import { fold } from '../body/folds.ts'
 import { forward, skinMatrices } from '../body/pose.ts'
 import { grounded, POSES } from '../body/poses.ts'
 import { relax, relaxed } from '../body/relax.ts'
+import { bone } from '../body/skeleton.ts'
 import { MARK } from '../body/skin.ts'
 import { CharacterError, clothesOf, personOf, readCharacter, type Character } from '../character/character.ts'
 import type { MoveName } from '../character/lists.ts'
+import { clothCoordinates } from '../clothes/fabric.ts'
 import { facing, fitter } from '../clothes/moves.ts'
 import { creased, outfit } from '../clothes/outfit.ts'
 import { buildHair } from '../hair/build.ts'
 import { thinned } from '../levels/thin.ts'
 import { loadClothLevels, closeShirt, garmentLevels, reducedCloth } from '../clothes/levels.ts'
 import { styleOf } from '../clothes/style.ts'
-import { dressedSkin, finishFit } from './dress.ts'
 import { LAID, painted, rootOn, shapeWhole, underHair } from '../person/whole.ts'
 import { allowed, assets, copyright, curve } from './data.ts'
+import { dressedSkin, finishFit, tuckDistantSkin } from './dress.ts'
 import { face } from './face.ts'
 import { document, exportJoints } from './glb.ts'
 import { boneMaps } from './maps.ts'
@@ -22,7 +24,6 @@ import { motions } from './motion.ts'
 import { posedNeck } from './neck.ts'
 import { relief, seamCoordinates, seamMap } from './relief.ts'
 import { complexion, hairMap, iris, linear, ribbonLayers, skinPaint, weave } from './paint.ts'
-import { clothCoordinates } from '../clothes/fabric.ts'
 import { atlas } from './atlas.ts'
 import { addLayer, leather, onCloth } from './fabric.ts'
 import { glbPatterns, glbPieces } from './pieces.ts'
@@ -105,6 +106,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
     groups[group].push(a, b, c)
   })
   const [bare, shoes, sole] = groups.map(g => onto ? thinned(g, onto.body) : Uint32Array.from(g))
+  if (level === 2 && colors.pieces) tuckDistantSkin(body, worn, bare, positions, rest[bone('foot_l')][1])
   const surface = { positions, normals, skinIndex: body.skinIndex, skinWeight: body.skinWeight }
   doc.mesh('skin', [{ ...surface, indices: bare, ...skinPaint(whole.paint.body, positions), material: materials.skin }])
   if (shoes.length) doc.mesh('shoes', [

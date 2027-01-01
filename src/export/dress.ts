@@ -36,3 +36,20 @@ export function finishFit(worn: Outfit, fitted: Float32Array, pose: Pose, world:
   }
   split(legs, world.position, matrices)
 }
+
+/** A long edge of the far mesh can cut through the shoulder or heel even
+ * when every close triangle clears. Leave the exposed side of the neckline
+ * and cuffs alone. The original last has no layer to apply underCollar. */
+export function tuckDistantSkin(body: JoinedPerson, worn: Outfit, bare: Uint32Array, positions: Float32Array, ankle: number) {
+  const normal = vertexNormals(body.positions, body.indices)
+  const covered = worn.shirt.under.slice()
+  for (let i = 0; i < bare.length; i += 3) {
+    const a = bare[i], b = bare[i + 1], c = bare[i + 2], under = worn.shirt.under
+    if (!(under[a] && under[b] && under[c])) covered[a] = covered[b] = covered[c] = 0
+  }
+  for (const v of new Set(bare)) {
+    const heel = !worn.layers.length && body.positions[3 * v + 1] < ankle + 0.002
+    const inset = covered[v] ? 0.003 : heel ? 0.001 : 0
+    if (inset) for (let k = 3 * v; k < 3 * v + 3; k++) positions[k] -= inset * normal[k]
+  }
+}
