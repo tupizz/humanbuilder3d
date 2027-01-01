@@ -33,7 +33,7 @@ export function sliding(shirt: Tee, hem: number, plain: boolean, hips: number) {
   // widens below the ribs and the side panels have room to swing.
   const looseHem = smooth(0.04, 0.047, hips - hem) * (0.18 + 0.8 * smooth(0.01, 0.021, width - chest))
   let knee: Vec3 | undefined, hanging = true, angle = 0
-  return (cloth: Float32Array, loose: Float32Array, J: Vec3[], weight: number, carried?: Float32Array, reset = false, clear?: (i: number) => void) => {
+  return (cloth: Float32Array, loose: Float32Array, J: Vec3[], weight: number, carried?: Float32Array, reset = false, clear?: (i: number, lag: number) => number) => {
     const root = J[pelvis], leg = normalize(sub(J[at('calf_l')], J[left]))
     const next = !reset && knee && dot(knee, leg) > 0.985 && (weight || !hanging || !plain)
     const other = normalize(sub(J[at('calf_r')], J[right]))
@@ -77,11 +77,15 @@ export function sliding(shirt: Tee, hem: number, plain: boolean, hips: number) {
           hanging = false
         }
       }
-      // A moving thigh can catch the panel between the last and
-      // target poses. Count the lift in the same 18 mm step budget.
+      // Only a stitch still sliding towards its fitted position needs
+      // another lift on the plain shirt. Leave the settled fit alone.
       if (clear) {
-        clear(i)
-        if (next && plain) {
+        const lag = plain ? smooth(0, 0.006 ** 2, (cloth[i] - root[0] - x) ** 2 +
+          (cloth[i + 1] - root[1] - y) ** 2 + (cloth[i + 2] - root[2] - z) ** 2) : 1
+        const lift = lag && clear(i, lag)
+        // Count that lift in the same 18 mm step budget. Unaffected
+        // stitches still follow the body through a deep fold.
+        if (lift && next && plain) {
           const dx = cloth[i] - root[0] - ox, dy = cloth[i + 1] - root[1] - oy, dz = cloth[i + 2] - root[2] - oz
           const length = Math.sqrt(dx * dx + dy * dy + dz * dz)
           if (length > 0.018) {
@@ -337,10 +341,10 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
     // The hanging edge reaches nearer the hip than the settled panel.
     // Test its actual position after sliding, without advancing the clock
     // or letting the displaced edge outrun the rest of the panel.
-    const clear = (i: number, h: number, slide: boolean) => {
+    const clear = (i: number, h: number, slide: boolean, lag = 1) => {
       const a = project(high, i, axis), b = project(high, i, along), c = project(high, i, up)
       const start = slide ? 0.05 : 0.125, low = slide ? 0.03 : 0.04
-      if (b < start || c < low) return
+      if (b < start || c < low) return 0
       const points = slide ? raised : surface, margin = slide ? (short ? 0.008 : 0.005) : 0.007 + 0.002 * brush
       let push = 0
       for (let k = 0; k < points.length; k += 3) {
@@ -348,8 +352,9 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
         push = Math.max(push, d)
       }
       const share = slide ? moving * (short ? 1 : smooth(0.42, 0.52, -along[1])) * smooth(0.16, 0.09, h) : contact
-      const by = Math.min(slide ? 0.032 : 0.025, push) * share * smooth(start, start + 0.055, b) * smooth(low, slide ? 0.07 : 0.09, c)
+      const by = Math.min(slide ? 0.032 : 0.025, push) * lag * share * smooth(start, start + 0.055, b) * smooth(low, slide ? 0.07 : 0.09, c)
       for (let k = 0; k < 3; k++) high[i + k] += by * up[k]
+      return by
     }
     // Preserve the arm clearance already fitted beside the chest when
     // the elbow hangs directly below the shoulder.
@@ -392,9 +397,7 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
       }
       if (contact && h < 0.2) clear(i, h, false)
     }
-    if (moving) return (i: number) => {
-      if (edge[i / 3] < 0.16) clear(i, edge[i / 3], true)
-    }
+    if (moving) return (i: number, lag: number) => edge[i / 3] < 0.16 ? clear(i, edge[i / 3], true, lag) : 0
   }
 }
 
