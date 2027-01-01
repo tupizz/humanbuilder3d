@@ -158,7 +158,7 @@ export function lapSupport(J: Vec3[]) {
   const lean = dot(normalize(sub(J[at('spine_03')], J[pelvis])), thigh)
   const angle = (x: number) => Math.acos(Math.max(-1, Math.min(1, x)))
   const flex = angle(dot(thigh, shin)), fold = angle(-lean), rise = angle(-thigh[1])
-  // Both knees must move forward. At least two thirds of hip flexion
+  // Both knees must move forward. About two thirds of hip flexion
   // must come from raising the thighs, or the chest is closing the lap.
   // On a stair or during a running stride one thigh can be almost
   // horizontal. Only the lower of the two can establish a lap.
@@ -167,7 +167,7 @@ export function lapSupport(J: Vec3[]) {
   // fold. Fade the support through that part of a stair stride.
   const share = rise / Math.max(0.25, fold)
   const weight = smooth(0, Math.PI / 4, lowerThigh) * smooth(0.02, 0.14, lead)
-    * smooth(2 / 3, 0.70, share) * smooth(1.10, 0.90, share) * smooth(0.38, 0.18, lean)
+    * smooth(0.6, 0.7, share) * smooth(1.10, 0.90, share) * smooth(0.38, 0.18, lean)
 
   // The free edge reaches forward with the knees before it drops with the
   // hips. Ease the drop as the knees pass 60 degrees to avoid adding the
@@ -343,8 +343,12 @@ export function shortsFall(g: Legs) {
           row[j] = Math.max(row[j], Math.abs(d))
         }
       }
-      // The back of a hem can ride higher than the front.
-      for (const row of rows) for (let j = 1; j <= last; j++) if (row[j] < 0.05) row[j] = row[j - 1]
+      // A raised hem leaves partial rows. Ease into the last full profile
+      // so a tiny change in the slice cannot throw the rim outwards.
+      for (const row of rows) for (let j = 1; j <= last; j++) {
+        const cover = smooth(0.048, 0.052, row[j])
+        row[j] = row[j - 1] + cover * (row[j] - row[j - 1])
+      }
       for (let v = 0; v < g.outer; v++) {
         if (g.leg[v] * side <= 0 || axis[v] <= 0) continue
         const h = axis[v], d = depth[v], k = d > 0 ? 0 : 1, row = rows[k], j = Math.min(last - 1, Math.floor(h / step))
