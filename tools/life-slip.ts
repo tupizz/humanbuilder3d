@@ -19,7 +19,7 @@ import { Waiting } from '../src/life/waiting.ts'
 import { here } from '../src/motion/analyse.ts'
 import type { Vec3 } from '../src/person/vec.ts'
 import { fitted, onPage } from './life-clay.ts'
-import { FOLDS } from './preview/subjects/learned.ts'
+import { FOLDS, type Figure } from './preview/subjects/learned.ts'
 import { outfitOf } from './worn.ts'
 
 const both = (way: Way): Pick<Hold, 'l' | 'r'> => ({ l: { ...free(), [way]: 1 }, r: { ...free(), [way]: 1 } })
@@ -70,10 +70,13 @@ function follow(skin: Skin, at: World, side: Side, onto: RegExp) {
   }
 }
 
+/** How the hands of a group lie on them: the page's own people have theirs in the file, others are worked out. */
+const handsOf = (group: number, figures: Figure[]): Fit[] => (group ? figures.map((f) => fitted(f, outfitOf(f))) : unpack(readFileSync(new URL('../src/life/data/fits-1.bin', import.meta.url))).kept.map((k) => k.fit))
+
 /** Millimetres that each resting hand slides at most within any second, and in all, and when the first was. */
 export function slips(name: string, group: number, seconds: number, given?: Fit[]) {
   const members = cast(group), figures = members.map((m) => onPage(m.person)), skins = figures.map((f) => clothedSkin(f.joined, f.rest, FOLDS, f.body.scale, outfitOf(f)))
-  const fits = given ?? unpack(readFileSync(new URL('../src/life/data/fits-1.bin', import.meta.url))).kept.map((k) => k.fit)
+  const fits = given ?? handsOf(group, figures)
   return held(name, () => {
     const waiting = new Waiting(members, true, undefined, fits, here)
     for (let i = 0; i < SETTLED * 60; i++) waiting.step()
@@ -104,7 +107,7 @@ export function slips(name: string, group: number, seconds: number, given?: Fit[
 /** The same of hands on the hip as people live: how long they lie there, how long they slide further than `limit` within a second, and the most that any does. */
 export function lived(group: number, seconds: number, limit: number) {
   const members = cast(group), figures = members.map((m) => onPage(m.person)), skins = figures.map((f) => clothedSkin(f.joined, f.rest, FOLDS, f.body.scale, outfitOf(f)))
-  const fits = group ? figures.map((f) => fitted(f, outfitOf(f))) : unpack(readFileSync(new URL('../src/life/data/fits-1.bin', import.meta.url))).kept.map((k) => k.fit)
+  const fits = handsOf(group, figures)
   const asked = new Map<Wait, Pick<Hold, 'l' | 'r'>>(), step = Wait.prototype.step
   const hands = members.flatMap((m, k) => SIDES.map((side) => ({ who: `${m.id} ${side}`, k, side, since: 0, seen: undefined as ReturnType<typeof follow> | undefined, path: [] as Vec3[], rests: 0, lies: 0, over: 0, within: 0, when: 0 })))
   Wait.prototype.step = function (...given) {
