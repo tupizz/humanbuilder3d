@@ -3,12 +3,13 @@
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { descent } from '../../tools/clothes/sections.ts'
 import { cut, data, folds, mark } from '../../tools/levels/people.ts'
+import { Quaternion } from 'three/webgpu'
 import type { Pose } from '../body/pose.ts'
 import { bone } from '../body/skeleton.ts'
 import { ry } from '../body/quat.ts'
 import { Mind, type SampledPose } from '../human/mind.ts'
 import { here } from '../motion/analyse.ts'
-import { skinMesh, turned as angle } from '../render/bodyMesh.ts'
+import { skinMesh } from '../render/bodyMesh.ts'
 import { clothe, type Clothed, type Tailored } from '../render/cloth.ts'
 import { loadClothLevels } from './levels.ts'
 import { patterns } from './middle.ts'
@@ -44,7 +45,11 @@ test('intermediate samples keep the bend while a replacement body stands up', ()
   twice.tick(true)
   twice.tick(true)
   const halfway = twice.pose(0).pose.earlier![0]
-  expect(angle(once.pose(0).pose, halfway.pose)).toBeLessThan(0.00001)
+  const shown = once.pose(0).pose
+  const unit = (q: Pose['rotations'][number]) => new Quaternion(...q).normalize()
+  for (const [i, q] of shown.rotations.entries()) {
+    expect(unit(q).angleTo(unit(halfway.pose.rotations[i]))).toBeLessThan(0.00001)
+  }
 })
 
 for (const [long, short] of [[false, true], [true, false], [true, true]]) describe(

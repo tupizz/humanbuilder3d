@@ -595,8 +595,10 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     const previous = tick
     tick = pose.tick
     if (tick === undefined || previous === undefined) {
+      // Untimed pictures can reuse an already settled fit within the
+      // display tolerance. Never reuse a timed panel across that boundary.
       forget()
-      last = undefined
+      if (tick !== previous) last = undefined
     } else if (tick === previous) {
       return !last || bare || !!start || since !== undefined
     } else if (previous !== (pose.fromTick ?? tick - 1 - (pose.earlier?.length ?? 0))) {
