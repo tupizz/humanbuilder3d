@@ -65,6 +65,10 @@ export interface Scalp {
   tie: V3
   /** 1 where tied hair starts behind the fold of the ear, 0 everywhere else */
   fold(q: V3): number
+  /** how much higher the hair lies over this place than its cut has it: 1 the same */
+  volume(q: V3): number
+  /** the part of that at the sides and behind, -1 to 1 */
+  bulge(q: V3): number
   /** hair from here belongs to the bangs */
   bangs(q: V3): boolean
 }
@@ -280,7 +284,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     // The line runs back from the front towards the whorl, and is never ruled straight.
     const t = smoothstep(60, -55, q[2])
     const x = (spec.parting ?? 0) * (1 - t * 0.8) + whorl[0] * t * t * 0.5 + wobble(seed + 2, q[2] / 16) * 1.8
-    return q[0] - x
+    return q[0] - x - spec.slant * t
   }
   const parting = (q: V3) => (spec.parting === null || q[1] < 60 || q[2] < -45 || (spec.bangs === 'full' && bangs(q)) ? Infinity : across(q))
   const runs: [number, number] = [SKULL.front, -45]
@@ -290,6 +294,19 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   }
   // Three centimetres to close in: a line that keeps its width to the end leaves a spot of skin the size of a nail there. Counted along the line, for on top of the head `inside` falls once more.
   const shut = (q: V3) => (spec.parting === null ? 0 : smoothstep(27, 1, runs[0] - q[2]))
+
+  const { volumeTop, volumeSides, volumeBack } = spec.own
+  // Hair of the crown goes on over the sides, and what was added to it up there is taken off again on the way.
+  const TOP_ONLY = 0.1
+  const bulge = (q: V3) => {
+    if (!volumeTop && !volumeSides && !volumeBack) return 0
+    const rear = smoothstep(-15, -60, q[2])
+    return (1 - smoothstep(62, 98, q[1])) * (volumeBack * rear + volumeSides * (1 - rear) - TOP_ONLY * volumeTop)
+  }
+  const volume = (q: V3) => {
+    if (!volumeTop && !volumeSides && !volumeBack) return 1
+    return 1 + 0.55 * (volumeTop * smoothstep(62, 98, q[1]) + bulge(q))
+  }
 
   const length = kept((q) => {
     if (spec.cut === 'bald') return 6 + 6 * wobble(seed, q[2] / 30)
@@ -362,5 +379,5 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     return Math.hypot(...t) < 1e-4 ? normalize(cross(n, [1, 0, 0])) : normalize(t)
   }
 
-  return { local, world, inside, density, rim, length, comb, parting, across, shut, runs, whorl, tie, bangs, fold: bared ? bared.fold : () => 0 }
+  return { local, world, inside, density, rim, length, volume, bulge, comb, parting, across, shut, runs, whorl, tie, bangs, fold: bared ? bared.fold : () => 0 }
 }

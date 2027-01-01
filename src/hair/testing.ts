@@ -236,3 +236,42 @@ export function bareLine(one: ReturnType<typeof make>) {
   const at = (t: number) => last + t * (first - last)
   return { front: mean(first - 7, first - 1), middle: mean(at(0.35), at(0.65)), back: mean(last + 1, last + 7), widest: Math.max(...Array.from({ length: Math.floor((first - last) / 6) + 1 }, (_, i) => mean(first - 6 * i - 5, first - 6 * i))) }
 }
+
+/** Share of the points of the hair that lie more than 2.5 mm under the skin that is seen. */
+export function sunk(one: ReturnType<typeof make>) {
+  const { body, whole, hair } = one, points = headPoints(hair, 1), step = Math.ceil(points.length / 6000), sampled = points.filter((_, i) => i % step === 0)
+  // The head as it is worn, with its controls, and the body below it.
+  const skins = [whole.worn, body].map((s, i) => (i ? body : { ...s, indices: plan.indices }))
+  const depth = deepest(one.person.traits ? skins[0] : body, sampled)
+  return depth.filter((d) => d > 0.0025).length / Math.max(1, sampled.length)
+}
+
+/** mm2 of scalp seen from before and a little to each side between the hairline and 2 cm behind it, where the parting of short hair ends: what no lock hides. */
+export function openFront(one: ReturnType<typeof make>) {
+  const { head, hair, person, body } = one, scalp = scalpOf(placesOf(body.head ?? head), hair.spec, person.seed), P = head.positions, I = head.indices, cell = 0.001, wide = 160, high = 120
+  const [ox, , oz] = head.origin, top = scalp.world([0, 128, 0])[1]
+  let most = 0
+  for (const angle of [-35, 0, 35].map((a) => (a * Math.PI) / 180)) {
+    const c = Math.cos(angle), s = Math.sin(angle), to = (x: number, y: number, z: number) => [wide / 2 + ((x - ox) * c - (z - oz) * s) / cell, (top + 0.01 - y) / cell, (x - ox) * s + (z - oz) * c]
+    const depth = new Float32Array(wide * high).fill(-1), skin = new Uint8Array(wide * high), left = new Float32Array(wide * high).fill(1)
+    for (let t = 0; t < I.length; t += 3) {
+      const [a, b, d] = [I[t], I[t + 1], I[t + 2]].map((v) => to(P[v * 3], P[v * 3 + 1], P[v * 3 + 2])), area = (b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1])
+      if (area === 0 || Math.max(a[1], b[1], d[1]) < 0 || Math.min(a[1], b[1], d[1]) > high) continue
+      for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1], d[1]))); y <= Math.min(high - 1, Math.max(a[1], b[1], d[1])); y++) for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0], d[0]))); x <= Math.min(wide - 1, Math.max(a[0], b[0], d[0])); x++) {
+        const u = ((d[0] - x - 0.5) * (a[1] - y - 0.5) - (a[0] - x - 0.5) * (d[1] - y - 0.5)) / area, v = ((a[0] - x - 0.5) * (b[1] - y - 0.5) - (b[0] - x - 0.5) * (a[1] - y - 0.5)) / area
+        if (u < 0 || v < 0 || u + v > 1) continue
+        const z = a[2] + (b[2] - a[2]) * u + (d[2] - a[2]) * v, at = y * wide + x
+        if (z <= depth[at]) continue
+        const w = 1 - u - v, q = scalp.local([0, 1, 2].map((k) => w * P[I[t] * 3 + k] + u * P[I[t + 1] * 3 + k] + v * P[I[t + 2] * 3 + k]) as [number, number, number]), d2 = scalp.inside(q)
+        depth[at] = z
+        skin[at] = d2 > 5 && d2 < 20 && q[2] > 20 && Math.abs(scalp.across(q)) < 22 ? 1 : 0
+      }
+    }
+    for (const h of hair.strands.head) for (let i = 0, end = h.points.length / 3 - 1; i < end; i++) for (let j = 0; j < 12; j++) {
+      const t = (j + 0.5) / 12, [x, y, z] = to(...(between(h, i, t) as [number, number, number])), half = (h.width * 1000) / (cell * 1000), r = Math.max(half, 0.5), hides = hairsAt(h, (i + t) / end) * Math.min(1, half / r)
+      for (let b = Math.max(0, Math.round(y - r)); b <= Math.min(high - 1, Math.round(y + r)); b++) for (let a = Math.max(0, Math.round(x - r)); a <= Math.min(wide - 1, Math.round(x + r)); a++) if (z > depth[b * wide + a] - 0.002) left[b * wide + a] *= 1 - 0.3 * hides
+    }
+    most = Math.max(most, skin.reduce((sum, on, at) => sum + (on ? left[at] : 0), 0))
+  }
+  return most
+}
