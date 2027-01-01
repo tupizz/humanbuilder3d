@@ -82,7 +82,9 @@ export const view: View = {
     }
     /** The version to keep the hands of somebody by, or nothing when the group knows how they lie. */
     const unknown = (group: Group, { built }: Stood, i: number) => group.unknown(i, markOf(built.whole.body, built.outfit))
-    const worked = ({ built }: Stood, version: string): Promise<Fit | undefined> => fitted(built, version).catch((error) => void console.error(error))
+    /** ends with the people on the stage, and the work on their hands with it */
+    let leaving = new AbortController()
+    const worked = ({ built }: Stood, version: string): Promise<Fit | undefined> => fitted(built, version, leaving.signal).catch((error) => void console.error(error))
     /** Hands for those of whom nothing was kept, once they stand there with loose arms. */
     const making = new Set<Stood>()
     const settle = (group: Group) => {
@@ -190,6 +192,8 @@ export const view: View = {
       settle(group)
     }
     const clear = () => {
+      leaving.abort()
+      leaving = new AbortController()
       for (const g of places) world.remove(g)
       for (const one of standing) leave(one, painted)
       figures = []
