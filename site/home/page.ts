@@ -12,9 +12,9 @@ import { nameOf } from './name.ts'
 import { FILMS, RANGES, type Poster } from './posters.ts'
 import { tonesOf, type Tones } from './tones.ts'
 
-/** Where the first person stands in their picture: written by site/media.ts together with it. */
+/** Where everybody stands in their picture: written by site/media.ts together with it. */
 interface Figure { width: number; height: number; hair: number; feet: number; bones: string }
-const figure = () => JSON.parse(readFileSync(join(import.meta.dirname, 'figure.json'), 'utf8')) as Figure
+const figures = () => JSON.parse(readFileSync(join(import.meta.dirname, 'figures.json'), 'utf8')) as Record<string, Figure>
 /** A picture that is not there yet leaves its part out. */
 const there = (name: string) => existsSync(join(import.meta.dirname, '../media', name))
 
@@ -70,7 +70,7 @@ const range = (one: Poster, lang: Lang) => {
 }
 
 export function homePage(lang: Lang): string {
-  const w = WORDS[lang], { id, character, color, text } = FIRST, person = personOf(character), f = figure(), number = (v: number, digits: number) => v.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  const w = WORDS[lang], { id, character, color, text } = FIRST, person = personOf(character), bones = figures(), f = bones[id], number = (v: number, digits: number) => v.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
   const [light, heavy] = weightLimits(person), names = CAST.map(({ id, character }) => ({ of: `of-${id}`, ...drawing(character.name!) }))
   const letters = () => names.map(({ of, width, height }) => `<svg class="${of}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMin meet"><use href="#${of}" /></svg>`).join('')
   const picture = (id: string) => `/site/media/cast-${id}.webp`
@@ -97,8 +97,7 @@ export function homePage(lang: Lang): string {
           <div class="lettering still" aria-hidden="true">${letters()}</div>
           <div class="lettering clip" aria-hidden="true"><div>${letters()}</div></div>
           <div class="figure" aria-hidden="true">
-            <img class="shade" src="${picture(id)}" alt="" />
-            <svg class="bones" viewBox="0 0 ${f.width} ${f.height}"><path d="${f.bones}"/></svg>
+            ${CAST.map((one) => `<img class="shade of-${one.id}" src="${picture(one.id)}" alt=""${one === FIRST ? '' : ' loading="lazy"'} /><svg class="bones of-${one.id}" viewBox="0 0 ${f.width} ${f.height}"><path d="${bones[one.id].bones}"/></svg>`).join('')}
             <div class="clip"><div>${CAST.map((one) => `<img class="of-${one.id}" src="${picture(one.id)}" alt="" width="${f.width}" height="${f.height}" decoding="sync"${one === FIRST ? '' : ' loading="lazy"'} />`).join('')}</div></div>
           </div>
           <canvas aria-label="${escape(character.name!)}. ${nameOf(person, false, lang)}" role="img"></canvas>

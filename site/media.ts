@@ -1,6 +1,6 @@
 /**
- * node site/media.ts [cast|people|reel|body|age|hair|skin|walk|look|feel|demo|options|examples ...] : makes the pictures and films of the site from living people, with the library as it is now.
- * `cast` is everybody the start can show, and the bones the one who opens the page forms from; run it again when the cast, the light or the framing changes. Names after it, as in `cast hugo clara`, are the only ones it takes then.
+ * node site/media.ts [cast|bones|people|reel|body|age|hair|skin|walk|look|feel|demo|options|examples ...] : makes the pictures and films of the site from living people, with the library as it is now.
+ * `cast` is everybody the start can show, and the bones they form from; run it again when the cast, the light or the framing changes. Names after it, as in `cast hugo clara`, are the only ones it takes then. `bones` takes no pictures.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { chromium, type Page } from 'playwright'
 import { createServer } from 'vite'
 import { createPerson, describe, weightLimits } from '../src/index.ts'
-import { CAST, FIRST } from './home/cast.ts'
+import { CAST } from './home/cast.ts'
 import { drawing } from './home/letters.ts'
 import { FILMS, RANGES } from './home/posters.ts'
 
@@ -110,21 +110,24 @@ const FILM: Record<string, { seconds: number; tall: number; top: number; moods?:
 
 try {
   // everybody of the start: whole and at rest for the moment before they come alive, and their face for the row
-  if (wants('cast')) {
+  if (wants('cast') || wants('bones')) {
+    const figures = join(import.meta.dirname, 'home/figures.json'), bones = JSON.parse(readFileSync(figures, 'utf8')) as Record<string, object>
     const whole = await open(420, 800, 2 * FINER), face = await open(450, 260, FINER)
     const some = CAST.filter(({ id }) => wanted.includes(id))
     for (const [i, star] of CAST.entries()) {
       if (some.length && !some.includes(star)) continue
-      const { id } = star, figure = await whole.evaluate(`STUDIO.star(${i})`) as object
+      const { id } = star
+      bones[id] = await whole.evaluate(`STUDIO.star(${i})`) as object
+      if (!wants('cast')) continue
       await whole.waitForTimeout(500)
       webp(`cast-${id}.webp`, await cut(whole, true), 60, 1680 / 660, 50)
-      if (star === FIRST) writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
       await face.evaluate(`STUDIO.face(${i})`)
       const small = await cut(face, true)
       webp(`face-${id}.webp`, small, 55, 2.5, 25)
       // a phone has eight of them beside each other, each without the shoulders
       webp(`face-${id}-narrow.webp`, small, 50, 2.5, 25, 450)
     }
+    writeFileSync(figures, `${JSON.stringify(bones, null, 2)}\n`)
     await whole.close()
     await face.close()
   }
