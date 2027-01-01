@@ -290,7 +290,7 @@ A version that is out there is read for good.
 **What the seed draws is part of the format.** A file has every value with a name. The shape of the face, the moles, the color of the eyes and the place of each hair still come from `person.seed`.
 What the seed draws for a character of version 1 never changes again.
 Whoever changes the draw of the face, the moles, the eyes or the hair changes the meaning of the format: that raises `version`, and the old drawing stays for the old files.
-`src/character/drawn.test.ts` keeps three people as they were drawn on 31 December 2026 and fails when one of them comes out different by more than about a tenth of a millimetre.
+`src/character/drawn.test.ts` keeps three people of each version as they were drawn when it came out and fails when one of them comes out different by more than about a tenth of a millimetre.
 
 **Version 2** adds the traits: 15 numbers in `person.face`, 12 in `person.hair` and 3 in `person.sides`, kept together as `Person.traits` in the code (`src/person/traits.ts`).
 Each one adds to what the seed draws and redraws nothing, so a person whose traits are all at rest looks the same as in version 1.
