@@ -191,7 +191,9 @@ export function restOnLap(shirt: Tee, trousers: Legs, hem: number, short: boolea
   for (let v = 0; v < shirt.outer; v++) {
     const i = v * 3, x = shirt.positions[i], h = shirt.positions[i + 1] - hem, z = shirt.positions[i + 2]
     if (Math.abs(h - 0.435) < 0.03 && z > 0 && Math.abs(x) < 0.06) chest.push(i)
-    const w = smooth(0.46, 0.33, h) * smooth(-0.068, 0.085, z) * smooth(0.4, 0.1, shirt.arm[v])
+    // Over the wider shorts, taper the support towards the side seam.
+    // It must stay free as the leading knee comes up on a stair.
+    const w = smooth(0.46, 0.33, h) * smooth(-0.068, short ? 0.12 : 0.085, z) * smooth(0.4, 0.1, shirt.arm[v])
     const underArm = smooth(0.21, 0.34, h) * smooth(0.065, 0.14, Math.abs(x))
     if (w) panel.push(i, w, x, h, underArm)
   }
@@ -317,9 +319,32 @@ export function shortsFall(g: Legs) {
   const axis = new Float32Array(g.outer), depth = new Float32Array(g.outer), lateral = new Float32Array(g.outer)
   const step = 0.005, last = 120, rows = [new Float32Array(last + 1), new Float32Array(last + 1)]
   const corners = [-1, -0.5, 0.5, 1].map(slope => ({ slope, width: new Float32Array(last + 1) }))
-  return (p: Float32Array, J: Vec3[]) => {
+  // A fold can turn back before it crosses the next slice. Continue its
+  // tip in both directions at a bounded slope. For a straight edge the
+  // maximum is at a slice intersection or at one of its two endpoints.
+  const slopeLimit = 1.5
+  function tip(row: Float32Array, h: number, value: number) {
+    const j = Math.min(last - 1, Math.max(0, Math.floor(h / step)))
+    for (let i = j; i <= j + 1; i++) row[i] = Math.max(row[i], value - slopeLimit * Math.abs(h - i * step))
+  }
+  function extend(row: Float32Array) {
+    for (let j = 1; j <= last; j++) row[j] = Math.max(row[j], row[j - 1] - slopeLimit * step)
+    for (let j = last - 1; j >= 0; j--) row[j] = Math.max(row[j], row[j + 1] - slopeLimit * step)
+  }
+  function sample(row: Float32Array, h: number) {
+    const u = Math.min(last, h / step), j = Math.min(last - 1, Math.floor(u))
+    return row[j] + (row[j + 1] - row[j]) * (u - j)
+  }
+  return (p: Float32Array, J: Vec3[], leftBend: number, rightBend: number, weight: number) => {
+    const lap = smooth(0.6, 1, weight)
+    const top = g.fork + 0.05 * lap
+    const below = (v: number) => smooth(top, top - 0.07, g.positions[v * 3 + 1])
     const across = sub(J[left], J[right])
     for (const side of [-1, 1]) {
+      // Release a folded leg. With both knees supporting the shirt
+      // the fronts of the shorts still have to span the lap.
+      const hang = 1 - (1 - lap) * (side > 0 ? leftBend : rightBend)
+      if (!hang) continue
       const hip = J[side > 0 ? left : right], leg = sub(J[at(side > 0 ? 'calf_l' : 'calf_r')], hip)
       const down = normalize(leg), forward = normalize(cross(down, across)), size = Math.hypot(...leg)
       const peaks = [0, 0], outward = cross(forward, down)
@@ -333,6 +358,7 @@ export function shortsFall(g: Legs) {
         const d = depth[v] = x * forward[0] + y * forward[1] + z * forward[2]
         const k = d > 0 ? 0 : 1
         peaks[k] = Math.max(peaks[k], Math.abs(d))
+        tip(rows[k], axis[v], Math.abs(d))
       }
       // Intersect edges, not just vertices. Otherwise a row with fewer
       // stitches than its neighbours would become wider than both.
@@ -345,6 +371,7 @@ export function shortsFall(g: Legs) {
           row[j] = Math.max(row[j], Math.abs(d))
         }
       }
+      rows.forEach(extend)
       // A raised hem leaves partial rows. A slice that misses the centre
       // can still be 50 mm deep. Blend it into the last complete profile
       // until there is enough cloth to measure the leg at this height.
@@ -354,43 +381,53 @@ export function shortsFall(g: Legs) {
       }
       for (let v = 0; v < g.outer; v++) {
         if (g.leg[v] * side <= 0 || axis[v] <= 0) continue
-        const h = axis[v], d = depth[v], k = d > 0 ? 0 : 1, row = rows[k], j = Math.min(last - 1, Math.floor(h / step))
-        const r = Math.max(Math.abs(d), row[j] + (row[j + 1] - row[j]) * (h / step - j))
+        const h = axis[v], d = depth[v], k = d > 0 ? 0 : 1
+        const r = Math.max(Math.abs(d), sample(rows[k], h))
         if (!r) continue
         const t = h / size
         const desired = peaks[k] * (1 - (k ? 0.115 : 0.23) * t)
-        const by = Math.sign(d) * Math.max(0, desired - r) * Math.min(1, 1.25 * Math.abs(d) / r) * smooth(0, 0.07, h)
+        // The waistband contributes to the profile but stays under the shirt.
+        const radius = Math.max(r, desired * (1 - 0.5 * lap))
+        const by = hang * below(v) * smooth(0, 0.07, h) * Math.sign(d)
+          * Math.max(0, desired - r) * Math.min(1, 1.25 * Math.abs(d) / radius)
         depth[v] += by
         for (let j = 0; j < 3; j++) p[v * 3 + j] += by * forward[j]
       }
       // A slice through the raised rear edge misses the centre of the
       // leg. Continue the slopes of the oblique profiles above it
       // so the corners do not kick out beyond the rest of the hem.
-      for (const { width } of corners) width.fill(0)
+      for (const { slope, width } of corners) {
+        width.fill(0)
+        for (let v = 0; v < g.outer; v++) {
+          if (side * g.leg[v] > 0) tip(width, axis[v], slope * lateral[v] - depth[v])
+        }
+      }
       for (let i = 0; i < g.outerIndices; i++) {
         const a = g.indices[i], b = g.indices[i % 3 === 2 ? i - 2 : i + 1]
-        if (axis[b] < 0.1 || side * g.leg[a] <= 0 || side * g.leg[b] <= 0 || axis[a] >= axis[b]) continue
+        if (side * g.leg[a] <= 0 || side * g.leg[b] <= 0 || axis[a] >= axis[b]) continue
         for (let j = Math.max(0, Math.ceil(axis[a] / step)); j <= Math.min(last, axis[b] / step); j++) {
           const t = (j * step - axis[a]) / (axis[b] - axis[a])
           const x = lateral[a] + t * (lateral[b] - lateral[a]), z = depth[a] + t * (depth[b] - depth[a])
           for (const { slope, width } of corners) width[j] = Math.max(width[j], slope * x - z)
         }
       }
+      for (const { width } of corners) extend(width)
       // Carry the outer diagonal down from the seat. Otherwise the
       // row above the rim can itself include the flare.
       for (const { slope, width } of corners) if (side * slope === 1) {
         for (let j = 44; j <= last; j++) {
-          if (width[j - 1] > 0.055) width[j] = Math.min(width[j], width[j - 1] + 0.0005)
+          const prev = width[j - 1]
+          width[j] -= smooth(0.04, 0.07, prev) * Math.max(0, width[j] - prev - 0.0005)
         }
       }
       for (let v = 0; v < g.outer; v++) {
         if (side * g.leg[v] <= 0 || depth[v] >= 0 || axis[v] < 0.17) continue
-        const j = Math.min(last, Math.floor(axis[v] / step) - 8)
         let excess = 0
         for (const { slope, width } of corners) {
-          if (width[j] > 0.055) excess = Math.max(excess, slope * lateral[v] - depth[v] - width[j] - 0.004)
+          const w = sample(width, axis[v] - 0.04)
+          excess = Math.max(excess, smooth(0.04, 0.07, w) * (slope * lateral[v] - depth[v] - w - 0.004))
         }
-        const by = excess * smooth(0.17, 0.23, axis[v])
+        const by = hang * below(v) * excess * smooth(0.17, 0.23, axis[v]) * smooth(0, -0.025, depth[v])
         for (let j = 0; j < 3; j++) p[v * 3 + j] += by * forward[j]
       }
     }
