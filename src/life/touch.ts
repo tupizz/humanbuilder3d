@@ -1296,7 +1296,8 @@ export class Touch {
     this.kept = this.solved = kept
     this.last = q
     const calm = this.calmed(scene, wish, q, tick, true)
-    const { l: left, r: right } = shown(q, scene), arms = this.handed(calm, dt)
+    // the digits close round what they hold as the arm is seen, in every tick
+    const { l: left, r: right } = shown(calm, scene), arms = this.handed(calm, dt)
     return { l: { ...left, ...armOf(arms, 0) }, r: { ...right, ...armOf(arms, N) } }
   }
 
