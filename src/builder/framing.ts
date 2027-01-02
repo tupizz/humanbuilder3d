@@ -43,10 +43,18 @@ const blend = (a: Frame, b: Frame, t: number): Frame => {
   return { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), wide: mix(a.wide, b.wide), tall: mix(a.tall, b.tall) }
 }
 
-/** The same picture, with both sizes as large as this window shows them. Blending these stops gently even where the axis that decides changes on the way. */
+/** The same picture, with both sizes as large as this window shows them. */
 const shownIn = (f: Frame, width: number, height: number): Frame => {
   const scale = pixels(f, width, height)
   return { ...f, wide: width / scale, tall: height / scale }
+}
+/**
+ * On the way from one picture to another. It blends what the window shows, which stops gently even where the axis that decides changes on the way.
+ * Neither size passes the larger of the two: a window that takes another shape in the middle finds nobody smaller than in the wider picture.
+ */
+const between = (a: Frame, b: Frame, t: number, width: number, height: number): Frame => {
+  const even = blend(shownIn(a, width, height), shownIn(b, width, height), t)
+  return { ...even, wide: Math.min(even.wide, Math.max(a.wide, b.wide)), tall: Math.min(even.tall, Math.max(a.tall, b.tall)) }
 }
 
 // A wave reaches off center. The smallest circle containing both reaches may need more than the larger diameter.
@@ -91,7 +99,7 @@ export function framing(move: CharacterMove | undefined, person: Person) {
     if (current === end || !width || !height) return
     const closes = pixels(end, width, height) > pixels(start, width, height)
     const t = Math.min(1, (elapsed += seconds) / (closes ? CLOSES : OPENS))
-    const next = t === 1 ? end : blend(shownIn(start, width, height), shownIn(end, width, height), t * t * (3 - 2 * t))
+    const next = t === 1 ? end : between(start, end, t * t * (3 - 2 * t), width, height)
     // Bound both the speed of the zoom and the travel of the subject on a tall screen.
     const before = pixels(current, width, height), share = seconds / TICK, travel = TRAVEL * Math.max(1000, height)
     const fits = (f: Frame) => {
@@ -105,10 +113,10 @@ export function framing(move: CharacterMove | undefined, person: Person) {
       let low = 0, high = 1
       for (let i = 0; i < 12; i++) {
         const mid = (low + high) / 2
-        if (fits(blend(current, next, mid))) low = mid
+        if (fits(between(current, next, mid, width, height))) low = mid
         else high = mid
       }
-      current = blend(current, next, low)
+      current = between(current, next, low, width, height)
     }
   }
   return {
