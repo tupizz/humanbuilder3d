@@ -7,7 +7,7 @@ import { FRAME, portrait, sinking } from '../../site/home/portrait.ts'
 import { forward, skin, skinMatrices } from '../../src/body/pose.ts'
 import { learnedSkin, readSkin } from '../../src/body/skin.ts'
 import { Mind } from '../../src/human/mind.ts'
-import { changePerson, personOf, weigh, weightLimits } from '../../src/index.ts'
+import { changePerson, describe, personOf, weigh, weightLimits } from '../../src/index.ts'
 import { curves, CURVE_FILES, type CurveFile } from '../../src/motion/moves.ts'
 import { measure } from '../../src/person/measure.ts'
 import { solve } from '../../src/person/solve.ts'
@@ -17,6 +17,12 @@ import { distanceTo, lensOf, standAt } from '../../src/render/viewpoint.ts'
 
 const people = CAST.map(({ id, character }) => [id, personOf(character)] as const)
 people.push(['the first of them pulled to 1.92 m', changePerson(people[0][1], { height: 1.92 })], ['the heaviest', changePerson(people[6][1], { weight: Math.floor(weightLimits(people[6][1])[1]) })])
+/** Everybody as short and as heavy as the sliders go, and the one whose hand was once cut. */
+const stout = CAST.map(({ id, character }): [string, ReturnType<typeof personOf>] => {
+  const own = personOf(character), { female, male } = describe().person.find((f) => f.name === 'height')!, short = changePerson(own, { height: (own.sex < 0.5 ? female : male)![0] })
+  return [`${id}, short and heavy`, changePerson(short, { weight: Math.floor(weightLimits(short)[1]) })]
+})
+stout.push(['clara at 1.45 m and 78 kg', changePerson(personOf(CAST.find(({ id }) => id === 'clara')!.character), { height: 1.45, weight: 78 })])
 const figureOf = (person: (typeof people)[0][1]) => ({ height: person.height, girth: Math.sqrt(weigh(person) / person.height) })
 /** What home.css gives the canvas and the panel in a window of this size. */
 const place = (wide: number, high: number) => ({ wide, tall: Math.round(Math.min(high - Math.min(148, Math.max(88, high * 0.14)), 2 * wide)), covered: wide < 700 ? 232 : 116, gone: 0 })
@@ -37,8 +43,8 @@ function seen({ wide, tall }: ReturnType<typeof place>, { at: [x, y, z], shows, 
 }
 
 test.each([[360, 640], [390, 664], [390, 844], [430, 932], [820, 1180], [1280, 800]])('a walk leaves every head where it stands at %i x %i, wherever it can begin', (wide, high) => {
-  for (const [id, person] of people) {
-    const figure = figureOf(person)
+  for (const [id, person] of [...people, ...stout]) {
+    const figure = figureOf(person), limit = stout.some(([who]) => who === id) ? 2 : 1
     const top = (down: number, stride: number) => {
       const { room, share } = scrolled(wide, high, down)
       return (1 - new Vector3(0, person.height, 0).project(seen(room, portrait(room, figure, share, stride, stride))).y) / 2 * room.tall
@@ -49,10 +55,10 @@ test.each([[360, 640], [390, 664], [390, 844], [430, 932], [820, 1180], [1280, 8
     }
     // back at the top they go down with the page, and never so far that a portrait loses its face
     let last = top(0, 1) - top(0, 0)
-    expect(last, id).toBeLessThan(0.11 * place(wide, high).tall)
+    expect(last, id).toBeLessThan(0.11 * limit * place(wide, high).tall)
     for (let down = 5; down <= pressed(wide); down += 5) {
       const now = top(down, 1) - top(down, 0)
-      expect(Math.abs(now - last), `${id}, ${down} px down`).toBeLessThan(5)
+      expect(Math.abs(now - last), `${id}, ${down} px down`).toBeLessThan(5 * limit)
       last = now
     }
   }
@@ -89,7 +95,7 @@ function swing(person: (typeof people)[0][1]): Moment[] {
   return moments
 }
 
-test.each(people)('the picture of a walk and of its end cuts neither a hand nor a foot from any side, and stays a portrait: %s', { timeout: 120_000 }, (_, person) => {
+test.each([...people, ...stout])('the picture of a walk and of its end cuts neither a hand nor a foot from any side, and stays a portrait: %s', { timeout: 120_000 }, (_, person) => {
   const figure = figureOf(person)
   let sink = 1, then = 0
   for (const { stopping, rows } of swing(person)) {
@@ -106,7 +112,7 @@ test.each(people)('the picture of a walk and of its end cuts neither a hand nor 
           const spot = new Vector3(x, row / 100, AIM).project(camera)
           if ((1 - spot.y) / 2 * room.tall < edge) free = Math.min(free, (1 - spot.x) / 2 * wide)
         })
-        expect(free, where).toBeGreaterThanOrEqual(0)
+        expect(free, where).toBeGreaterThanOrEqual(3)
         expect(walking.size / standing.size, where).toBeGreaterThan(down < 140 ? 0.78 : 0.85)
       }
     }

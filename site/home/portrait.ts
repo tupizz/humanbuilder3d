@@ -8,10 +8,10 @@ export const FRAME = { shows: 0.8, crown: 0.14, side: 20, middle: 0.06 }
 /** How wide somebody is from hand to hand, for the root of their weight in kilos over their height in meters: measured on the eight of the cast, 0.079 to 0.089. And the pixels that a narrow screen keeps free on both sides. */
 const BROAD = { each: 0.085, free: 26 }
 /**
- * How wide the arms of somebody who walks and stops swing, seen from the side that needs the most: this much of their height, and this much for their weight as above. Arms swing further back than ahead, so the middle of the picture goes back by `behind` meters. Measured on the eight of the cast, as they are and as heavy as they can be.
+ * How wide the arms of somebody who walks and stops swing, seen from the side that needs the most: this much of their height, and this much for their weight as above. Arms swing further back than ahead, so the middle of the picture goes back by `behind` meters. Somebody short and heavy holds their arms further from the body: from `usual` on, `stout` more for the girth in each meter of their height. Measured on the eight of the cast, as they are and as short, tall, light and heavy as they can be.
  * A foot that is left behind goes further out than any hand, in the lowest `foot` of their height. On the first screen that much stays under the edge of the picture: with the foot in it, they would be half as large.
  */
-const SWING = { height: 0.31, each: 0.047, free: 8, behind: 0.03, foot: 0.2 }
+const SWING = { height: 0.31, each: 0.047, stout: 0.12, usual: 4.6, free: 8, behind: 0.03, foot: 0.2 }
 /** Share of the panel that has come up just before its button for walking comes into sight on a phone. From there on a walk begins with the head where it was. */
 const PRESSED = 0.4
 /** Milliseconds in which whoever walks goes down until their feet are under the edge of the first screen, and in which they come up again: from `still` after they were asked to stop, when their steps get shorter. */
@@ -32,7 +32,7 @@ export function portrait({ wide, tall, covered, gone }: Place, { height, girth }
   const most = tall / (FRAME.shows * height), near = Math.min(most, (wide - 2 * BROAD.free) / (BROAD.each * girth))
   const floor = tall - covered - WHOLE.below, far = Math.max(1, floor - WHOLE.above) / WHOLE.meters
   const standing = near * (far / near) ** share
-  const swinging = (wide - 2 * SWING.free) / (SWING.height * height + SWING.each * girth), pixels = standing * Math.min(1, swinging / standing) ** stride
+  const swinging = (wide - 2 * SWING.free) / (SWING.height * height + SWING.each * girth + SWING.stout * Math.max(0, girth / height - SWING.usual)), pixels = standing * Math.min(1, swinging / standing) ** stride
   // Back at the top of the page, whoever walks stands as much lower as it takes to keep their feet under the edge.
   const low = sink * sink * (3 - 2 * sink) * Math.max(0, (1 - FRAME.crown) * tall - (1 - SWING.foot) * height * Math.min(near, swinging)) * Math.max(0, 1 - gone / (PRESSED * covered))
   // Whoever begins to walk keeps their crown where it is, under the title, and the room for their hands comes from below.
