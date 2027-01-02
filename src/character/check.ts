@@ -62,6 +62,9 @@ export function nearest(name: string, names: readonly string[]): string | undefi
   return best && best.far <= Math.max(1, Math.floor(Math.min(own.length, best.one.length) / 3)) ? best.one : undefined
 }
 
+/** Is this field known in the newest version? `path` is where it stands, such as person.face.chin. */
+const inNewest = (path: string) => !!path.split('.').reduce<Rule | undefined>((rule, key) => (rule?.is === 'fields' && Object.hasOwn(rule.fields, key) ? rule.fields[key] : undefined), SHAPE)
+
 function reader(source?: unknown) {
   const problems: Problem[] = [], wrong = (path: string, got: unknown, why: string, more: Partial<Problem> = {}) => void problems.push({ path, got: told(got), ...more, message: `${path ? `${path} ` : ''}${why}` })
   const named = (path: string, value: string, names: readonly string[], what: string) => {
@@ -83,6 +86,7 @@ function reader(source?: unknown) {
       if (known.includes(key) || value[key] === undefined) continue
       // editors look for the schema of a file here; it is never opened
       if (key === '$schema' && !path && typeof value[key] === 'string') continue
+      if (isObject(source) && source.version !== VERSION && inNewest(under(key))) { wrong(under(key), value[key], `is a field of version ${VERSION}, and this character has "version": ${String(source.version)}.`, { accepts: known }); continue }
       const near = nearest(key, known), hint = rule.hints && Object.hasOwn(rule.hints, key) ? rule.hints[key] : undefined
       wrong(under(cut(key)), value[key], `is not known here. ${hint ?? `${near ? `Did you mean "${near}"? ` : ''}There is ${list(known)}.${near ? '' : NEWER}`}`, { accepts: known, ...(near && !hint && { nearest: near }) })
     }

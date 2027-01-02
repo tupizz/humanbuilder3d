@@ -57,6 +57,24 @@ it('treats undefined socks like an omitted pair when dressing a character', () =
   expect(clothesOf(character)).toStrictEqual(outfit)
 })
 
+it('a field of version 2 in a character of version 1 asks for that version, and for nothing newer', () => {
+  const old = () => JSON.parse(readFileSync(new URL('samples/character-1.json', import.meta.url), 'utf8')) as { person: Record<string, Record<string, unknown>> }
+  for (const [group, name] of [['face', 'chin'], ['hair', 'tips'], ['hair', 'part']]) {
+    const file = old()
+    file.person[group] = { ...file.person[group], [name]: 0.5 }
+    const { problems } = (() => { try { readCharacter(file) } catch (why) { return why as CharacterError } throw new Error('read') })()
+    expect(problems.map(({ path }) => path)).toEqual([`person.${group}.${name}`])
+    expect(problems[0].message).toMatch(/version 2.*"version": 1/)
+    expect(problems[0].message).not.toMatch(/newer/)
+  }
+  const sides = old()
+  sides.person.sides = { brows: 0, lids: 0, smile: 0 }
+  expect(() => readCharacter(sides)).toThrow(/^person\.sides .*version 2.*"version": 1/)
+  const typo = old()
+  typo.person.hair.tipz = 1
+  expect(() => readCharacter(typo)).toThrow(/person\.hair\.tipz is not known here/)
+})
+
 it('a person who is changed keeps a posture that was set by hand', () => {
   const who = personOf(readCharacter(readFileSync(new URL('samples/character-1.json', import.meta.url), 'utf8')))
   expect(who.posture).toEqual({ back: 0.6, pelvis: -0.2, head: 1.1 })
