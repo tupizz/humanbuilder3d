@@ -13,7 +13,7 @@
  "src/three/people-first.test.ts": 187.5,
  "src/life/dressed-face.test.ts": 151.5,
  "src/life/dressed-elbow.test.ts": 146.5,
- "src/builder/reach.test.ts": 143.7,
+ "src/builder/reach.test.ts": 185,
  "tools/free-moves/transitions.test.ts": 134.6,
  "tools/free-moves/handoff-clearance.test.ts": 133.3,
  "src/hair/edge.test.ts": 132.2,

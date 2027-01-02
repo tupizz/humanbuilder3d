@@ -108,8 +108,10 @@ for (const [who, { person, stands, fills }] of [
   ['somebody short and heavy', body({ seed: 7, sex: 0, height: 1.4 }, 0.8)],
   ['somebody tall with long limbs', long],
 ] as const) test.each(passes)('keeps ' + who + ' whole from %j to %j, and comes to rest', (from, to) => {
+  // A sprint takes ten seconds or more to reach its speed, and more than six to slow down to a jog.
+  const sprint = from === SPRINT
   // The foot on which a move ends decides how far the arms go for balance.
-  for (const ticks of [300, 317]) {
+  for (const ticks of sprint ? [720, 737] : [300, 317]) {
     const mind = stands(), camera = framing(from, person)
     if (from) tell(mind, from)
     for (let i = 0; i < ticks; i++) mind.tick()
@@ -118,7 +120,7 @@ for (const [who, { person, stands, fills }] of [
     if (to?.name === 'wave') tell(mind, undefined)
     tell(mind, to)
     let across = 0
-    for (let i = 0; i < 6 * 60; i++) {
+    for (let i = 0; i < (sprint ? 9 : 6) * 60; i++) {
       mind.tick()
       camera.step(1 / 60, mind.speed, WIDE, TALL, false)
       if (i % 4 === 0 || across > 0.93) across = Math.max(across, fills(mind, camera.frame, WIDE / TALL).across)
