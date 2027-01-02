@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { diffuseColor, Fn, float, If, instanceIndex, Loop, max, min, mix, positionGeometry, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, uniformArray, varying, vec2, vec3, vec4, vogelDiskSample } from 'three/tsl'
 import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, mirrored, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
+import { refit } from './refit.ts'
 import { pixelsPerMeter } from './seen.ts'
 
 type F = THREE.Node<'float'>
@@ -31,9 +32,9 @@ export interface Stage {
    * Shows `height` metres of the world around a point. The first call, and the first after `reframe`, sets the camera, at `azimuth` until a hand has turned it;
    * any other only glides to the new point and keeps the angle and distance the visitor chose.
    */
-  look(target: [number, number, number], height: number, azimuth?: number): void
+  look(target: [number, number, number], height: number, azimuth?: number, width?: number): void
   /** looks at another height of the world, from the same side and as near as the hand has brought it */
-  follow(y: number, height: number): void
+  follow(at: number | readonly [number, number, number], height: number, width?: number, moving?: boolean): void
   /** another tab or another person: the next `look` or `follow` sets the camera */
   reframe(): void
   /** stops drawing and gives back all it made; what others put in the scene is theirs to give back */
@@ -455,14 +456,9 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   const frozen = options.time !== undefined
   let shown = 2.05, fresh = true, side = 20
   const goal = new THREE.Vector3(0, 0.9, 0), step = new THREE.Vector3()
-  // a narrow screen must still fit a person's width, about half of the height asked for
-  let covered = 0, topped = 0, free = 1
-  const fit = () => {
-    const distance = Math.max(shown / free, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
-    // a small screen shows somebody tall from further away than a finger may pull the camera elsewhere
-    controls.maxDistance = Math.max(16, distance)
-    return distance
-  }
+  // The minimum width defaults to a standing portrait. Neither the aspect nor the width changes the lens.
+  let width = shown * 0.5, covered = 0, topped = 0, free = 1
+  const fit = () => Math.max(shown / free, width / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
   const frame = (azimuth: number) => {
     const kind = framingOf(shown), a = azimuth * RAD
     camera.fov = LENS[kind]
@@ -470,6 +466,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     // head and shoulders need more than a head
     light.hold(kind === 'face' ? 'head' : kind, kind === 'face' ? shown * 0.62 : 0)
     const distance = fit()
+    controls.maxDistance = Math.max(16, distance)
     controls.target.copy(goal)
     camera.position.set(goal.x + Math.sin(a) * distance, goal.y + distance * 0.07, goal.z + Math.cos(a) * distance)
     controls.update()
@@ -505,7 +502,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     free = Math.max(0.2, open.value - topped / h)
     camera.setViewOffset(w, h, 0, ((1 - open.value) * h - topped) / 2, w, h)
     // as much of the person as before, from the same side
-    camera.position.sub(controls.target).multiplyScalar(fit() / was).add(controls.target)
+    const distance = fit()
+    controls.maxDistance = Math.max(16, distance, refit(camera.position, controls.target, controls.target, was, distance))
   }
   camera.position.set(0, 0.9, 8)
   controls.target.copy(goal)
@@ -558,20 +556,24 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
       updates.add(update)
       return () => updates.delete(update)
     },
-    look(target, height, azimuth = 20) {
+    look(target, height, azimuth = 20, wide = height * 0.5) {
       goal.set(...target)
       if (!fresh) return
       fresh = false
       shown = height
+      width = wide
       frame((side = turned ? controls.getAzimuthalAngle() / RAD : azimuth))
     },
-    follow(y, height) {
-      if (fresh) return stage.look([goal.x, y, goal.z], height, side)
+    follow(at, height, wide = height * 0.5, moving = false) {
+      if (typeof at === 'number') goal.y = at
+      else goal.set(...at)
+      if (fresh) return stage.look(goal.toArray(), height, side, wide)
       const was = fit()
       shown = height
-      camera.position.sub(controls.target).multiplyScalar(fit() / was)
-      goal.y = controls.target.y = y
-      camera.position.add(controls.target)
+      width = wide
+      const distance = fit(), radius = refit(camera.position, controls.target, goal, was, distance)
+      // OrbitControls clamps on every update. Keep the old limit until the camera has come back.
+      controls.maxDistance = Math.max(16, distance, radius, moving ? controls.maxDistance : 0)
     },
     reframe: () => void (fresh = true),
     dispose() {
