@@ -128,8 +128,8 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
         look()
       }
       const moved = portrait.step(seconds, person.speed, width, height, reduced.matches)
-      // A head has to fit the new proportions of the window.
-      if (close(part)) { if (room.camera.aspect !== aspect) look(true) } else if (moved) look()
+      // A head has to fit the new proportions of the window. Following keeps the side and the zoom of the visitor.
+      if (close(part) ? room.camera.aspect !== aspect : moved) look()
       frame()
       if (!pending && ++frames === 3) {
         if (opening) { opening = false; progress('upload', 1) }

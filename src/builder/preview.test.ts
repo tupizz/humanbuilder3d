@@ -35,8 +35,8 @@ beforeEach(() => {
 })
 const pictures = (many: number) => { for (let i = 0; i < many; i++) picture((now += 1000 / 60)) }
 
-/** A page of 800 by 600 pixels on which the builder stands and the visitor has turned the camera and come a fifth closer. */
-async function visited(part: Part, character: Character) {
+/** A page on which the builder stands and the visitor has turned the camera and come a fifth closer. */
+async function visited(part: Part, character: Character, width = 800, height = 600) {
   const page = canvas(), told = () => observers.forEach((one) => one())
   /** `tell` is off where a browser says nothing: the page is as large as it was when the observer last looked. */
   const sized = (clientWidth: number, clientHeight: number, tell = true) => {
@@ -45,7 +45,7 @@ async function visited(part: Part, character: Character) {
   }
   let studio!: Studio
   const view = preview(page, character, part, { parts: [part], onReady: (made) => void (studio = made) }, (why) => { throw why })
-  sized(800, 600)
+  sized(width, height)
   await vi.waitFor(() => { pictures(1); expect(studio).toBeDefined() }, 30_000)
   const { camera, controls } = studio, far = () => camera.position.distanceTo(controls.target), opened = far()
   controls.dispatchEvent({ type: 'start' } as never)
@@ -57,21 +57,9 @@ async function visited(part: Part, character: Character) {
 
 test.each([
   ['face', 0, 0, 0.13], ['face', 0, 600, 0.13], ['hair', 0, 0, 0.1], ['mood', 600, 0, 0.13], ['body', 0, 0, undefined],
-] as const)('a page that hides the builder on %s, at %i by %i, while somebody grows finds them where the visitor left the camera', async (part, width, height, below) => {
-  const page = canvas(), sized = (clientWidth: number, clientHeight: number) => {
-    Object.assign(page, { clientWidth, clientHeight })
-    observers.forEach((told) => told())
-  }
+] as const)('a page that hides the builder on %s, at %i by %i, while somebody grows finds them from the side and as near as the visitor left the camera', async (part, width, height, below) => {
   const small = createCharacter({ person: { seed: 7, height: 1.6 } }), tall = createCharacter({ ...small, person: changePerson(personOf(small), { height: 1.9 }) })
-  let studio!: Studio
-  const view = preview(page, small, part, { parts: [part], onReady: (made) => void (studio = made) }, (why) => { throw why })
-  sized(800, 600)
-  await vi.waitFor(() => { pictures(1); expect(studio).toBeDefined() }, 30_000)
-  const { camera, controls } = studio
-  controls.dispatchEvent({ type: 'start' } as never)
-  camera.position.sub(controls.target).applyAxisAngle(camera.up, 1).add(controls.target)
-  pictures(3)
-  const side = controls.getAzimuthalAngle(), far = camera.position.distanceTo(controls.target)
+  const { studio: { camera, controls }, view, sized, far, side } = await visited(part, small), turned = side(), near = far()
 
   void view.change(small, tall)
   sized(width, height)
@@ -80,15 +68,31 @@ test.each([
   expect(camera.position.toArray().every(Number.isFinite), 'while nobody sees it').toBe(true)
   sized(800, 600)
   pictures(60)
-  expect(controls.getAzimuthalAngle()).toBeCloseTo(side, 3)
+  expect(side()).toBeCloseTo(turned, 3)
   expect(controls.target.y).toBeCloseTo(below ? 1.9 - below : 1.9 * 0.535, 3)
   // a head is as large as before, and a whole person who grew is seen from as much further away
-  expect(camera.position.distanceTo(controls.target) / far).toBeCloseTo(below ? 1 : 1.9 / 1.6, 2)
+  expect(far() / near).toBeCloseTo(below ? 1 : 1.9 / 1.6, 2)
   view.dispose()
 })
 
 /** How far away a lens of 14 degrees shows so many meters from top to bottom, for a camera that stands 7 cm higher with each meter. */
 const shows = (meters: number) => meters * Math.hypot(1, 0.07) / 2 / Math.tan(7 * Math.PI / 180)
+test.each(['face', 'hair', 'mood'] as const)('a window that takes another shape on %s keeps the side and the zoom of the visitor', async (part) => {
+  const person = createCharacter({ person: { seed: 7, height: 1.6 } })
+  const { view, sized, far, side } = await visited(part, person), turned = side()
+  // the bar of a phone browser goes away, a window on a desk becomes narrow, and both come back
+  for (const [width, height] of [[800, 660], [800, 600], [382, 787], [800, 600]]) {
+    sized(width, height)
+    pictures(3)
+    // as large as for somebody who has had this window all along
+    const all = await visited(part, person, width, height)
+    expect(far(), `${width} x ${height}`).toBeCloseTo(all.far(), 3)
+    expect(side()).toBeCloseTo(turned, 3)
+    all.view.dispose()
+  }
+  view.dispose()
+})
+
 test.each([[true, 800, 600], [false, 800, 600], [true, 600, 800]])('another tab while the page hides the builder is in the first picture after it (the browser tells: %s, %i x %i)', async (tell, width, height) => {
   const person = createCharacter({ person: { seed: 7, height: 1.6 } })
   for (const [from, to, tall, wide, below] of [['body', 'face', 0.4, 0.32, 0.13], ['face', 'hair', 0.56, 0.48, 0.1], ['move', 'mood', 0.4, 0.32, 0.13]] as const) {
