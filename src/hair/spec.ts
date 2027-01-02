@@ -1,6 +1,7 @@
 // Person record -> what grows on this head. Every draw is from the seed; the skin only says how likely a light colour is.
 import { createRng, type Rng } from '../person/rng.ts'
 import type { Person } from '../person/person.ts'
+import { HAIR_TRAITS, type HairTrait, type Traits } from '../person/traits.ts'
 import { SHADES, pigmentColor, type Rgb, type Shade } from './color.ts'
 import { FIRST, LATER, READY, STYLES, STYLE_NAMES, type Style, type StyleName } from './styles.ts'
 
@@ -41,6 +42,16 @@ export interface HairSpec {
   fade: number
   /** x of the parting in mm, or null */
   parting: number | null
+  /** where the seed has the parting, whether the cut shows one or not: -1 to 1, as the trait `part` counts it */
+  place: number
+  /** mm that the back end of the parting lies further out than usual, to its own side */
+  slant: number
+  /** what the person has of their own within the cut; all 0 for somebody without traits */
+  own: Omit<Traits['hair'], 'part'>
+  /** Is any of that said? Then hair also closes what the cut by itself leaves open along the forehead. */
+  owned: boolean
+  /** how much larger the waves are, and how much longer one turn: 1 as the hair has them */
+  waves: { size: number; turn: number }
   way: NonNullable<Style['way']>
   /** mm from the chin to where the ends are cut off, or null */
   level: number | null
@@ -120,6 +131,9 @@ const SETTLES = 0.15
 const LOSSES = { none: 0, temples: 0.33, crown: 0.6, ring: 0.95 }
 export const LOSS_NAMES = Object.keys(LOSSES) as (keyof typeof LOSSES)[]
 
+/** What somebody without traits has of their own. */
+const PLAIN = Object.fromEntries(HAIR_TRAITS.filter((name) => name !== 'part').map((name) => [name, 0])) as HairSpec['own']
+
 /** Radius and turn length of each kind of hair, mm, by eye. */
 const COIL: Record<Curl, [number, number]> = { straight: [0, 100], wavy: [4.5, 55], curly: [6, 24], coily: [1.9, 5.5] }
 
@@ -139,6 +153,21 @@ function ofLength(length: string | undefined, worn: (name: StyleName) => boolean
   const kind = (name: StyleName) => !plaited(name) && !(length === 'medium' && STYLES[name].cut === 'tied')
   return [...READY].filter((name) => worn(name) && kind(name)).sort((a, b) => off(a) - off(b)).slice(0, 1)
 }
+
+/** The traits that show in a cut: waves need hair that bends, and a parting, volume and locks a cut that has them. */
+export function hairTraitsOf({ style, cut, curl, way }: Pick<HairSpec, 'style' | 'cut' | 'curl' | 'way'>): HairTrait[] {
+  if (!style || cut === 'shaved' || cut === 'bald' || style === 'cornrows' || style === 'twists') return []
+  const roped = cut === 'braids' || cut === 'locs', shows: Record<HairTrait, boolean> = {
+    part: way === 'parted', partAngle: way === 'parted',
+    waveSize: !roped && curl !== 'straight', waveRate: !roped && curl !== 'straight' && curl !== 'coily',
+    volumeTop: !roped && cut !== 'tied', volumeSides: !roped && cut !== 'tied', volumeBack: !roped && cut !== 'tied',
+    fall: !roped && cut !== 'tied' && curl !== 'coily', layering: !roped && cut !== 'tied', taper: !roped && cut !== 'tied' && curl !== 'coily', tips: !roped && cut !== 'tied', clumps: !roped && cut !== 'tied',
+  }
+  return HAIR_TRAITS.filter((name) => shows[name])
+}
+
+/** mm by which the back end of the parting goes aside when `partAngle` is 1 */
+const SLANT = 18
 
 export function hairSpec(person: Person): HairSpec {
   // What only some people of some ages need comes from `aged`: drawn from `random` it would shift every draw after it, and a birthday would move the parting.
@@ -208,8 +237,12 @@ export function hairSpec(person: Person): HairSpec {
   // Over a crown that shows, long hair would stand up in spikes, so it is worn shorter.
   const top = draw(shape.top)! * (cut === 'short' ? 1 - 0.5 * clamp01(crown * 1.3) : 1), side = draw(shape.side) ?? top, nape = draw(shape.nape) ?? side
   const fade = draw(shape.fade) ?? 0, lift = draw(shape.lift) ?? 0, level = draw(shape.level) ?? null
-  const hand = random.next() < 0.5 ? -1 : 1, off = draw(shape.parting)
-  const parting = way === 'parted' && off !== undefined ? off * hand : null
+  const hand = random.next() < 0.5 ? -1 : 1, along = random.next(), place = hand * along
+  const { part, ...own } = person.traits?.hair ?? { part: place, ...PLAIN }, range = shape.parting, aside = part < 0 ? -1 : 1
+  const parting = way === 'parted' && range ? (range[0] + (range[1] - range[0]) * Math.abs(part)) * aside : null
+  const owned = part !== place || Object.values(own).some(Boolean)
+  // Wider than this for its length a wave folds over itself.
+  const turn = Math.exp(-0.5 * own.waveRate), size = own.waveSize || own.waveRate ? Math.min(Math.exp(0.6 * own.waveSize), 1.55 * turn) : 1
 
   // Full beard, moustache and goatee are not good enough yet and have to be asked for.
   const beardDraw = weighted<Beard>(random, { none: 0.45, stubble: 0.25, short: 0.14, full: 0, moustache: 0, goatee: 0 })
@@ -225,9 +258,9 @@ export function hairSpec(person: Person): HairSpec {
     // Hairs per cm2 and diameter of Brazilians of 18 to 35 (Loussouarn et al. 2016); the fall with age is a guess.
     density: (coily ? 194 : 231) * (1 - 0.0025 * Math.max(0, age - 35)) * (0.9 + random.next() * 0.2),
     diameter: 69 + random.next() * 16 - (age > 60 ? 7 : 0),
-    radius: radius * coil,
-    pitch: pitch * coil,
-    top, side, nape, fade, way, parting, lift, level,
+    radius: radius * coil * size,
+    pitch: pitch * coil * turn,
+    top, side, nape, fade, way, parting, place, slant: SLANT * own.partAngle * aside, own, owned, waves: { size, turn }, lift, level,
     bangs: shape.bangs ?? 'none', layers: shape.layers ?? 0, frame: shape.frame ?? 0, chop: shape.chop ?? 0, tie: shape.tie ?? null, bun: shape.bun ?? false,
     recession: male && asks !== 0 ? clamp01(loss * 1.2 + clamp01((age - 25) / 100) * 0.3) : 0,
     crown,

@@ -1,6 +1,7 @@
 import { female, male } from './anthropometry.ts'
 import { growthShare } from './growth.ts'
 import { createRng } from './rng.ts'
+import type { Traits } from './traits.ts'
 
 export const PROPORTION_KEYS = ['legs', 'arms', 'shoulders', 'hips', 'neck', 'hands', 'feet', 'head'] as const
 export const SKIN_KEYS = ['melanin', 'blood', 'tan', 'freckles'] as const
@@ -33,11 +34,13 @@ export interface Person {
   posture: Posture
   skin: Skin
   origins: Origins
-  /** what was set by hand in the face, in standard deviations; absent names are zero */
+  /** what a file of version 1 holds of the face: kept with the person and never drawn. What is drawn stands in `traits`. */
   face: Record<string, number>
   /** what was asked for; the rest follows from the seed */
   hair: Record<string, string>
   eyes: Record<string, string>
+  /** face, hair and the two sides of the face by name; absent on everybody of version 1, who is drawn without */
+  traits?: Traits
 }
 
 export type PersonPatch = Partial<Omit<Person, 'proportions' | 'posture' | 'skin' | 'origins'>> & {
@@ -145,5 +148,6 @@ export function createPerson(seed: number, partial: PersonPatch = {}): Person {
     face: { ...partial.face },
     hair: { ...partial.hair },
     eyes: { ...partial.eyes },
+    ...(partial.traits && { traits: structuredClone(partial.traits) }),
   }
 }

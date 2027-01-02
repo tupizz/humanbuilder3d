@@ -1,6 +1,6 @@
 /**
  * The alarm for saved characters. A file has every value with a name, and the seed draws the rest: the shape of the face, its moles, the color of the eyes and where each hair grows. A face is what people know
- * somebody by, so for the characters of version 1 those draws may not change any more. Three of them are kept here as they came out on 31 December 2026, and grown again.
+ * somebody by, so for saved characters those draws may not change any more. Three of version 1 are kept here as they came out on 31 December 2026 and three of version 2 as on 1 January 2027, and grown again.
  *
  * RENEW=1 npx vitest run src/character/drawn.test.ts writes the samples again. Read what the test says before that.
  */
@@ -14,12 +14,13 @@ import { irisColor } from '../viewer/face/look.ts'
 import { fromLink, personOf } from './character.ts'
 
 const RULE = `A saved character has become somebody else.
-What the seed draws for a character of version 1 does not change any more (docs/contract.md, section 13). Who changes the draw of the face, the moles, the eyes or the hair changes what the file means:
+What the seed draws for a saved character does not change any more (docs/contract.md, section 13). Who changes the draw of the face, the moles, the eyes or the hair changes what the file means:
 that raises VERSION in src/character/shape.ts and keeps the old drawing for the old files.
 If the draws are the same and only a mistake in the shape was mended, say so in the pull request with pictures of before and after, and write the samples again: RENEW=1 npx vitest run src/character/drawn.test.ts`
 
 interface Drawn { link: string; head: number[]; hair: Record<string, number[]>; moles: number[]; numbers: number[] }
-const FILE = new URL('./samples/drawn-1.json', import.meta.url), saved = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, Drawn>
+const fileOf = (version: number) => new URL(`./samples/drawn-${version}.json`, import.meta.url), read = (version: number) => JSON.parse(readFileSync(fileOf(version), 'utf8')) as Record<string, Drawn>
+const saved = [1, 2].flatMap((version) => Object.entries(read(version)).map(([name, before]) => ({ version, name, before })))
 
 /** Tenths of a millimetre from the middle of the head, so that a longer leg moves nothing here. */
 const tenths = (p: ArrayLike<number>, at: number, origin: readonly number[]) => [0, 1, 2].map((k) => Math.round((p[at + k] - origin[k]) * 1e4))
@@ -39,9 +40,9 @@ function drawn(link: string): Drawn {
   }
 }
 
-test.each(Object.keys(saved))('%s still has the face, the moles, the eyes and the hair of the day they were saved', { timeout: 120_000 }, (name) => {
-  const before = saved[name], now = drawn(before.link)
-  if (process.env.RENEW) return void writeFileSync(FILE, `${JSON.stringify(Object.assign(JSON.parse(readFileSync(FILE, 'utf8')) as typeof saved, { [name]: now }))}\n`)
+test.each(saved)('version $version: $name still has the face, the moles, the eyes and the hair of the day they were saved', { timeout: 120_000 }, ({ version, name, before }) => {
+  const now = drawn(before.link)
+  if (process.env.RENEW) return void writeFileSync(fileOf(version), `${JSON.stringify(Object.assign(read(version), { [name]: now }))}\n`)
   /** how far the farthest number is off; another count is another person */
   const off = (a: number[], b: number[]) => (a.length === b.length ? a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0) : Infinity)
   // a tenth of a millimetre may fall to either side when it is rounded

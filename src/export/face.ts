@@ -5,6 +5,7 @@ import { poser, type Base, type Expression } from '../head/base/face.ts'
 import { INNER, jawMoves } from '../head/base/mouth.ts'
 import { expressionOf, lidFall, MOODS, type Mood } from '../head/moods.ts'
 import { smoothstep } from '../head/math.ts'
+import { yielding } from '../head/sides.ts'
 import type { HairData } from '../hair/build.ts'
 import type { NeckPlan } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
@@ -110,7 +111,7 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
   const { worn, size, head, parts } = whole
   const make = poser(base, person), rest = make()
   const mouth = mouthOf(base, plan, person, { origin: head.origin, size }), jaw = jawMoves(base)
-  const asked = mood ? expressionOf(mood.name, mood.strength) : {}
+  const sides = person.traits?.sides, asked = mood ? yielding(expressionOf(mood.name, mood.strength, sides), sides) : {}
   const lids = mood && (MOODS[mood.name] as Mood).lids
   if (lids && mood) {
     const open = (Math.max(...head.lashes[0].map(p => p[1])) - head.eyes[0][1]) * 1000 / size

@@ -1,5 +1,6 @@
 import { clothesOf, createCharacter, fromLink, personOf, toLink, type CharacterMood, type CharacterMove } from '../../character/character.ts'
 import { habitsIn } from '../../character/link.ts'
+import { createPerson as newPerson } from '../../human/fields.ts'
 import { createPerson, type Person, type PersonPatch } from '../../person/person.ts'
 import { fromQuery, toQuery } from '../../person/url.ts'
 
@@ -26,7 +27,7 @@ const FIRST = 's=7&hr.style=brushed&hr.beard=none&hr.loss=none'
 const BESIDE = ['gl', 't', 'view', 'pose', 'az', 'focus', 'v', 'measure', 'studio']
 
 // the seed moves on by a fixed step, so the same taps give the same people
-const after = ({ seed }: Person): Person => createPerson((Math.imul(seed, 1664525) + 1013904223) >>> 0)
+const after = ({ seed }: Person): Person => newPerson({ seed: (Math.imul(seed, 1664525) + 1013904223) >>> 0 })
 
 /** Who an address shows. It throws a `CharacterError` for a character with mistakes. */
 export function shownAt(search: string): Shown {

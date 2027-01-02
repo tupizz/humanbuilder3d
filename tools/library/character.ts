@@ -9,7 +9,7 @@ import { glbPieces } from '../../src/export/pieces.ts'
 import { limits } from '../../src/person/person.ts'
 import { LONGEST_NAME, SHAPE, VERSION, type Fields, type Rule } from '../../src/character/shape.ts'
 
-const sample = readCharacter(readFileSync(join(import.meta.dirname, '../../src/character/samples/character-1.json'), 'utf8'))
+const sample = readCharacter(readFileSync(join(import.meta.dirname, '../../src/character/samples/character-2.json'), 'utf8'))
 const show = (v: number) => String(Math.round(v * 1000) / 1000), between = ([least, most]: readonly [number, number]) => `${show(least)} to ${show(most)}`, code = (names: readonly string[]) => names.map((n) => `\`${n}\``).join(', ')
 
 function takes(rule: Rule): string {
@@ -181,7 +181,14 @@ Whatever has a name or a number is in the file. These come from \`person.seed\`:
 - how much hair is lost, when \`loss\` is left out
 - small differences of the body, the breath and the pace of their walk
 
-These draws do not change for characters of version ${VERSION}, so the seed goes on giving the same face.
+These draws do not change, so the seed goes on giving the same face.
+
+## Files of version 1
+
+The numbers of a single feature of the face, of one side of it and of the hair within its cut came with version 2.
+A file or link of version 1 opens as before, looks as before and is written as version 1 again.
+Its numbers under \`face\` were never drawn, and they still are not.
+Once you set one of the new numbers, the character becomes version 2: that one shows, and everything else stays as it looked.
 
 ## When something is wrong
 

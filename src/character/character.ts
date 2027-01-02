@@ -5,11 +5,12 @@ import type { MoodName } from '../head/moods.ts'
 import { createPerson, hairNamed, hairTold, isPerson, type HairOptions, type PersonOptions } from '../human/fields.ts'
 import type { Origins, Person, Posture, Proportions, Skin } from '../person/person.ts'
 import { fromQuery } from '../person/url.ts'
+import { HAIR_TRAITS, type FaceTrait, type HairTrait, type SideTrait, type Traits } from '../person/traits.ts'
 import { checked, CharacterError, parsed, type Problem } from './check.ts'
 import { characterIn, habitsIn, linkOf } from './link.ts'
 import { MOVES, PIECES, type MoveName, type PatternName, type Place } from './lists.ts'
 import { schema } from './schema.ts'
-import { FACE, FORMAT, VERSION } from './shape.ts'
+import { FACE, FORMAT, type Version } from './shape.ts'
 
 export { CharacterError, type Problem }
 
@@ -21,17 +22,19 @@ export interface CharacterClothes { top: Garment<'top'>; over?: Garment<'over'>;
 export interface CharacterMood { name: MoodName; strength: number }
 /** What somebody goes on doing, such as `{ name: 'walk', speed: 1.3 }`. */
 export type CharacterMove = { [Name in MoveName]: { name: Name } & { [Option in keyof (typeof MOVES)[Name]['options']]?: number } }[MoveName]
-/** The hair of a character. `bald` is a style here, and nothing but `loss` may be left to the seed. */
-export interface CharacterHair { type: NonNullable<HairOptions['type']>; style: NonNullable<HairOptions['style']> | 'bald'; color: NonNullable<HairOptions['color']>; beard: NonNullable<HairOptions['beard']>; loss?: HairOptions['loss'] }
+/** The hair of a character. `bald` is a style here, and nothing but `loss` may be left to the seed. The numbers belong to version 2, which has them all. */
+export interface CharacterHair extends Partial<Record<HairTrait, number>> { type: NonNullable<HairOptions['type']>; style: NonNullable<HairOptions['style']> | 'bald'; color: NonNullable<HairOptions['color']>; beard: NonNullable<HairOptions['beard']>; loss?: HairOptions['loss'] }
 /** The person of a character, with every value written out. docs/character.md has the ranges. */
 export interface CharacterPerson {
   seed: number; sex: number; age: number; height: number; fat: number; muscle: number; fatPattern: number
   proportions: Proportions; posture: Posture; skin: Skin; origins: Origins; hair: CharacterHair
-  /** set by hand; kept, but not drawn yet */
-  face?: Partial<Record<(typeof FACE)[number], number>>
+  /** Single features of the face. Version 2 has them all; in version 1 they are what was once set by hand, kept and not drawn. */
+  face?: Partial<Record<FaceTrait, number>>
+  /** One side of the face against the other. Version 2 has it, and version 1 does not know it. */
+  sides?: Record<SideTrait, number>
 }
 /** A character as its file holds it. Make one with `createCharacter`, or read one with `readCharacter`. */
-export interface Character { format: typeof FORMAT; version: typeof VERSION; name?: string; person: CharacterPerson; clothes: CharacterClothes; mood?: CharacterMood; move?: CharacterMove }
+export interface Character { format: typeof FORMAT; /** 2 for whoever is made now. Somebody saved as 1 stays 1 and looks the same. */ version: Version; name?: string; person: CharacterPerson; clothes: CharacterClothes; mood?: CharacterMood; move?: CharacterMove }
 /** What `createCharacter` takes: a person and what is known about the rest. */
 export interface CharacterOptions {
   name?: string
@@ -49,12 +52,12 @@ const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`
 
 /** Everything with a name that the seed draws for this person is written out: another version of the library may draw something else. */
 function written(person: Person): CharacterPerson {
-  const { curl, style, shade, beard } = hairSpec(person), { seed, sex, age, height, fat, muscle, fatPattern, proportions, posture, skin, origins } = person
+  const { curl, style, shade, beard } = hairSpec(person), { seed, sex, age, height, fat, muscle, fatPattern, proportions, posture, skin, origins, traits } = person
   const { type, color, beard: worn, loss } = hairTold({ type: curl, colour: shade, beard, ...(person.hair.loss && { loss: person.hair.loss }) }), face = Object.fromEntries(FACE.filter((key) => Object.hasOwn(person.face, key)).map((key) => [key, person.face[key]]))
   return {
     seed, sex, age, height, fat, muscle, fatPattern, proportions, posture, skin, origins,
-    hair: { type: type!, style: style ?? 'bald', color: color!, beard: worn!, ...(loss && { loss }) },
-    ...(Object.keys(face).length && { face }),
+    hair: { type: type!, style: style ?? 'bald', color: color!, beard: worn!, ...(loss && { loss }), ...traits?.hair },
+    ...(traits ? { face: traits.face, sides: traits.sides } : Object.keys(face).length && { face }),
   }
 }
 
@@ -70,7 +73,7 @@ export function createCharacter(options: CharacterOptions): Character {
   }
   const dress = (place: string, color: string) => { const own = (clothes as Record<string, unknown>)[place]; return own !== null && typeof own === 'object' || own === undefined ? { piece: Object.keys(PIECES[place as Place])[0], color, ...own } : own }
   return checked({
-    format: FORMAT, version: VERSION, ...rest, person,
+    format: FORMAT, ...rest, version: person.sides ? 2 : 1, person,
     clothes: { ...clothes, ...Object.fromEntries(Object.entries(drawn).map(([place, color]) => [place, dress(place, color)])) },
     ...(mood && { mood: { strength: 1, ...mood } }),
   })
@@ -86,7 +89,7 @@ export const readCharacter = (source: string | object): Character => (typeof sou
 export const writeCharacter = (character: Character): string => `${JSON.stringify(checked(character), null, 2)}\n`
 
 /**
- * A whole character as the text of a web address, about 300 letters.
+ * A whole character as the text of a web address, about 500 letters.
  * @example const address = `https://example.com/play?${toLink(createCharacter({ person: { seed: 7 } }))}`
  */
 export const toLink = (character: Character): string => linkOf(checked(character))
@@ -107,8 +110,10 @@ export function fromLink(address: string): Character {
  * @example const eva = createCharacter({ person: { seed: 8 } }), older = createCharacter({ ...eva, person: changePerson(personOf(eva), { age: 70 }) })
  */
 export function personOf({ person }: Character): Person {
-  const { hair: { style, ...hair }, face, ...rest } = person, { type, colour, beard, loss } = hairNamed(hair)
-  return { ...structuredClone(rest), face: { ...face }, hair: { type, ...(style === 'bald' ? { length: style } : { style }), colour, beard, ...(loss && { loss }) }, eyes: {} }
+  const { hair: { style, ...grown }, face, sides, ...rest } = person, numbers = new Set<string>(HAIR_TRAITS), of = (own: boolean) => Object.fromEntries(Object.entries(grown).filter(([key]) => numbers.has(key) === own)), hair = of(false) as HairOptions, { type, colour, beard, loss } = hairNamed(hair)
+  // Without the sides it is somebody of version 1, whose face holds numbers that nothing draws.
+  const traits = sides && ({ face: { ...face }, hair: of(true), sides: { ...sides } } as unknown as Traits)
+  return { ...structuredClone(rest), face: traits ? {} : { ...face }, hair: { type, ...(style === 'bald' ? { length: style } : { style }), colour, beard, ...(loss && { loss }) }, eyes: {}, ...(traits && { traits }) }
 }
 
 /** The clothes for `people.prepare` and `people.change`. The three colors can still be overridden separately. */
@@ -120,5 +125,5 @@ export function clothesOf({ clothes }: Character): { shirt: string; trousers: st
   return { shirt: top.color, trousers: bottom.color, shoes: shoes.color, pieces: plain ? undefined : structuredClone(clothes) }
 }
 
-/** The JSON Schema of a character file, as it also lies in the package at `humanbuilder3d/schema/character-1.json`. */
-export const characterSchema = (): Record<string, unknown> => structuredClone(schema())
+/** The JSON Schema of a character file, as it also lies in the package at `humanbuilder3d/schema/character-2.json`. Files of version 1 have one of their own beside it. */
+export const characterSchema = (version?: 1 | 2): Record<string, unknown> => structuredClone(schema(version))

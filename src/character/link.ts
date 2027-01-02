@@ -3,7 +3,7 @@ import { MOODS } from '../head/moods.ts'
 import type { CharacterMood } from './character.ts'
 import { CharacterError, checked, type Problem } from './check.ts'
 import { MOVES, type MoveName } from './lists.ts'
-import { FORMAT, VERSION } from './shape.ts'
+import { FORMAT, VERSION, type Version } from './shape.ts'
 
 /** Which value stands where. A new one goes to the end, whatever it belongs to: links that are out there are read by this order. */
 const ORDER = `name person.seed person.sex person.age person.height person.fat person.muscle person.fatPattern
@@ -15,7 +15,11 @@ const ORDER = `name person.seed person.sex person.age person.height person.fat p
   mood.name mood.strength move.name move.speed move.depth
   person.face.width person.face.jaw person.face.cheeks person.face.forehead person.face.noseWidth person.face.noseProfile person.face.eyes person.face.mouth
   move.width
-  clothes.top.pattern clothes.over.pattern clothes.bottom.pattern clothes.socks.pattern clothes.shoes.pattern`.split(/\s+/)
+  clothes.top.pattern clothes.over.pattern clothes.bottom.pattern clothes.socks.pattern clothes.shoes.pattern
+  person.face.brows person.face.browArch person.face.eyeSpacing person.face.noseBridge person.face.noseTip person.face.lips person.face.chin
+  person.hair.part person.hair.partAngle person.hair.waveSize person.hair.waveRate person.hair.volumeTop person.hair.volumeSides person.hair.volumeBack
+  person.hair.fall person.hair.layering person.hair.taper person.hair.tips person.hair.clumps
+  person.sides.brows person.sides.lids person.sides.smile`.split(/\s+/)
 const PLACES = new Map(ORDER.map((path, i) => [path, i]))
 const NAME = 'character', LONGEST = 2000
 const isColor = (path: string) => path.startsWith('clothes.') && path.endsWith('.color')
@@ -31,7 +35,7 @@ function unescaped(text: string): string | undefined {
   }
 }
 
-export function linkOf(character: object): string {
+export function linkOf(character: { version: Version }): string {
   const values = ORDER.map(() => '')
   const walk = (value: unknown, path: string) => {
     if (typeof value === 'object' && value) return Object.entries(value).forEach(([key, one]) => walk(one, path ? `${path}.${key}` : key))
@@ -42,7 +46,7 @@ export function linkOf(character: object): string {
   }
   walk(character, '')
   while (!values.at(-1)) values.pop()
-  return `${NAME}=${[VERSION, ...values].join('_')}`
+  return `${NAME}=${[character.version, ...values].join('_')}`
 }
 
 /** What a new link says, or undefined where the address has none. */

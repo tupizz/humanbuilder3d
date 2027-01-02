@@ -82,7 +82,7 @@ canvas[aria-busy=false] ~ .loading, .stage.seen .loading:not(:has(button)) { dis
 .value { justify-self: end; color: var(--quiet); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap }
 input[type=range] {
   width: 100%; appearance: none; touch-action: pan-y; padding: 0;
-  background: linear-gradient(to right,var(--accent) var(--fill),var(--line) var(--fill)) center / 100% 5px no-repeat;
+  background: linear-gradient(to right,var(--line) var(--from),var(--accent) var(--from) var(--fill),var(--line) var(--fill)) center / 100% 5px no-repeat;
 }
 input[type=range]::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); border: 5px solid var(--accent); box-shadow: 0 1px 3px #0003 }
 input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--paper); border: 5px solid var(--accent) }

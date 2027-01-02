@@ -65,6 +65,10 @@ export interface Scalp {
   tie: V3
   /** 1 where tied hair starts behind the fold of the ear, 0 everywhere else */
   fold(q: V3): number
+  /** how much higher the hair lies over this place than its cut has it: 1 the same */
+  volume(q: V3): number
+  /** the part of that at the sides and behind, -1 to 1 */
+  bulge(q: V3): number
   /** hair from here belongs to the bangs */
   bangs(q: V3): boolean
 }
@@ -81,15 +85,15 @@ export function island({ crown, curl }: HairSpec, q: V3): number {
   return smoothstep(0, 0.15, crown) * (curl === 'curly' ? smoothstep(5, 27, q[2]) : smoothstep(-12, 10, q[2])) * smoothstep(wide, wide - 14, Math.abs(q[0]))
 }
 
-/** How far the hair of the temple goes on in front of a point, mm, at most 60. The line runs nearly straight down there, so `inside` grows far too fast behind it. */
-export function before({ inside }: Pick<Scalp, 'inside'>, q: V3): number {
+/** How far the hair of the temple goes on in front of a point, mm, at most `most`. The line runs nearly straight down there, so `inside` grows far too fast behind it. */
+export function before({ inside }: Pick<Scalp, 'inside'>, q: V3, most = 60): number {
   let t = 0
-  while (t < 60 && inside([q[0], q[1], q[2] + t]) > 0) t += 2
+  while (t < most && inside([q[0], q[1], q[2] + t]) > 0) t += 2
   return t
 }
 
 /** 1 at the edge of the temple to 0 three centimetres behind it, in short hair that is combed back: every lock runs away from there, so only cut hair covers it. */
-export const temple = (spec: HairSpec, scalp: Pick<Scalp, 'inside'>, q: V3): number => (spec.cut === 'short' && spec.way === 'back' && spec.crown === 0 && Math.abs(q[0]) > 35 && q[2] > -10 ? smoothstep(35, 48, Math.abs(q[0])) * smoothstep(32, 14, before(scalp, q)) : 0)
+export const temple = (spec: HairSpec, scalp: Pick<Scalp, 'inside'>, q: V3): number => (spec.cut === 'short' && spec.way === 'back' && spec.crown === 0 && Math.abs(q[0]) > 35 && q[2] > -10 ? smoothstep(35, 48, Math.abs(q[0])) * smoothstep(32, 14, before(scalp, q, 32)) : 0)
 
 /** Where long braids and locs grow, 0 over the temple in front of the ear. Cornrows run back over it. */
 export const planted = (spec: HairSpec, q: V3) => (spec.way === 'parted' ? 1 - smoothstep(-4, 6, q[2]) * smoothstep(66, 56, q[1]) : 1)
@@ -280,7 +284,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     // The line runs back from the front towards the whorl, and is never ruled straight.
     const t = smoothstep(60, -55, q[2])
     const x = (spec.parting ?? 0) * (1 - t * 0.8) + whorl[0] * t * t * 0.5 + wobble(seed + 2, q[2] / 16) * 1.8
-    return q[0] - x
+    return q[0] - x - spec.slant * t
   }
   const parting = (q: V3) => (spec.parting === null || q[1] < 60 || q[2] < -45 || (spec.bangs === 'full' && bangs(q)) ? Infinity : across(q))
   const runs: [number, number] = [SKULL.front, -45]
@@ -290,6 +294,19 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   }
   // Three centimetres to close in: a line that keeps its width to the end leaves a spot of skin the size of a nail there. Counted along the line, for on top of the head `inside` falls once more.
   const shut = (q: V3) => (spec.parting === null ? 0 : smoothstep(27, 1, runs[0] - q[2]))
+
+  const { volumeTop, volumeSides, volumeBack } = spec.own
+  // Hair of the crown goes on over the sides, and what was added to it up there is taken off again on the way.
+  const TOP_ONLY = 0.1
+  const bulge = (q: V3) => {
+    if (!volumeTop && !volumeSides && !volumeBack) return 0
+    const rear = smoothstep(-15, -60, q[2])
+    return (1 - smoothstep(62, 98, q[1])) * (volumeBack * rear + volumeSides * (1 - rear) - TOP_ONLY * volumeTop)
+  }
+  const volume = (q: V3) => {
+    if (!volumeTop && !volumeSides && !volumeBack) return 1
+    return 1 + 0.55 * (volumeTop * smoothstep(62, 98, q[1]) + bulge(q))
+  }
 
   const length = kept((q) => {
     if (spec.cut === 'bald') return 6 + 6 * wobble(seed, q[2] / 30)
@@ -362,5 +379,5 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     return Math.hypot(...t) < 1e-4 ? normalize(cross(n, [1, 0, 0])) : normalize(t)
   }
 
-  return { local, world, inside, density, rim, length, comb, parting, across, shut, runs, whorl, tie, bangs, fold: bared ? bared.fold : () => 0 }
+  return { local, world, inside, density, rim, length, volume, bulge, comb, parting, across, shut, runs, whorl, tie, bangs, fold: bared ? bared.fold : () => 0 }
 }

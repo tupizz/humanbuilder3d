@@ -1,6 +1,6 @@
 /** The table of a character as a JSON Schema, for the editors of whoever writes one by hand. */
 import { COLOR, PLAIN } from './check.ts'
-import { SHAPE, VERSION, type Fields, type Rule } from './shape.ts'
+import { SHAPES, VERSION, type Fields, type Rule, type Version } from './shape.ts'
 
 type Json = Record<string, unknown>
 const object = ({ fields, free }: Fields, about: string, by?: [string, string]): Json => ({
@@ -23,7 +23,7 @@ function schemaOf(rule: Rule): Json {
   }
 }
 
-export function schema(): Json {
-  const { type, description, properties, required, additionalProperties } = object(SHAPE, SHAPE.about) as { [key: string]: Json }
-  return { $schema: 'http://json-schema.org/draft-07/schema#', title: `humanbuilder3d character, version ${VERSION}`, description, type, properties: { $schema: { type: 'string', description: 'Where an editor finds this schema. The library never opens it.' }, ...properties }, required, additionalProperties }
+export function schema(version: Version = VERSION): Json {
+  const { type, description, properties, required, additionalProperties } = object(SHAPES[version], SHAPES[version].about) as { [key: string]: Json }
+  return { $schema: 'http://json-schema.org/draft-07/schema#', title: `humanbuilder3d character, version ${version}`, description, type, properties: { $schema: { type: 'string', description: 'Where an editor finds this schema. The library never opens it.' }, ...properties }, required, additionalProperties }
 }

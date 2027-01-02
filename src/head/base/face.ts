@@ -9,6 +9,7 @@ import { clamp, cross, distance, dot, lerp, mix, nearest, normalize, smoothstep,
 import { wetEye, type Part } from '../parts.ts'
 import type { Table, Tables } from './file.ts'
 import { findEars, shapeOwn, type Ear } from './own.ts'
+import { addTraits, restOf, traitOf } from './traits.ts'
 
 const surfaces = { skin: [0, 1, 2, 3, 4, 5, 6], cornea: [7], upper: [9], lower: [10], gums: [11], tongue: [12] } as const
 type Surface = { vertices: Uint32Array; indices: Uint32Array }
@@ -337,6 +338,12 @@ function awake({ tables, expressions }: Base, all: Float32Array, eyes: Float32Ar
   return pose
 }
 
+/** Where both upper lids rest, mm over the middle of the pupil. */
+function upperLids({ lines: { data, shape } }: Tables, all: Float32Array, eyes: Float32Array, resting: Expression): [number, number] {
+  const top = (eye: number, from: number) => { let most = -Infinity; for (const v of data.subarray(from, from + shape[eye * 2])) most = Math.max(most, all[v * 3 + 1]); return (most - eyes[eye * 3 + 1]) * 1000 + 3.45 * resting[`upper_lid_raiser_${eye ? 'r' : 'l'}`] }
+  return [top(0, 0), top(1, shape[0] + shape[1])]
+}
+
 /** Lifts a moved lid off the eyeball and off the dome of the cornea, which stands further out where the eye looks. */
 function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Float32Array, gaze: V3, much: number) {
   skin.forEach((v, i) => {
@@ -366,16 +373,19 @@ export const buildBaseHead = (base: Base, person: Person, expression: Expression
 
 /**
  * One person, ready to be built with any expression; every build has the same vertices in the same order.
- * `before` is the head as years and weight left it, before the rest took any of that back. Hair and moles find their places there: drawn on the face as it rests,
+ * `before` is the head as years and weight left it, before the rest took any of that back and without what the controls of the face add. `shift` is how far those move each vertex of the skin. Hair and moles find their places there: drawn on the face as it rests,
  * a millimetre at the mouth would draw every one of them anew. Its mouth is not fitted, for nothing grows in there.
  */
-export function poser(base: Base, person: Person): ((expression?: Expression) => Built) & { before(): Head } {
+export function poser(base: Base, person: Person): ((expression?: Expression) => Built) & { before(): Head; shift(): Float32Array | undefined } {
   const { tables } = base, identity = identityOf(base, person), drawn = new Float32Array(tables.template.data.length)
   add(drawn, tables.template, 0, 1)
   addAll(drawn, tables.identity, Array.from(tables.kept.data, (mode) => identity[mode]))
   const eyes = Float32Array.from(tables.eyes.data.subarray(0, 6))
   tables.kept.data.forEach((mode, row) => { for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k] })
-  const { calm, resting, mouth } = aged(base, person, drawn.slice(), eyes, true)
+  const { calm, resting, mouth } = aged(base, person, drawn.slice(), eyes, true), seen = eyes.slice()
+  // What a control adds comes after all that is taken back of a face at rest, or a brow that is set low would be lifted again.
+  if (addTraits(tables, person, calm, seen)) seal(calm, base.seal)
+  for (const [name, more] of Object.entries(restOf(person, upperLids(tables, calm, seen, resting)))) resting[name] = (resting[name] ?? 0) + more
   // At rest the muscles have moved the cheeks already, so that is where the jaws have to fit.
   const rested = calm.slice()
   for (const [name, weight] of Object.entries(resting)) add(rested, tables.expression, base.expressions.indexOf(name), weight)
@@ -384,13 +394,14 @@ export function poser(base: Base, person: Person): ((expression?: Expression) =>
   settle(rested, base, mouth)
   rested.forEach((v, i) => (calm[i] += v - unfitted[i]))
   return Object.assign((expression = {}) => {
-    const { head, all } = pose(base, person, calm, eyes, resting, expression), { cornea, upper, lower, gums, tongue } = base.surfaces
+    const { head, all } = pose(base, person, calm, seen, resting, expression), { cornea, upper, lower, gums, tongue } = base.surfaces
     return { head, irisPlane: 13.1, parts: { cornea: partOf(all, cornea), upper: partOf(all, upper), lower: partOf(all, lower), gums: partOf(all, gums), tongue: partOf(all, tongue), ...wetEye(head, 0.9) } }
   }, {
     before: () => {
       const first = aged(base, person, drawn.slice(), eyes, false)
       return pose(base, person, first.calm, eyes, first.resting, {}).head
     },
+    shift: () => { const all = new Float32Array(drawn.length); return addTraits(tables, person, all) ? partOf(all, base.surfaces.skin).positions : undefined },
   })
 }
 
@@ -507,7 +518,7 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
     n, prn, sn, gn, al, en, ex, ch, li, ls, sto: middle(mark(62), mark(66)), go: middle(mark(12), mark(13)),
     pg: foremost(gn[1] + 0.004, (gn[1] + li[1]) / 2), g: foremost(n[1] + 0.01, n[1] + 0.022), tr: forehead(n[1] + 0.067),
     t: [ear[0], ear[1], ear[2] + 0.012],
-    ...Object.fromEntries(browLine([22, 23, 24, 25, 26].map(mark), person.sex, al, ex).map((p, i) => [`b${i}`, p])),
+    ...Object.fromEntries(browLine([22, 23, 24, 25, 26].map(mark), person.sex, sub(al, traitOf(tables, person, 35)), ex).map((p, i) => [`b${i}`, p])),
   }
   const eyeY = (en[1] + ex[1]) / 2, browStart = mark(22)[1], browTop = Math.max(mark(24)[1], mark(23)[1])
   const head = {

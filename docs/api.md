@@ -475,7 +475,7 @@ const writeCharacter: (character: Character) => string;
 
 ### toLink
 
-A whole character as the text of a web address, about 300 letters.
+A whole character as the text of a web address, about 500 letters.
 
 ```ts
 const address = `https://example.com/play?${toLink(createCharacter({ person: { seed: 7 } }))}`
@@ -524,10 +524,10 @@ function clothesOf({ clothes }: Character): {
 
 ### characterSchema
 
-The JSON Schema of a character file, as it also lies in the package at `humanbuilder3d/schema/character-1.json`.
+The JSON Schema of a character file, as it also lies in the package at `humanbuilder3d/schema/character-2.json`. Files of version 1 have one of their own beside it.
 
 ```ts signature
-const characterSchema: () => Record<string, unknown>;
+const characterSchema: (version?: 1 | 2) => Record<string, unknown>;
 ```
 
 ### CharacterError
@@ -565,8 +565,7 @@ A character as its file holds it. Make one with `createCharacter`, or read one w
 
 ```ts signature
 interface Character {
-  format: 'humanbuilder3d';
-  version: 1;
+  format: 'humanbuilder3d';     version: Version;
   name?: string;
   person: CharacterPerson;
   clothes: CharacterClothes;
@@ -615,17 +614,19 @@ interface CharacterPerson {
   skin: Skin;
   origins: Origins;
   hair: CharacterHair;
-  // set by hand; kept, but not drawn yet
-  face?: Partial<Record<'width' | 'jaw' | 'cheeks' | 'forehead' | 'noseWidth' | 'noseProfile' | 'eyes' | 'mouth', number>>;
+  // Single features of the face. Version 2 has them all; in version 1 they are what was once set by hand, kept and not drawn.
+  face?: Partial<Record<FaceTrait, number>>;
+  // One side of the face against the other. Version 2 has it, and version 1 does not know it.
+  sides?: Record<SideTrait, number>;
 }
 ```
 
 ### CharacterHair
 
-The hair of a character. `bald` is a style here, and nothing but `loss` may be left to the seed.
+The hair of a character. `bald` is a style here, and nothing but `loss` may be left to the seed. The numbers belong to version 2, which has them all.
 
 ```ts signature
-interface CharacterHair {
+interface CharacterHair extends Partial<Record<HairTrait, number>> {
   type: NonNullable<HairOptions['type']>;
   style: NonNullable<HairOptions['style']> | 'bald';
   color: NonNullable<HairOptions['color']>;
@@ -1419,6 +1420,30 @@ interface HairOptions {
   beard?: 'none' | 'stubble' | 'short' | 'full' | 'mustache' | 'goatee';
   // How much hair is lost: bare temples, a thin crown as well, or only the ring at the sides left. Women thin evenly over the top. Left out, the seed draws it by age.
   loss?: 'none' | 'temples' | 'crown' | 'ring';
+  // Side and place of the parting, in cuts that have one: -1 is as far to the right of the person as the cut goes, 1 as far to the left.
+  part?: number;
+  // Where the parting runs to, from -1 (slanting over the head) to 1 (straight back on its own side).
+  partAngle?: number;
+  // how wide the waves, curls or coils are, -1 to 1
+  waveSize?: number;
+  // how closely waves and curls follow each other, -1 to 1
+  waveRate?: number;
+  // how full the hair is on top, -1 to 1
+  volumeTop?: number;
+  // how full it is at the sides, -1 to 1
+  volumeSides?: number;
+  // how full it is at the back, -1 to 1
+  volumeBack?: number;
+  // From -1, light hair that stands off the head, to 1, heavy hair that hangs close.
+  fall?: number;
+  // how much shorter some groups of locks are than others, 0 to 1
+  layering?: number;
+  // From -1, locks that end bluntly, to 1, locks that run to a point.
+  taper?: number;
+  // how uneven the ends are, 0 to 1
+  tips?: number;
+  // From -1, loose hair, to 1, locks that hold together in groups.
+  clumps?: number;
 }
 ```
 
@@ -1448,6 +1473,10 @@ interface PersonOptions {
   skin?: Partial<Skin>;
   // weights of the blend of face shapes. Given at all, it replaces the whole blend; only the proportion between the numbers counts.
   origins?: Partial<Origins>;
+  // single features of the face in standard deviations, -2.5 to 2.5; 0 is as the rest of the face has it
+  face?: Partial<Record<FaceTrait, number>>;
+  // one side of the face against the other, -1 to 1: 1 lifts the left side of the person most, 0 is even
+  sides?: Partial<Record<SideTrait, number>>;
   hair?: HairOptions;
 }
 ```
@@ -1484,11 +1513,13 @@ interface Person {
   posture: Posture;
   skin: Skin;
   origins: Origins;
-  // what was set by hand in the face, in standard deviations; absent names are zero
+  // what a file of version 1 holds of the face: kept with the person and never drawn. What is drawn stands in `traits`.
   face: Record<string, number>;
   // what was asked for; the rest follows from the seed
   hair: Record<string, string>;
   eyes: Record<string, string>;
+  // face, hair and the two sides of the face by name; absent on everybody of version 1, who is drawn without
+  traits?: Traits;
 }
 ```
 

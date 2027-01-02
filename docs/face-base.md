@@ -19,6 +19,7 @@ Nobody is copied: each head is a seeded draw, no photo goes in.
 ## Run it
 
 `GNM_DIR=<download> node tools/gnm/reduce.ts` writes `src/head/data/head-1.bin`: 100 modes at 8 bits, 3.58 MB compressed.
+Run `node tools/gnm/traits.ts --write` after it: it adds how far each control of a face moves the head.
 `tools/gnm/cuts.ts <modes> <bits>` measures one cut.
 `node tools/neck/build.ts` writes `src/person/data/neck-1.bin`, 190 kB, from that head and the learned body. Run it again when the net of either changes.
 `node tools/neck/check.ts [people] [first seed]` looks for holes, gaps, folds and colour steps at the neck, at rest and with the head turned 60 degrees each way.
@@ -119,6 +120,32 @@ The first head costs about 14 ms. `settle`, `shapeOwn` and `wearHead` became fas
 What is left: a heavy man of 80 still looks serious.
 That is his form, not the drawing of the skin: the bone over the eye, the skin that hangs over the lid, and the cheek that lies on the fold beside the mouth.
 Taking more of it away would take his years away too.
+
+## One feature at a time
+
+`person.traits.face` has fifteen numbers, and each of them moves one part of the head.
+`tools/gnm/traits.ts` works out how.
+The marks that a control is about get a place to go to, and all the other marks stay.
+Of every shape the model knows, the likeliest one that does this is taken and kept to its part of the face, so a wider jaw still looks like a jaw the model has seen.
+What the cut took off is put back around the marks.
+The distances were set by eye.
+
+The fields go into `head-1.bin` beside the modes and add 90 kB to it.
+`src/head/base/traits.ts` adds them to the head that seed, age and weight have made, before lids, lips and brows find their place on it.
+So a wider nose does not open the lips, and the eyeball, the lid and the lashes go aside together.
+`eyes` has no field: it is the muscle of the lid, held between where fright and sleep begin.
+
+`src/head/base/traits.test.ts` moves each control by itself over its whole range and measures the marks that should stay, at rest, smiling and talking.
+
+Hair, beard and moles keep the roots they had on the head without traits, and then go along with the skin (`src/hair/carry.ts`).
+Drawn on the shaped head, every control would have dealt them all anew.
+
+## One side against the other
+
+`person.traits.sides` has three numbers, and plus is the person's left.
+`brows` holds one brow up to 0.7 mm higher and the other as much lower, `lids` does the same with up to 0.32 mm of the upper lid, and `smile` says which corner of the mouth goes first.
+They are muscles, not shape, so they give way: where an expression or a blink uses the same muscles at more than a fifth of their strength, the difference fades and is gone at seven tenths.
+Both eyes still shut completely and look at the same point (`src/head/sides.test.ts`).
 
 ## A mouth that opens
 

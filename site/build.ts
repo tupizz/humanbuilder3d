@@ -28,7 +28,8 @@ const TEXTS: Record<string, () => string> = {
   '/examples.md': () => `${plain('examples/README.md', 'en')}\n${EXAMPLES.map(example).join('\n')}`,
   '/docs/search.json': () => JSON.stringify(searchIndex('en')),
   '/pt/docs/search.json': () => JSON.stringify(searchIndex('pt')),
-  '/schema/character-1.json': schemaText,
+  '/schema/character-1.json': () => schemaText(1),
+  '/schema/character-2.json': () => schemaText(2),
   '/robots.txt': () => 'User-agent: *\nDisallow: /\n',
   '/llms.txt': () => `# humanbuilder3d
 

@@ -75,7 +75,8 @@ One plain object describes a person. It serialises to a short URL.
 | `proportions` | `legs`, `arms`, `shoulders`, `hips`, `neck`, `hands`, `feet`, `head` | -2.5 to 2.5 standard deviations |
 | `origins` | `europe`, `africa`, `americas`, `eastAsia`, `westAsia`: weights of the blend of face shapes, only the proportion counts | 0 and up |
 | `skin` | `melanin`, `blood`, `tan`, `freckles` (not drawn yet) | 0 to 1 |
-| `face` | named face shape values, owned by the face session | -2.5 to 2.5 standard deviations |
+| `face` | what a version 1 file holds of the face: kept, never drawn | -2.5 to 2.5 standard deviations |
+| `traits` | `face`, `hair` and `sides`: single features of the face, a cut's variations and one side against the other. Absent on everybody of version 1, see section 13 | -2.5 to 2.5 standard deviations, -1 to 1 or 0 to 1 |
 | `eyes` | owned by the face session | named values |
 | `hair` | owned by the hair session: head hair, brows, lashes, beard and body hair | named values |
 | `clothes` | owned by the clothes session: which garments and in which of the few plain colours | named values |
@@ -281,7 +282,7 @@ A character is one JSON object: `format`, `version`, `name`, `person`, `clothes`
 `src/character` owns it, needs no three.js, and is the only reader and writer of the file and of the link.
 The table in `src/character/shape.ts` and the lists in `src/character/lists.ts` make the types, the reader, the JSON Schema and [character.md](character.md). A new garment or move is added to a list and nowhere else.
 
-**What the version means.** `version` is 1. It goes up when something that a file already says comes to mean something else, or when a new field is required.
+**What the version means.** `version` is 2, and files of version 1 are read and written as they were. It goes up when something that a file already says comes to mean something else, or when a new field is required.
 A new name in a list leaves it alone, and so does a new optional field, as long as a file without it means the same as before.
 An older library says that a newer one may know the name or the field, and never leaves it out in silence.
 A version that is out there is read for good.
@@ -289,9 +290,16 @@ A version that is out there is read for good.
 **What the seed draws is part of the format.** A file has every value with a name. The shape of the face, the moles, the color of the eyes and the place of each hair still come from `person.seed`.
 What the seed draws for a character of version 1 never changes again.
 Whoever changes the draw of the face, the moles, the eyes or the hair changes the meaning of the format: that raises `version`, and the old drawing stays for the old files.
-`src/character/drawn.test.ts` keeps three people as they were drawn on 31 December 2026 and fails when one of them comes out different by more than about a tenth of a millimetre.
+`src/character/drawn.test.ts` keeps three people of each version as they were drawn when it came out and fails when one of them comes out different by more than about a tenth of a millimetre.
 
-**The link.** `character=1_...` holds the values in the order of `ORDER` in `src/character/link.ts`. A new value goes to the end of that list, whatever it belongs to.
+**Version 2** adds the traits: 15 numbers in `person.face`, 12 in `person.hair` and 3 in `person.sides`, kept together as `Person.traits` in the code (`src/person/traits.ts`).
+Each one adds to what the seed draws and redraws nothing, so a person whose traits are all at rest looks the same as in version 1.
+Each comes from a random sequence of its own, `traits.<group>.<name>`, so a new one never shifts another.
+A file of version 1 has no traits. Its eight face values stay in the file, are still not drawn, and do not turn on by themselves.
+Someone of version 1 becomes version 2 when a trait is set: every other trait starts at rest, so only the one that was set shows.
+In the older addresses `gen=2` says the same; without it the person is of version 1.
+
+**The link.** `character=1_...` or `character=2_...` holds the values in the order of `ORDER` in `src/character/link.ts`. A new value goes to the end of that list, whatever it belongs to.
 The older addresses, such as `?s=7&hr.style=bob&mood=smile`, stay readable.
 
 **What a move is.** `MOVES` has what somebody can go on doing by themselves, anywhere. Pointing at a place, taking a thing and climbing stairs need something of the world and stay in `human.do`.

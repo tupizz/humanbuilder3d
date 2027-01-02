@@ -113,7 +113,7 @@ sweep(types)
 
 // ---- for the editors of whoever writes a character by hand
 mkdirSync(join(out, 'schema'))
-writeFileSync(join(out, 'schema/character-1.json'), schemaText())
+for (const version of [1, 2] as const) writeFileSync(join(out, `schema/character-${version}.json`), schemaText(version))
 // the cast once more as files, for whoever wants one of them to begin with
 const CAST = 'src/character/cast'
 mkdirSync(join(out, 'cast'))
