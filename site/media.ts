@@ -11,6 +11,7 @@ import { createPerson, describe, weightLimits } from '../src/index.ts'
 import { CAST } from './home/cast.ts'
 import { drawing } from './home/letters.ts'
 import { FILMS, RANGES } from './home/posters.ts'
+import { EXAMPLES } from './pages.ts'
 
 const wanted = process.argv.slice(2), wants = (name: string) => !wanted.length || wanted.includes(name)
 const out = join(import.meta.dirname, 'media')
@@ -256,7 +257,7 @@ try {
     }
   }
   // the examples as they are, with the library of this checkout; REACT is a folder where react-three-fiber was installed, for the one that uses it
-  if (wants('examples')) for (const name of ['vite', 'own-lights', 'react-three-fiber', 'next', 'html'].filter((name) => wanted.every((w) => w === 'examples') || wanted.includes(name))) {
+  if (wants('examples')) for (const name of EXAMPLES.filter((name) => wanted.every((w) => w === 'examples') || wanted.includes(name))) {
     const react = process.env.REACT, reacts = name === 'react-three-fiber' || name === 'next', root = name === 'next' ? join(import.meta.dirname, '../out/next-picture') : join(import.meta.dirname, '../examples', name)
     if (reacts && !react) continue
     if (name === 'next') {
@@ -269,12 +270,24 @@ try {
       resolve: { alias: [
         { find: /^humanbuilder3d\/early$/, replacement: join(import.meta.dirname, '../src/early.ts') },
         { find: /^humanbuilder3d\/three$/, replacement: join(import.meta.dirname, 'seen.ts') },
+        { find: /^humanbuilder3d\/builder$/, replacement: join(import.meta.dirname, '../src/builder/index.ts') },
+        { find: /^humanbuilder3d$/, replacement: join(import.meta.dirname, '../src/index.ts') },
         ...(reacts ? [{ find: /^(react|react-dom|@react-three\/fiber)(\/.*)?$/, replacement: `${react}/node_modules/$1$2` }] : []),
       ], dedupe: ['three'] },
     })
     await own.listen()
     const page = await browser.newPage({ viewport: { width: 900, height: 600 }, deviceScaleFactor: 1.6 })
     page.on('pageerror', (e) => console.error(name, e.message))
+    if (name === 'builder') {
+      // it keeps its people to itself, and whoever it opens with only stands there
+      await page.goto(own.resolvedUrls!.local[0])
+      await page.locator('canvas[aria-busy=false]').waitFor({ timeout: 200_000 })
+      await page.waitForTimeout(1500)
+      webp(`example-${name}.webp`, await page.screenshot(), 80)
+      await page.close()
+      await own.close()
+      continue
+    }
     // the time of the page goes on by a sixtieth of a second a picture, however long a picture takes, and stops for good at the moment chosen
     await page.addInitScript(({ people, to, left, walks }) => {
       const page = window as unknown as { PEOPLE?: { humans: Map<string, { at: number[]; speed: number }> }; HELD?: boolean }, next = requestAnimationFrame.bind(window)

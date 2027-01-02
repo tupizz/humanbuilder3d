@@ -34,7 +34,7 @@
 .pages a { display: flex; align-items: center; min-height: 44px; padding: 6px 14px; line-height: 1.3; font-size: 16px; color: var(--soft); text-decoration: none; border-radius: 999px; }
 .pages a:hover { color: var(--ink); }
 .pages a[aria-current] { color: var(--ink); background: var(--raised); }
-main { min-width: 0; padding: 28px 0 72px; }
+main { container: text / inline-size; min-width: 0; padding: 28px 0 72px; }
 article { max-width: 46rem; }
 article > * + * { margin-top: 1.1em; }
 article h1 { font-size: clamp(32px, 4vw, 44px); }
@@ -55,29 +55,44 @@ article img { border-radius: 14px; }
 table { border-collapse: collapse; min-width: 100%; font-size: 15px; line-height: 1.45; }
 th, td { padding: 10px 20px 10px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); min-width: 7em; }
 td:nth-child(2) { min-width: 15em; }
+.stack :is(th, td) { min-width: 0; }
 tr:has(+ .seen) td { border-bottom: 0; }
 .seen td { padding-top: 0; }
 .seen img { width: 340px; height: auto; border-radius: 10px; background: var(--raised); }
 .values { display: grid; grid-template-columns: repeat(var(--of), 1fr); width: 340px; max-width: 100%; margin-top: 6px; color: var(--soft); font: 12px/1.4 var(--mono); text-align: center; }
 .options :is(th, td) { padding-right: 12px; }
 .options :is(th, td):last-child { padding-right: 0; }
-.options td:nth-child(2) { min-width: 14.4em; }
-.options td:nth-child(5) { min-width: 9.4em; }
+.options td:nth-child(2) { min-width: 12em; }
+.options :is(th, td):nth-child(n + 4) { min-width: 5.4em; }
+/* what only a list says: the name of the column before a value, and the unit right after the numbers */
+.of, .unit { display: none; }
 th { font-weight: 650; }
-:is(th, td:first-child) > code, .short { white-space: nowrap; }
-@media (max-width: 699px) {
-  th, td, td:nth-child(2) { min-width: 0; padding-right: 14px; }
-  th:last-child, td:last-child { padding-right: 0; }
+:is(th, td:first-child, .rest) > code, .short { white-space: nowrap; }
+.stack td > code:not(:has(wbr)) { white-space: nowrap; }
+/* the options are a list where their table would need a swipe: the first cell is the title. site/fits.ts says when this width is no longer the right one */
+@container text (max-width: 711px) {
   .options :is(table, tbody) { display: block; }
   .options thead, .options td:empty, .options .same { display: none; }
   .options tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; padding: 14px 0; border-bottom: 1px solid var(--line); }
   .options tr:has(+ .seen) { padding-bottom: 10px; border-bottom: 0; }
   .options tr.seen { padding-top: 0; }
-  .options td, .options td:nth-child(2), .options td:nth-child(5) { min-width: 0; padding: 0; border: 0; overflow-wrap: break-word; }
+  .options td:nth-child(n) { min-width: 0; padding: 0; border: 0; overflow-wrap: break-word; }
   .options td:nth-child(n + 3) { color: var(--soft); font-size: 14px; }
   .options td:nth-child(2) { order: 1; width: 100%; }
-  .options :is(.list, .long, td:nth-child(5)) { order: 2; width: 100%; }
-  .options :is(.long, td:nth-child(5))::before { content: attr(data-name) ': '; }
+  .options :is(.of, .unit) { display: inline; }
+  .options td:has(> .unit) + td { display: none; }
+  .options :is(.list, .rest) { order: 2; width: 100%; }
+}
+@media (max-width: 699px) {
+  th, td, td:nth-child(2) { min-width: 0; padding-right: 14px; }
+  th:last-child, td:last-child { padding-right: 0; }
+  .stack td > code:not(:has(wbr)) { white-space: normal; }
+  .stack :is(table, thead, tbody) { display: block; }
+  .stack:not(.pair) thead, .stack td:empty { display: none; }
+  .stack tr { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .stack :is(th, td):nth-child(n) { min-width: 0; padding: 0; border: 0; }
+  .stack :is(td:first-child, .whole), .pair :is(th, td) { width: 100%; }
+  .stack .of { display: inline; color: var(--soft); }
 }
 .after { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; max-width: 46rem; margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); }
 .after a { display: inline-flex; align-items: center; min-height: 44px; }
