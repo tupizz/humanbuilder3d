@@ -65,39 +65,21 @@ The left hand is on the +X side.
 
 ## Fit and fabric
 
-The page fits the cloth again as the joints move.
-The file fits it once, in the initial pose, then the skeleton carries it.
-The same cuts and level maps determine which triangles survive.
-On the far mesh, covered skin can sit up to 3 mm farther inside the shirt and 1 mm inside the original shoes to clear the coarser triangles.
-The original combination of a plain T-shirt, trousers and shoes keeps its previous geometry and materials.
-This also preserves occasional overlaps, including 2.4 mm at one shoulder on the far mesh and 16.9 mm over one shoe during a stride.
+The page reshapes the clothes as the joints move.
+The file fits them once, in the initial pose, and the skeleton carries them from there.
+In a walking test, the shape differed from the page by up to 23 mm behind a bent knee and 15 mm on a knee sock.
+A turtleneck cannot yield to the chin.
+Nodding the head 20 degrees can push the neck through the collar.
+With a plain T-shirt, trousers and closed shoes, a shoe can show through the hem by up to 17 mm during a stride.
 
-Each piece that needs a print, ribbing or a toe cap has its own color texture.
-Ribs change color only.
-The texture keeps the second dye, laces and trim, but the fabric loses its angle-dependent sheen.
-Mipmaps soften thin checks and stripes, especially on a sleeve seen edge on.
-The page can shift a stripe slightly as the camera turns.
-In the GLB it stays fixed to the cloth.
-In front views without lighting, the 99th percentile of the largest channel error on flat areas was at most 4 out of 255, the same as for solid colors.
-At a sleeve edge the difference reached 71 out of 255.
+When the file includes a walk, the exporter opens shorts by up to 25 mm so the legs can pass each other.
+For the same standing cut as the page, leave `move` out of the sheet and use `--moves none`.
 
-When the file includes a walk, the exporter opens the shorts enough for the legs to pass each other.
-Across nine bodies the smallest measured gap was 8 mm and the largest change to the standing shorts was 24.7 mm.
-For the exact standing cut, omit the move and use `--moves none`.
-
-With a walk, the hem of long trousers on a new outfit follows more of the foot rotation near the ankle.
-The extra influence gradually fades out along the shin.
-
-The measurements below describe specific bodies, outfits and poses.
-The [comparison commands](#compare-an-outfit) produce the pictures below in `out/pr/wardrobe`, with the page on the left and the imported GLB on the right.
-
-| Picture | What to look for |
-| --- | --- |
-| `15-summer-knee-side.png` and `15-summer-knee-back.png` | At key 12 the exposed skin behind the knee differed by 23.1 mm. Skin creases stay in their initial shape. |
-| `15-summer-sock.png` and `15-summer-knee-back.png` | The knit follows the bones. A point on the sock moved up to 14.6 mm away from the live fit during a stride. |
-| `15-winter-bow.png` and `15-winter-turn.png` | The folded collar cannot yield to the chin. A 20-degree nod exposed 0.9 mm of neck through the collar in a pose test. |
-| `12-winter-boot-step.png` | The hem rolls with the boot at key 20. Across three walking fixtures the minimum measured clearance over these boots was 5.0 mm. |
-| `3-knit-cuff.png` and `3-knit-laces.png` | Compare the light on the ribs and the edges of the checks across the instep. |
+The exporter bakes prints, ribbing, laces and trim into one color texture per garment.
+The fabric loses its sheen at grazing angles, and thin lines soften sooner with distance than on the page.
+Turn on anisotropic filtering in your renderer to keep them sharper.
+Each garment texture is at most 4096 pixels on either side.
+For one person in a striped turtleneck, plaid trousers and boots, the clothing textures took about 65 MB at `close`, 29 MB at `medium` and 8 MB at `far` in uncompressed RGBA with mipmaps.
 
 ## Play a clip
 
@@ -190,7 +172,7 @@ In a game, use the reimported scene so the editor script can stay out of the bui
 The sheet's mood sets the facial muscles and lid position.
 Its gaze, head tilt and expression lines stay on the page.
 Skin pigment, creases and facial hair use vertex colors.
-PNG textures carry skin detail, the iris, hair coverage, brows and the weave.
+PNG textures carry skin detail, the iris, hair coverage, brows, the weave of solid T-shirts and trousers, and the colors and prints of the other clothes.
 Keep the imported alpha modes and texture mipmaps.
 Short bangs and beards mix cutout strands (`MASK`) with translucent strands (`BLEND`).
 Forcing every strand to use a cutoff can leave gaps in a mustache and blunt the tips of the bangs.
@@ -200,7 +182,7 @@ Hanging locks use a two-sided material so they stay visible from underneath.
 Keep the top of the head single-sided to avoid a dark outline.
 Duplicating the triangles with reversed winding can turn even white hair black in Blender Cycles.
 A second UV set places a normal map along the hems.
-The close and medium meshes also keep the cloth folds.
+On the close and medium meshes, cloth folds look softer than on the page, especially where the trousers meet the shoes.
 The smaller meshes simplify the teeth, gums and tongue.
 For a distant character with closed lips and no editable shapes, the exporter leaves out the inside of the mouth and the lashes.
 The exported material uses ordinary metallic-roughness shading.
@@ -269,28 +251,3 @@ The runtime check verified all 97 joints, the animation tracks, the return from 
 It also checked the initial expression, moved both lids and the jaw, and played a native arm animation through the 56-slot humanoid map.
 We inspected the poses in Forward+ with Vulkan software rendering.
 We have not tested Unity or Unreal.
-
-### Compare an outfit
-
-Install the validator as above.
-Run the following commands from the repository root with Chromium and FFmpeg available.
-
-```sh
-node tools/export/wardrobe.ts 3 summer winter knit
-node tools/export/wardrobe.ts 12 winter
-node tools/export/wardrobe.ts 15 summer winter
-node tools/export/compare.ts --page 3-summer 3-winter 3-knit 12-winter 15-summer 15-winter
-node tools/export/walk.ts --page 3-summer 3-winter
-node tools/export/clearance.ts 3-summer 3-winter 12-winter 15-summer
-node tools/export/clearance.ts --armsUp 15-summer
-node tools/export/wardrobe.ts 15 summer --still
-node tools/export/clearance.ts --still 15-summer
-```
-
-The number selects a body from [the clothing cases](../tools/clothes/cases.ts).
-Each sheet shows standing, raised arms and a walking pose in rows, with front, side and back views in pairs.
-The MP4 files sample a full stride at 30 frames per second.
-The clearance check reads the GLB positions, weights and animation keys.
-It compares the initial fit at every indexed vertex and samples intersections at vertices and triangle centers from 16 viewing directions.
-In the JSON reports, frame `-1` is the initial pose and positive depths indicate exposed overlap in millimeters.
-The check can miss a narrow intersection between samples.
