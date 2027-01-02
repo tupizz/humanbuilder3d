@@ -518,8 +518,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   }
   camera.position.set(0, 0.9, 8)
   controls.target.copy(goal)
-  // The observer speaks after the picture is drawn, so the studio asks before each of its own. This is for a page that draws in a loop of its own.
-  const watch = new ResizeObserver(resize)
+  // The studio asks for the size as each of its pictures begins. The observer speaks after that picture, which a new size would take off the screen, so it is only for a page that draws by itself.
+  const watch = new ResizeObserver(() => { if (renderer.getAnimationLoop() !== draw) resize() })
   watch.observe(canvas)
   resize()
   frame(20)

@@ -246,6 +246,24 @@ test('a page that takes another size is drawn in it at once, and sized once', as
   expect(sizes).toBe(1)
 })
 
+// the picture of the size before is stretched by a little for one sixtieth of a second
+test.each<[string, (grow: () => void) => void]>([
+  ['before every picture of the studio', (grow) => void stage.onFrame(grow)],
+  ['in an animation frame after it', (grow) => { const go = () => { requestAnimationFrame(go); grow() }; go() }],
+])('a page that changes its size %s never shows an empty canvas', async (_, when) => {
+  const page = await paged(800, 600)
+  let on = false
+  pictures()
+  when(() => { if (on) Object.assign(page, { clientWidth: page.clientWidth - 10 }) })
+  pictures()
+  on = true
+  const seen = Array.from({ length: 6 }, () => (pictures(), shows(page)))
+  on = false
+  pictures()
+  expect(seen).toEqual([800, 790, 780, 770, 760, 750].map((wide) => [wide, 600]))
+  expect(shows(page)).toEqual([740, 600])
+})
+
 // the sheet of the viewer is 42 % of a low window, and the bar of a phone browser goes away
 test('a panel that grows with the window leaves the picture on the canvas, and the person in the middle of what is free', async () => {
   const page = await paged(390, 560), panel = { clientWidth: 390, clientHeight: 235 }
