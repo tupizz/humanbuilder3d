@@ -43,6 +43,23 @@ test('a color patch survives a round trip with every other value intact', async 
   assert(!calm.move && !calm.mood)
 })
 
+test('one feature of a sheet of version 1 changes and nothing else shows', async (t) => {
+  const { root, ok, error } = await session(t)
+  await copyFile(new URL('../../src/character/samples/character-1.json', import.meta.url), join(root, 'old.json'))
+  await ok('open', { file: 'old.json' })
+  await ok('change', { person: { age: 47 } })
+  await ok('save', { file: 'older.json' })
+  assert.equal(readCharacter(await readFile(join(root, 'older.json'), 'utf8')).version, 1)
+  await error(/chin/, 'change', { person: { face: { chinn: 1 } } })
+  await ok('change', { person: { face: { chin: 1.2 }, hair: { part: -0.5 } } })
+  await ok('save', { file: 'new.json' })
+  const { version, person } = readCharacter(await readFile(join(root, 'new.json'), 'utf8'))
+  assert.equal(version, 2)
+  assert.deepEqual(Object.entries({ ...person.face, ...person.sides }).filter(([, v]) => v), [['chin', 1.2]])
+  assert.equal(person.hair.part, -0.5)
+  assert.equal(person.hair.volumeTop, 0)
+})
+
 test('bad requests and broken files leave the last good character in place', async (t) => {
   const { ok, error, root } = await session(t)
   await ok('create', teacher)
@@ -53,7 +70,7 @@ test('bad requests and broken files leave the last good character in place', asy
   await error(/top.piece.*takes/i, 'change', { clothes: { top: { piece: 'unknown' } } })
   await error(/smile/, 'change', { mood: { name: 'smille' } })
   await error(/person/i, 'create', { persson: { seed: 1 } })
-  await error(/version/i, 'change', { version: 2 })
+  await error(/version/i, 'change', { version: 3 })
   await error(/file/i, 'open', { file: 'missing.json' })
   await error(/file/i, 'save', { file: 'test.json', command: 'date' })
   await writeFile(join(root, 'broken.json'), '{')

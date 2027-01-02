@@ -75,6 +75,10 @@ The **Unfinished** group contains styles still in development.
 If you change the hair type and the cut no longer fits, one undo restores both.
 Choosing a haircut turns off hair loss so you can see the cut.
 Use **Hair loss** to restore the pattern for the person's age or choose another one.
+**Shape**, **Eyes**, **Nose**, **Mouth** and **Asymmetry** under Face move one feature each and leave the others alone.
+Under Hair, **Parting**, **Waves**, **Volume** and **Locks** vary the cut, and only what the cut can show is listed.
+Changing the haircut keeps the face.
+A new face draws the features again and keeps the hair.
 A drag on a slider counts as one step for undo.
 Use Ctrl+Z or Command+Z to undo, and add Shift to redo.
 Ctrl+Y works too.

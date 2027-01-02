@@ -35,6 +35,24 @@ White hairs, and the thin top of women, start at an age of each person's own and
 | tied | ponytail, hightail, bun, puff |
 | braids, locs | boxbraids, cornrows, locs, twists |
 
+## Two heads with one cut
+
+Twelve numbers in `person.traits.hair` vary a cut.
+`hairSpec` turns those the cut can show into places and sizes (`hairTraitsOf` says which), and `grow.ts` adds them to what the seed draws.
+At zero nothing is added, and a file of version 1 grows every hair where it always did: `src/hair/traits.test.ts` compares nine cuts point by point.
+
+- `part` and `partAngle` move and slant the line of the parting, and the combing goes with it.
+- `volumeTop`, `volumeSides` and `volumeBack` raise or press the hair in one region and leave the other two.
+- `fall`, `layering` and `clumps` go by tuft. The head has about 70 of them, and their borders wander. The locks of one tuft share how heavy they fall and how short they are, so neighbors agree and the next tuft differs.
+- `taper` and `tips` shape the ends.
+
+The bob used to end in square blocks.
+Its locks were wide, and all of them stopped along one line.
+With traits each wide lock at the edge becomes two slimmer ones of unequal length, those that lie under end before those above, and a lock that the collar would bend aside ends above it.
+
+Short hair combed to both sides of a parting left a bare triangle where the line meets the forehead.
+`fronted` lays fine locks there, some of which start beyond the line.
+
 ## Why ribbons of locks
 
 Three ways were built on the same three heads: ribbons that carry a texture of a lock, ribbons that are each a single hair, and shells (copies of the scalp one over another).

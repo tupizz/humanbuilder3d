@@ -7,6 +7,7 @@ import { createRng } from '../person/rng.ts'
 import type { Expression } from './base/face.ts'
 import type { Look, Turn } from './gaze.ts'
 import { expressionOf, MOODS, type Mood, type MoodName } from './moods.ts'
+import { yielding, type Sides } from './sides.ts'
 
 export type Lines = Required<NonNullable<Mood['lines']>>
 /** What a face does in one picture. The object is used again by the next. */
@@ -37,6 +38,7 @@ const HEAD = 0.9, FAR = 0.55
 const EASES = 0.08, OVER = 2.2
 /** How much of a move goes to and fro while it is held. */
 const STIRS = 0.028
+const smiles = /lip_corner_puller|cheek_raiser/
 
 /** One number on its way: wherever it is and however fast it goes, it sets off from there and comes to rest at the end, with the least jerk (Flash and Hogan 1985). */
 class Way {
@@ -75,7 +77,11 @@ class Way {
   }
 }
 
-export function createActing(seed: number) {
+/** How much longer the slower side waits in somebody who smiles on one side. */
+const WAITS = 0.9
+
+/** `sides`: how the two halves of this face differ. */
+export function createActing(seed: number, sides?: Sides) {
   const own = createRng(seed, 'acting.own'), chance = createRng(seed, 'acting.blink')
   /** everybody has a side that leads, in the brows and in the mouth */
   const leads = { brow: own.next() < 0.5 ? '_l' : '_r', mouth: own.next() < 0.5 ? '_l' : '_r' }, brisk = own.range(0.92, 1.1)
@@ -97,12 +103,17 @@ export function createActing(seed: number) {
   const value = (name: string) => ways.get(name)?.at ?? 0
 
   return {
+    /** The same person with two halves that differ in another way. */
+    lean(next: Sides | undefined): void {
+      if (next?.smile !== sides?.smile) force = NaN
+      sides = next
+    },
     /** `null` lets the face come to rest. */
     feel(next: MoodName | null, amount = 1): void {
       if (next === mood && amount === force) return
-      const turns = next !== mood, told: Mood = next ? MOODS[next] : {}, moves = next ? expressionOf(next, amount) : {}, muscles = new Set([...[...ways.keys()].filter((k) => !k.startsWith('.')), ...Object.keys(moves)])
+      const turns = next !== mood, told: Mood = next ? MOODS[next] : {}, moves = next ? expressionOf(next, amount, sides) : {}, lead = sides?.smile ? (sides.smile > 0 ? '_l' : '_r') : leads.mouth, muscles = new Set([...[...ways.keys()].filter((k) => !k.startsWith('.')), ...Object.keys(moves)])
       for (const name of muscles) {
-        const { late, long, apart } = PACE.find(([kind]) => kind.test(name))![1], side = /_[lr]$/.exec(name)?.[0], slow = side && side !== (name.includes('brow') || name.includes('lid') ? leads.brow : leads.mouth) ? apart : 0
+        const { late, long, apart } = PACE.find(([kind]) => kind.test(name))![1], side = /_[lr]$/.exec(name)?.[0], slow = side && side !== (name.includes('brow') || name.includes('lid') ? leads.brow : lead) ? apart * (smiles.test(name) ? 1 + WAITS * Math.abs(sides?.smile ?? 0) : 1) : 0
         // the later side is also the slower one
         go(name, moves[name] ?? 0, (long + slow / 2) * brisk, turns ? late + slow : 0)
       }
@@ -139,7 +150,7 @@ export function createActing(seed: number) {
         const wave = 0.6 * Math.sin(waves[0][0] * now + waves[0][1]) + 0.4 * Math.sin(waves[1][0] * now + waves[1][1]) + 0.7 * Math.sin(waves[2][0] * now + way.phase!), v = way.at * near.at * (eased + STIRS * wave)
         if (v) moves[name] = v
       }
-      felt.moves = moves
+      felt.moves = yielding(moves, sides)
       felt.lids = value('.lids') * near.at
       for (const line of ['forehead', 'frown', 'eyes', 'cheeks'] as const) felt.lines[line] = value(`.${line}`) * near.at
       for (const turn of ['yaw', 'pitch', 'roll'] as const) felt.head[turn] = value(`.head ${turn}`)

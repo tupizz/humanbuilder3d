@@ -1,6 +1,7 @@
 /** Eight expressions as amounts of the moves the learned head knows, over the way each face rests. Left and right are the person's own. */
 import type { Expression } from './base/face.ts'
 import { smoothstep } from './math.ts'
+import { leaning, type Sides as Own } from './sides.ts'
 
 /** One side of a face more than the other: [left, right]. A single number is both alike. */
 type Sides = number | [left: number, right: number]
@@ -41,10 +42,10 @@ export type MoodName = keyof typeof MOODS
 /** Every move that some expression uses. */
 export const MUSCLES = [...new Set(Object.values(MOODS).flatMap(({ sides = {}, whole = {} }: Mood) => [...Object.keys(sides).flatMap((name) => [`${name}_l`, `${name}_r`]), ...Object.keys(whole)]))].sort()
 
-/** One expression by `amount`, as moves of the learned head. */
-export function expressionOf(name: MoodName, amount = 1): Expression {
+/** One expression by `amount`, as moves of the learned head; `own` says which side of this person smiles more. */
+export function expressionOf(name: MoodName, amount = 1, own?: Own): Expression {
   const { sides = {}, whole = {} }: Mood = MOODS[name], out: Expression = {}
-  for (const [k, v] of Object.entries(sides)) { const [l, r] = typeof v === 'number' ? [v, v] : v; if (l) out[`${k}_l`] = l * amount; if (r) out[`${k}_r`] = r * amount }
+  for (const [k, v] of Object.entries(sides)) { const [l, r] = leaning(k, ...(typeof v === 'number' ? [v, v] as const : v), own?.smile ?? 0); if (l) out[`${k}_l`] = l * amount; if (r) out[`${k}_r`] = r * amount }
   for (const [k, v] of Object.entries(whole)) out[k] = v * amount
   // a jaw that opens a little under a hardly begun smile would show a slit: it comes later than the corners
   if (out.jaw_drop) for (const k of ['jaw_drop', 'lower_lip_depressor_l', 'lower_lip_depressor_r']) if (out[k]) out[k] *= smoothstep(0.1, 0.75, amount)

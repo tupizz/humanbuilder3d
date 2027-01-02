@@ -1,8 +1,9 @@
 /** What a developer may say about a person, with its range and unit: the checks, `describe()` and the documentation all read this. */
-import { BEARDS, CURLS, CUTS, LOSS_NAMES, SHADE_NAMES } from '../hair/spec.ts'
+import { BEARDS, CURLS, CUTS, hairSpec, LOSS_NAMES, SHADE_NAMES } from '../hair/spec.ts'
 import { READY, STYLE_NAMES, type StyleName } from '../hair/styles.ts'
 import { clamp, createPerson as fill, limits, ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS, weightOf, type Origins, type Person, type Proportions, type Range, type Skin } from '../person/person.ts'
 import { weightRange, withSex, withWeight } from '../person/range.ts'
+import { drawTraits, FACE_TRAITS, HAIR_TRAITS, restTraits, SIDE_TRAITS, traitRange, withTraits, type FaceTrait, type SideTrait, type Traits, type TraitsPatch } from '../person/traits.ts'
 
 /** Outside, the names are spelled as in America; the record of a person still has them as `src/hair/spec.ts` does. */
 const SPELLED = { grey: 'gray', moustache: 'mustache' } as const
@@ -29,6 +30,30 @@ export interface HairOptions {
   beard?: Beard
   /** How much hair is lost: bare temples, a thin crown as well, or only the ring at the sides left. Women thin evenly over the top. Left out, the seed draws it by age. */
   loss?: (typeof LOSS_NAMES)[number]
+  /** Side and place of the parting, in cuts that have one: -1 is as far to the right of the person as the cut goes, 1 as far to the left. */
+  part?: number
+  /** Where the parting runs to, from -1 (slanting over the head) to 1 (straight back on its own side). */
+  partAngle?: number
+  /** how wide the waves, curls or coils are, -1 to 1 */
+  waveSize?: number
+  /** how closely waves and curls follow each other, -1 to 1 */
+  waveRate?: number
+  /** how full the hair is on top, -1 to 1 */
+  volumeTop?: number
+  /** how full it is at the sides, -1 to 1 */
+  volumeSides?: number
+  /** how full it is at the back, -1 to 1 */
+  volumeBack?: number
+  /** From -1, light hair that stands off the head, to 1, heavy hair that hangs close. */
+  fall?: number
+  /** how much shorter some groups of locks are than others, 0 to 1 */
+  layering?: number
+  /** From -1, locks that end bluntly, to 1, locks that run to a point. */
+  taper?: number
+  /** how uneven the ends are, 0 to 1 */
+  tips?: number
+  /** From -1, loose hair, to 1, locks that hold together in groups. */
+  clumps?: number
 }
 
 export interface PersonOptions {
@@ -54,11 +79,34 @@ export interface PersonOptions {
   skin?: Partial<Skin>
   /** weights of the blend of face shapes. Given at all, it replaces the whole blend; only the proportion between the numbers counts. */
   origins?: Partial<Origins>
+  /** single features of the face in standard deviations, -2.5 to 2.5; 0 is as the rest of the face has it */
+  face?: Partial<Record<FaceTrait, number>>
+  /** one side of the face against the other, -1 to 1: 1 lifts the left side of the person most, 0 is even */
+  sides?: Partial<Record<SideTrait, number>>
   hair?: HairOptions
 }
 
 /** One option of a person, as `describe` tells it. */
 export interface Field { name: string; about: string; unit?: string; female?: Range; male?: Range; values?: readonly string[] }
+
+/** What each number of face, hair and the two sides does, for the checks and the documentation. */
+const SHAPED: { [Group in keyof Traits]: Record<keyof Traits[Group], string> } = {
+  face: {
+    width: 'Width of the face at the cheekbones.', jaw: 'Width of the jaw at its corners.', cheeks: 'How far the cheekbones stand out.', forehead: 'How far the forehead stands out.',
+    noseWidth: 'Width of the nose at the nostrils.', noseProfile: 'How far the whole nose stands out.', eyes: 'How wide the eyes are open.', mouth: 'Width of the mouth.',
+    brows: 'Height of the eyebrows.', browArch: 'How high the eyebrows arch.', eyeSpacing: 'Distance between the eyes.', noseBridge: 'How high the bridge of the nose is.',
+    noseTip: 'How far the tip of the nose turns up.', lips: 'How full the lips are.', chin: 'How far the chin stands out.',
+  },
+  hair: {
+    part: 'Side and place of the parting, in cuts that have one: -1 right, 1 left of the person.', partAngle: 'Where the parting runs to: -1 slanting over the head, 1 straight back.',
+    waveSize: 'How wide waves, curls and coils are.', waveRate: 'How closely waves and curls follow each other.',
+    volumeTop: 'How full the hair is on top.', volumeSides: 'How full it is at the sides.', volumeBack: 'How full it is at the back.',
+    fall: 'From light hair that stands off to heavy hair that hangs close.', layering: 'How much shorter some groups of locks are than others.',
+    taper: 'From locks that end bluntly to locks that run to a point.', tips: 'How uneven the ends are.', clumps: 'How much neighboring locks hold together.',
+  },
+  sides: { brows: 'Which eyebrow sits higher: 1 the left one of the person.', lids: 'Which eye is open wider.', smile: 'Which corner of the mouth smiles first and more.' },
+}
+const shaped = <Group extends keyof Traits>(group: Group, names: readonly string[]) => names.map((name): Field => { const range = traitRange(group, name); return { name: `${group}.${name}`, about: (SHAPED[group] as Record<string, string>)[name], ...(group === 'face' && { unit: 'standard deviations' }), female: range, male: range } })
 
 const HAIR = { type: CURLS, style: STYLE_NAMES, length: CUTS, color: COLORS, beard: BEARD_NAMES, loss: LOSS_NAMES } as const
 const SEEDS: Range = [0, 0xffffffff], SHARE: Range = [0, 1]
@@ -85,6 +133,7 @@ const FIELDS: Field[] = [
   { name: 'hair.color', about: 'Color of the hair.', values: COLORS },
   { name: 'hair.beard', about: 'Beard, men only.', values: BEARD_NAMES },
   { name: 'hair.loss', about: 'How much hair is lost. Women thin evenly over the top.', values: LOSS_NAMES },
+  ...shaped('hair', HAIR_TRAITS), ...shaped('face', FACE_TRAITS), ...shaped('sides', SIDE_TRAITS),
 ]
 
 /** Every option of a person with its range, as plain data. `finishedStyles` are the cuts that look right today; the others can be asked for and are still rough. */
@@ -109,7 +158,23 @@ function inside(name: string, value: number | undefined, [least, most]: Range, h
 }
 
 const THREE_GIVEN = 'Give two of weight, fat and muscle, not all three: the third follows from them.'
-const OPTIONS = ['seed', 'sex', 'age', 'height', 'weight', 'fat', 'muscle', 'fatPattern', 'proportions', 'skin', 'origins', 'hair'] as const
+const OPTIONS = ['seed', 'sex', 'age', 'height', 'weight', 'fat', 'muscle', 'fatPattern', 'proportions', 'skin', 'origins', 'face', 'sides', 'hair'] as const
+
+/** The numbers among the options of hair, checked with those of face and sides, and the names that are left of it. */
+function parted({ face = {}, sides = {}, hair = {} }: Pick<PersonOptions, 'face' | 'sides' | 'hair'>): { named: HairOptions; traits: TraitsPatch; any: boolean } {
+  known(hair, [...Object.keys(HAIR), ...HAIR_TRAITS], 'hair')
+  const entries = Object.entries(hair), own = (name: string) => (HAIR_TRAITS as readonly string[]).includes(name), named = Object.fromEntries(entries.filter(([name]) => !own(name))) as HairOptions
+  const given = { face, sides, hair: Object.fromEntries(entries.filter(([name]) => own(name))) } as Record<keyof Traits, Record<string, number | undefined>>
+  for (const [group, names] of [['face', FACE_TRAITS], ['sides', SIDE_TRAITS], ['hair', HAIR_TRAITS]] as const) {
+    if (group !== 'hair') known(given[group], names, group)
+    for (const [name, value] of Object.entries(given[group])) inside(`${group}.${name}`, value, traitRange(group, name))
+  }
+  const traits = Object.fromEntries(Object.entries(given).map(([group, values]) => [group, Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined))])) as TraitsPatch
+  return { named, traits, any: Object.values(traits).some((values) => Object.keys(values).length > 0) }
+}
+
+/** @internal The same person with these numbers. Somebody of version 1 gets the others at rest, so nothing else about them moves. */
+export const withShape = (person: Person, patch: TraitsPatch = {}): Person => ({ ...person, traits: withTraits(person.traits ?? restTraits(hairSpec(person).place), patch) })
 
 /**
  * Makes the plain record of a person. Everything you leave out is drawn from `seed`, with values that go together.
@@ -138,13 +203,15 @@ export function createPerson(options: PersonOptions = {}): Person {
     for (const key of ORIGIN_KEYS) inside(`origins.${key}`, origins[key], [0, Infinity])
     if (!ORIGIN_KEYS.some((key) => origins[key])) throw new RangeError('origins needs at least one weight above 0, for example { africa: 1 }.')
   }
-  known(hair, Object.keys(HAIR), 'hair')
+  const { named, traits } = parted({ face: options.face, sides: options.sides, hair })
+  known(named, Object.keys(HAIR), 'hair')
   for (const [key, names] of Object.entries(HAIR)) {
-    const value = hair[key as keyof typeof HAIR]
+    const value = named[key as keyof typeof HAIR]
     if (value !== undefined && !(names as readonly string[]).includes(value)) throw new RangeError(`hair.${key} is ${JSON.stringify(value)}. It can be ${list(names)}.`)
   }
 
-  const person = fill(seed, { sex, age: options.age, height: options.height, fat, muscle, fatPattern: options.fatPattern, proportions, skin, origins, hair: hairNamed(hair) })
+  const person = fill(seed, { sex, age: options.age, height: options.height, fat, muscle, fatPattern: options.fatPattern, proportions, skin, origins, hair: hairNamed(named) })
+  person.traits = withTraits(drawTraits(seed, hairSpec(person).place), traits)
   return weight === undefined ? person : weighing(person, weight, fat, muscle, who)
 }
 
@@ -172,11 +239,13 @@ export function changePerson(person: Person, { weight, ...what }: Omit<PersonOpt
   if ('seed' in what) throw new TypeError('Another seed is another person. Make them with createPerson or people.add.')
   // what is asked for is checked by itself first, so that the error speaks of it
   const sex = createPerson({ seed: person.seed, sex: what.sex ?? person.sex }).sex, now = sex === person.sex ? person : withSex(person, sex), range = limits(30, sex)
-  const { seed, age, height, fat, muscle, fatPattern, proportions, skin, origins, hair } = now
-  const next = createPerson({
-    seed, age, height: clamp(height, ...range.height), fat: clamp(fat, ...range.fat), muscle: clamp(muscle, ...range.muscle), fatPattern, origins, ...what, sex,
-    proportions: { ...proportions, ...what.proportions }, skin: { ...skin, ...what.skin }, hair: { ...hairTold(hair), ...what.hair },
-  })
+  const { seed, age, height, fat, muscle, fatPattern, proportions, skin, origins, hair } = now, { named, traits, any } = parted(what)
+  const { face: _, sides: __, ...rest } = what, made = createPerson({
+    seed, age, height: clamp(height, ...range.height), fat: clamp(fat, ...range.fat), muscle: clamp(muscle, ...range.muscle), fatPattern, origins, ...rest, sex,
+    proportions: { ...proportions, ...what.proportions }, skin: { ...skin, ...what.skin }, hair: { ...hairTold(hair), ...named },
+  }), { traits: ___, ...plain } = made
+  // Nobody is drawn anew by a change: who came without numbers stays without them until one is asked for.
+  const next = any || now.traits ? withShape({ ...plain, traits: now.traits } as Person, traits) : plain
   if (weight === undefined) return next
   if (what.fat !== undefined && what.muscle !== undefined) throw new TypeError(THREE_GIVEN)
   return weighing(next, weight, what.fat, what.muscle)
