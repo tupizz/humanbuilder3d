@@ -321,46 +321,72 @@ function firstWhites(g: Growth, strands: Strand[]): Strand[] {
   return [...strands, ...added]
 }
 
-/** Radians between the places of the layer that `settle` looks at, about 8 mm of the head. */
-const PLACE = 0.075
+/** Radians between the places of the layer that `settle` looks at, about 8 mm of the head, and how many of them there are across the map. */
+const PLACE = 0.075, PLACES = 64
+/** mm above the origin of the head where it begins, and how far out of the rounded layer the locks come to lie, or the hair would lose the volume that it is given */
+const LOW = 45, OUT = 3.1
 /**
- * Every lock climbs by itself to the volume on top, and the higher they go the more those side by side differ: they stand out of each other like steps.
- * So they are brought towards the layer they form together. Only points move: which locks there are, and all that was drawn for them, stays.
+ * Every lock climbs by itself to the volume on top. The higher they go the more those side by side differ, and all of them lie lowest at the parting: they stand out of each other like steps, over a flat top with two corners.
+ * So they are brought towards the layer they form together, and that layer is rounded. Only points move: which locks there are, and all that was drawn for them, stays.
  */
 function settle({ spec, scalp, field }: Growth, strands: Strand[]): Strand[] {
   const much = spec.steady && spec.way === 'parted' && spec.curl !== 'curly' && closes(spec) ? spec.own.volumeTop : 0
   if (much <= 0) return strands
-  const size = 64, sum = new Float64Array(size * size), weight = new Float64Array(size * size), middle: V3 = [0, 25, -10], softly = 3
+  const sum = new Float64Array(PLACES ** 2), weight = new Float64Array(PLACES ** 2), middle: V3 = [0, 25, -10], softly = 3
   /** how far out a point is from the middle of the head, mm, and its place on a map that keeps distances from the top */
-  const seen = (q: V3) => { const [x, y, z] = sub(q, middle), far = Math.hypot(x, y, z), turn = Math.acos(y / far) / PLACE / (Math.hypot(x, z) || 1); return { far, u: size / 2 + x * turn, v: size / 2 + z * turn } }
+  const seen = (q: V3) => {
+    const [x, y, z] = sub(q, middle), far = Math.hypot(x, y, z), turn = Math.acos(y / far) / PLACE / (Math.hypot(x, z) || 1)
+    return { far, u: PLACES / 2 + x * turn, v: PLACES / 2 + z * turn }
+  }
   const around = (u: number, v: number, visit: (at: number, share: number) => void) => {
     const i = Math.floor(u - 0.5), j = Math.floor(v - 0.5)
     // Three places wide and smooth, so that nothing jumps when a slider moves a lock from one to the next.
-    for (let b = j; b < j + 3; b++) for (let a = i; a < i + 3; a++) if (a >= 0 && b >= 0 && a < size && b < size) visit(a + size * b, soft(u - a) * soft(v - b))
+    for (let b = j; b < j + 3; b++) for (let a = i; a < i + 3; a++) if (a >= 0 && b >= 0 && a < PLACES && b < PLACES) visit(a + PLACES * b, soft(u - a) * soft(v - b))
   }
   const points = (s: Strand) => Array.from({ length: s.points.length / 3 }, (_, i) => scalp.local([s.points[i * 3], s.points[i * 3 + 1], s.points[i * 3 + 2]]))
-  const high = strands.flatMap((s) => { const at = points(s); return at.some((q) => q[1] > 45) ? [{ s, at }] : [] })
+  const high = strands.flatMap((s) => { const at = points(s); return at.some((q) => q[1] > LOW) ? [{ s, at }] : [] })
   for (const { s, at } of high) if (s.column < Column.hair) for (let i = 1; i < at.length; i++) for (const t of [0.25, 0.5, 0.75, 1]) {
     const q = lerpTo(at[i - 1], at[i], t)
-    if (q[1] < 35) continue
+    if (q[1] < LOW - 45) continue
     // What lies on top counts most: it is the layer that one sees. The short ones at the parting lie on it and hardly make it.
     const { far, u, v } = seen(q), counts = Math.exp((far - 100) / softly) * (at.length > 8 ? 1 : 0.1)
     around(u, v, (k, share) => { sum[k] += share * counts * far; weight[k] += share * counts })
   }
+  const layer = sum.map((v, k) => (weight[k] > 1e-9 ? v / weight[k] : 0)), round = rounded(layer, 20)
   for (const { s, at } of high) at.forEach((q, i) => {
-    // The roots, and what lies on the skin and covers it, stay where they are.
-    const p = s.points.slice(i * 3, i * 3 + 3) as V3, hold = !i || q[1] < 45 ? 0 : 0.75 * Math.min(1, 2 * much) * smoothstep(45, 75, q[1]) * smoothstep(0.002, 0.006, field.distance(...p))
+    const p = s.points.slice(i * 3, i * 3 + 3) as V3, hold = !i || q[1] < LOW ? 0 : Math.min(1, 2 * much) * smoothstep(LOW, LOW + 35, q[1])
     if (!hold) return
     const { far, u, v } = seen(q)
-    let total = 0, counts = 0
-    around(u, v, (k, share) => { total += share * sum[k]; counts += share * weight[k] })
+    let here = 0, goal = 0, counts = 0
+    around(u, v, (k, share) => { if (layer[k]) (here += share * layer[k]), (goal += share * round[k]), (counts += share) })
     if (!counts) return
-    // What lies just under the layer comes up to it, and all of it a little further out, or the hair would lose the volume that it is given.
-    const over = far - total / counts - 3.5, down = scale(sub(q, middle), (-over * smoothstep(-10, 0, over) * hold * 0.001) / far)
-    for (let k = 0; k < 3; k++) s.points[i * 3 + k] = p[k] + down[k]
+    here /= counts, goal /= counts
+    // Every lock goes up or down by as much of it as it stands off the skin, or the layer would come off what lies under it and one would look in between.
+    const off = Math.max(0, 1000 * field.distance(...p)), part = Math.min(1, off / Math.max(1, off + here - far))
+    const over = far - here, lay = 0.75 * over * smoothstep(-10, 0, over) * smoothstep(2, 6, off)
+    const by = hold * ((goal + OUT - here) * part * smoothstep(1, 4, off) - lay)
+    const way = scale(sub(q, middle), (by * 0.001) / far)
+    for (let k = 0; k < 3; k++) s.points[i * 3 + k] = p[k] + way[k]
   })
   return strands
 }
+/** The same map with every place the mean of those around it, `times` over: 20 is about 2.5 cm of the head. Empty places take no part. */
+function rounded(map: Float64Array, times: number): Float64Array {
+  let now = map
+  for (let n = 0; n < times; n++) {
+    const next = new Float64Array(map.length)
+    for (let b = 1; b < PLACES - 1; b++) for (let a = 1; a < PLACES - 1; a++) {
+      const k = a + PLACES * b
+      if (!map[k]) continue
+      let sum = 0, all = 0
+      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const v = now[k + i + PLACES * j], w = (2 - Math.abs(i)) * (2 - Math.abs(j)); if (v) (sum += w * v), (all += w) }
+      next[k] = sum / all
+    }
+    now = next
+  }
+  return now
+}
+/** how much a place counts that is `d` places away: smooth, and nothing from 1.5 on */
 const soft = (d: number) => (Math.abs(d) < 0.5 ? 0.75 - d * d : Math.max(0, 1.5 - Math.abs(d)) ** 2 / 2)
 
 export const growHead = (g: Growth): Strand[] => { const grown = { ...g, tufts: tuftsOf(g) }; return firstWhites(grown, settle(grown, growAll(grown))) }
