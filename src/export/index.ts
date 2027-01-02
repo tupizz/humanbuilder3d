@@ -2,16 +2,20 @@ import { fold } from '../body/folds.ts'
 import { forward, skinMatrices } from '../body/pose.ts'
 import { grounded, POSES } from '../body/poses.ts'
 import { relax, relaxed } from '../body/relax.ts'
+import { bone } from '../body/skeleton.ts'
 import { MARK } from '../body/skin.ts'
 import { CharacterError, clothesOf, personOf, readCharacter, type Character } from '../character/character.ts'
 import type { MoveName } from '../character/lists.ts'
+import { clothCoordinates } from '../clothes/fabric.ts'
 import { facing, fitter } from '../clothes/moves.ts'
 import { creased, outfit } from '../clothes/outfit.ts'
 import { buildHair } from '../hair/build.ts'
-import { reduced, thinned } from '../levels/thin.ts'
-import { vertexNormals } from '../person/part.ts'
+import { thinned } from '../levels/thin.ts'
+import { loadClothLevels, closeShirt, garmentLevels, reducedCloth } from '../clothes/levels.ts'
+import { styleOf } from '../clothes/style.ts'
 import { LAID, painted, rootOn, shapeWhole, underHair } from '../person/whole.ts'
 import { allowed, assets, copyright, curve } from './data.ts'
+import { dressedSkin, finishFit, rollingHem, tuckDistantSkin } from './dress.ts'
 import { face } from './face.ts'
 import { document, exportJoints } from './glb.ts'
 import { boneMaps } from './maps.ts'
@@ -20,7 +24,9 @@ import { motions } from './motion.ts'
 import { posedNeck } from './neck.ts'
 import { relief, seamCoordinates, seamMap } from './relief.ts'
 import { complexion, hairMap, iris, linear, ribbonLayers, skinPaint, weave } from './paint.ts'
-import { glbPieces } from './pieces.ts'
+import { atlas } from './atlas.ts'
+import { addLayer, clothDensity, leather, onCloth } from './fabric.ts'
+import { glbPatterns, glbPieces } from './pieces.ts'
 
 export { boneMaps, type BoneMap } from './maps.ts'
 
@@ -44,8 +50,8 @@ function sheetForExport(source: Character | string) {
     const { clothes } = typeof source === 'string' ? JSON.parse(source.replace(/^\ufeff/, '')) : source
     throw new CharacterError(error.problems.map(problem => {
       const place = /^clothes\.([^.]+)\./.exec(problem.path)?.[1]
-      const piece = place && glbPieces.get(place)
-      if (!piece || clothes?.[place]?.piece !== piece) return problem
+      const piece = place && clothes?.[place]?.piece
+      if (!place || !glbPieces.get(place)?.includes(piece)) return problem
       return { ...problem, message: `For "${piece}", ${problem.message}` }
     }))
   }
@@ -59,32 +65,38 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   if (poseName !== 'stand' && poseName !== 'armsUp') throw new RangeError('Pose must be stand or armsUp.')
   const unsupported: string[] = []
   for (const [place, garment] of Object.entries(character.clothes)) {
-    const fields = Object.keys(garment).filter(field => field !== 'piece' && field !== 'color')
-    if (garment.piece !== glbPieces.get(place) || fields.length)
+    const fields = Object.keys(garment).filter(field => field !== 'piece' && field !== 'color' && field !== 'pattern')
+    if (garment.pattern !== undefined && !glbPatterns.has(garment.pattern)) fields.push('pattern "' + garment.pattern + '"')
+    if (!glbPieces.get(place)?.includes(garment.piece) || fields.length)
       unsupported.push(`"${garment.piece}"` + (fields.length ? ` (${fields.join(', ')})` : ''))
   }
   if (unsupported.length) throw new RangeError(`The exporter cannot draw ${unsupported.join(', ')}.`)
   const person = personOf(character), colors = clothesOf(character)
-  const { body: data, plan, cut, base, levels, folds, credits } = await assets(), onto = levels[level - 1]
+  const { body: data, plan, design, base, levels, folds, credits } = await assets(), onto = levels[level - 1]
   const shape = shapeWhole(data, base, plan, person), { body, measures, scale } = shape
-  const worn = outfit(cut, body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
+  if (colors.pieces) await loadClothLevels()
+  const worn = outfit(design(styleOf(colors.pieces)), body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
   const roots = rootOn({ ...worn.shirt, positions: worn.shirt.positions.subarray(0, worn.shirt.outer * 3) }, hair.parts.head, LAID)
   const whole = painted(data, plan, person, shape, hair.strands.head)
   const rest = exportJoints(whole), clips = await motions(person, measures, selections, curve)
   const pose = grounded(measures, POSES[poseName])
   const doc = document(rest, pose, character.name ?? 'Character', copyright)
-  const [skin, eyes, locks, cloth] = await Promise.all([complexion(whole, level), iris(person, level), hairMap(level), weave()])
+  const { top, bottom } = character.clothes, short = worn.ankle[0] < 0
+  const plain = (!top.pattern && !worn.long) || (!bottom.pattern && !short)
+  const [skin, eyes, locks, cloth] = await Promise.all([complexion(whole, level), iris(person, level), hairMap(level), plain && weave()])
   const strands = doc.texture('Strands', locks), editable = options.expressions ?? false
   const materials = {
     skin: doc.material('Skin', 0.58, undefined, doc.texture('Complexion', skin), { specular: 0.65 }),
     eye: doc.material('Eyes', 0.35, undefined, doc.texture('Iris', eyes), { specular: 0.15 }),
     hair: ribbonLayers(doc, hair, level, strands, whole.head.origin[1], editable),
   }
-  const fabric = doc.texture('Weave', cloth), normalMap = doc.texture('Hem', await seamMap(), true)
+  const fabric = cloth ? doc.texture('Weave', cloth) : undefined
+  const hem = !worn.long || !short ? doc.texture('Hem', await seamMap(), true) : undefined
+  const roll = worn.long || short ? doc.texture('Rolled hem', await seamMap(true), true) : undefined
   const world = forward(rest, pose), matrices = skinMatrices(rest, world)
   const offset = fold(folds, world, scale, new Float32Array(body.positions.length))
   relax(relaxed(body.positions, body.indices, rest, scale), body.positions, body.skinIndex, body.skinWeight, matrices, offset)
-  const positions = body.positions.map((v, i) => v + offset[i]), normals = vertexNormals(positions, body.indices)
+  const { positions, normals } = dressedSkin(body, worn, offset)
   const groups: number[][] = [[], [], []]
   data.worn.mark.forEach((mark, t) => {
     if (mark === MARK.hidden || plan.hidden[t] || worn.hidden[t]) return
@@ -94,24 +106,45 @@ export async function exportGLB(source: Character | string, options: ExportOptio
     groups[group].push(a, b, c)
   })
   const [bare, shoes, sole] = groups.map(g => onto ? thinned(g, onto.body) : Uint32Array.from(g))
+  if (level === 2 && colors.pieces) tuckDistantSkin(body, worn, bare, positions, rest[bone('foot_l')][1])
   const surface = { positions, normals, skinIndex: body.skinIndex, skinWeight: body.skinWeight }
   doc.mesh('skin', [{ ...surface, indices: bare, ...skinPaint(whole.paint.body, positions), material: materials.skin }])
-  doc.mesh('shoes', [
-    { ...surface, indices: shoes, material: doc.material('Shoes', 0.7, linear(colors.shoes)) },
+  if (shoes.length) doc.mesh('shoes', [
+    await leather(doc, { ...surface, indices: shoes }, body.positions, character.clothes.shoes, level),
     { ...surface, indices: sole, material: doc.material('Soles', 0.8, linear(0xc9c6bf)) },
   ])
   const fitted = fitter(worn, body, measures)(pose, offset)
+  const walk = clips.find(clip => clip.name === 'walk')
+  finishFit(worn, fitted, pose, world, matrices, walk)
+  const maps = garmentLevels(worn, levels.slice(0, level))
   for (const key of ['shirt', 'trousers'] as const) {
     const g = worn[key], shirt = key === 'shirt', name = shirt ? 'top' : 'bottom'
     const full = shirt ? g.indices : worn.worn
-    const indices = level ? reduced(g, full, levels.slice(0, level).map(o => o[key]))[level - 1] : full
+    const indices = level ? reducedCloth(g, full, maps[key], shirt && worn.long)[level - 1] : shirt ? closeShirt(worn) : full
     const positions = shirt ? fitted.subarray(0, g.positions.length) : fitted.subarray(worn.shirt.positions.length)
-    const normals = new Float32Array(positions.length), uv = new Float32Array(positions.length / 3 * 2)
-    facing(g)(positions, matrices, normals)
-    if (level < 2) relief(worn, shirt, creased(world.position), normals)
-    for (let i = 0; i < positions.length; i += 3) uv.set([(positions[i] + 0.45 * positions[i + 2]) * 39, positions[i + 1] * 39], i / 3 * 2)
-    const seam = seamCoordinates(positions, normals, indices, g.fromEdge)
-    doc.mesh(name, [{ ...g, positions, indices, normals, uv, ...seam, material: doc.material(name, 0.91, linear(colors[key]), fabric, { doubleSided: true, normalMap }) }])
+    const piece = character.clothes[name], turned = shirt ? worn.long : short
+    const normals = new Float32Array(positions.length), posed = facing(g)(positions, matrices, normals)
+    const coords = piece.pattern || turned ? clothCoordinates(g, worn) : undefined
+    coords?.armholes?.(posed, world)
+    if (piece.pattern) coords?.course.fit(posed, indices)
+    if (level < 2) relief(worn, shirt, creased(world.position), normals, coords?.grain)
+    const surface = { ...g, positions, indices, normals, ...seamCoordinates(positions, normals, indices, g.fromEdge) }
+    if (!shirt && !short && colors.pieces && walk) Object.assign(surface, rollingHem(worn))
+    const finish = { doubleSided: true, normalMap: turned ? roll : hem }
+    if (coords) {
+      const sample = onCloth(piece, g.positions, posed, coords, !shirt, turned)
+      const { mesh, image } = await atlas(surface, g.positions, sample, clothDensity[level])
+      doc.mesh(name, [{ ...mesh, material: doc.material(name, 0.92, undefined, doc.texture(name, image), { ...finish, specular: 0.5 }) }])
+    } else {
+      const uv = new Float32Array(positions.length / 3 * 2)
+      for (let i = 0; i < positions.length; i += 3) uv.set([(positions[i] + 0.45 * positions[i + 2]) * 39, positions[i + 1] * 39], i / 3 * 2)
+      doc.mesh(name, [{ ...surface, uv, material: doc.material(name, 0.91, linear(colors[key]), fabric, finish) }])
+    }
+  }
+  for (const layer of worn.layers) {
+    const piece = character.clothes[layer.slot]
+    if (!piece) throw new Error('Missing garment for ' + layer.slot)
+    await addLayer(doc, layer, piece, body.positions, offset, level)
   }
   // Carry the locks by the same shirt vertices as on the page, before the skeleton bends them.
   roots.share.forEach((share, v) => {
@@ -127,6 +160,6 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   await face(doc, whole, base, person, plan, onto ? thinned(head, onto.head) : head, posed, hair, level, materials, editable, character.mood)
   doc.clip({ name: poseName, poses: [pose, pose], metres: 0, sources: [] })
   for (const clip of clips) doc.clip(clip)
-  const walkSpeed = clips.find(clip => clip.name === 'walk')?.speed
+  const walkSpeed = walk?.speed
   return { glb: doc.finish(), credits, maps: boneMaps(), skipped, walkSpeed }
 }

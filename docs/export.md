@@ -1,9 +1,11 @@
 # Export a character
 
 Save a [character sheet](character.md) as `person.json`.
-GLB export currently supports a T-shirt (`tshirt`), long trousers (`trousers`) and closed shoes (`shoes`) in solid colors.
-Leave out `socks` and remove any `pattern` fields.
-If the sheet includes other garments or patterns, the exporter lists them all in one error.
+The GLB includes the [clothes](character.md#the-clothes), colors and prints in the sheet at all three sizes.
+This includes prints on the original closed shoes.
+Boots hide ankle socks, and long trousers over boots also hide knee socks.
+The exporter leaves those socks out of the mesh, just as the page does.
+An unknown piece or print stops the export and the error names it.
 
 In a project with the package installed, run the following command with Node.js.
 The installed package needs Node 20.16 or later on the 20.x line, or Node 22.3 or later.
@@ -60,6 +62,24 @@ If the move is unavailable, you still get the character in the initial pose and 
 For a still character, leave `move` out of the sheet and request no extras.
 The file uses meters, Y up and +Z forward.
 The left hand is on the +X side.
+
+## Fit and fabric
+
+The page reshapes the clothes as the joints move.
+The file fits them once, in the initial pose, and the skeleton carries them from there.
+In a walking test, the shape differed from the page by up to 23 mm behind a bent knee and 15 mm on a knee sock.
+A turtleneck cannot yield to the chin.
+Nodding the head 20 degrees can push the neck through the collar.
+With a plain T-shirt, trousers and closed shoes, a shoe can show through the hem by up to 17 mm during a stride.
+
+When the file includes a walk, the exporter opens shorts by up to 25 mm so the legs can pass each other.
+For the same standing cut as the page, leave `move` out of the sheet and use `--moves none`.
+
+The exporter bakes prints, ribbing, laces and trim into one color texture per garment.
+The fabric loses its sheen at grazing angles, and thin lines soften sooner with distance than on the page.
+Turn on anisotropic filtering in your renderer to keep them sharper.
+Each garment texture is at most 4096 pixels on either side.
+For one person in a striped turtleneck, plaid trousers and boots, the clothing textures took about 65 MB at `close`, 29 MB at `medium` and 8 MB at `far` in uncompressed RGBA with mipmaps.
 
 ## Play a clip
 
@@ -152,7 +172,7 @@ In a game, use the reimported scene so the editor script can stay out of the bui
 The sheet's mood sets the facial muscles and lid position.
 Its gaze, head tilt and expression lines stay on the page.
 Skin pigment, creases and facial hair use vertex colors.
-PNG textures carry skin detail, the iris, hair coverage, brows and the weave.
+PNG textures carry skin detail, the iris, hair coverage, brows, the weave of solid T-shirts and trousers, and the colors and prints of the other clothes.
 Keep the imported alpha modes and texture mipmaps.
 Short bangs and beards mix cutout strands (`MASK`) with translucent strands (`BLEND`).
 Forcing every strand to use a cutoff can leave gaps in a mustache and blunt the tips of the bangs.
@@ -162,7 +182,8 @@ Hanging locks use a two-sided material so they stay visible from underneath.
 Keep the top of the head single-sided to avoid a dark outline.
 Duplicating the triangles with reversed winding can turn even white hair black in Blender Cycles.
 A second UV set places a normal map along the hems.
-The close and medium meshes also keep the cloth folds.
+On the close and medium meshes, cloth folds look softer than on the page, and the fold where the trousers meet the shoes almost disappears.
+Small in the picture, striped and checked clothes look a little darker and flatter than on the page.
 The smaller meshes simplify the teeth, gums and tongue.
 For a distant character with closed lips and no editable shapes, the exporter leaves out the inside of the mouth and the lashes.
 The exported material uses ordinary metallic-roughness shading.

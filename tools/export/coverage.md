@@ -58,3 +58,39 @@ Pass those cameras to the Godot check with the other pose references.
 In the CLI test and both verification scripts, compare triangles within each exported mesh across all materials.
 Count a face as repeated if each of its three vertices lies within one micrometer of a distinct vertex of another triangle in the bind pose, in any order.
 The original duplicate back faces shadow the front in Blender Cycles.
+
+## Compare an outfit
+
+Install the [Khronos validator](../../docs/export.md#reproduce-the-checks) under `out/validator`.
+Run the following commands from the repository root with Chromium and FFmpeg available.
+
+```sh
+node tools/export/wardrobe.ts 3 summer winter knit
+node tools/export/wardrobe.ts 12 winter
+node tools/export/wardrobe.ts 15 summer winter
+node tools/export/compare.ts --page 3-summer 3-winter 3-knit 12-winter 15-summer 15-winter
+node tools/export/walk.ts --page 3-summer 3-winter
+node tools/export/clearance.ts 3-summer 3-winter 12-winter 15-summer
+node tools/export/clearance.ts --armsUp 15-summer
+node tools/export/wardrobe.ts 15 summer --still
+node tools/export/clearance.ts --still 15-summer
+```
+
+The number selects a body from [the clothing cases](../clothes/cases.ts).
+Each sheet shows standing, raised arms and a walking pose in rows, with front, side and back views in pairs.
+The MP4 files sample a full stride at 30 frames per second.
+The clearance check reads the GLB positions, weights and animation keys.
+It compares the initial fit at every indexed vertex and samples intersections at vertices and triangle centers from 16 viewing directions.
+In the JSON reports, frame `-1` is the initial pose and positive depths indicate exposed overlap in millimeters.
+The check can miss a narrow intersection between samples.
+
+The pictures in `out/pr/wardrobe` show the page on the left and the imported GLB on the right.
+These measurements apply to the bodies and poses in the examples.
+
+| Picture | What to look for |
+| --- | --- |
+| `15-summer-knee-side.png` and `15-summer-knee-back.png` | At key 12 the exposed skin behind the knee differed by 23.1 mm. Skin creases stay in their initial shape. |
+| `15-summer-sock.png` and `15-summer-knee-back.png` | The knit follows the bones. A point on the sock moved up to 14.6 mm away from the live fit during a stride. |
+| `15-winter-bow.png` and `15-winter-turn.png` | The folded collar cannot yield to the chin. A 20-degree nod exposed 0.9 mm of neck through the collar in a pose test. |
+| `12-winter-boot-step.png` | The hem rolls with the boot at key 20. Across three walking fixtures the minimum measured clearance over these boots was 5.0 mm. |
+| `3-knit-cuff.png` and `3-knit-laces.png` | Compare the light on the ribs and the edges of the checks across the instep. |
