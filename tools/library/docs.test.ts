@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { dirname, join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { program as handOut, programFrom, programOf } from '../../site/code.ts'
+import { EXAMPLES } from '../../site/pages.ts'
 import { cast } from '../../src/character/cast/index.ts'
 import { createCharacter, createPerson, toLink } from '../../src/index.ts'
 import { BUILT, BY_NAME, example, examples, ON_NPM, pages, worded, wants } from './install.ts'
@@ -102,6 +103,10 @@ describe('the public pages', () => {
 })
 
 describe('the examples', () => {
+  it('are all on the site', () => {
+    expect([...EXAMPLES].sort()).toEqual([...examples].sort())
+  })
+
   it('are all in the list, and take the package from where it is', () => {
     const list = read('examples/README.md'), { from, npmrc } = wants()
     expect(examples.length).toBeGreaterThan(3)
