@@ -32,4 +32,5 @@ export const DOCS: { group: string; pt: string; pages: Doc[] }[] = [
 export const docs = DOCS.flatMap((g) => g.pages)
 /** Address of a documentation page in a language; what is not translated yet stays in English. */
 export const addressOf = (doc: Doc, lang: Lang) => (lang === 'pt' && doc.pt ? `/pt${doc.path}` : doc.path)
-export const EXAMPLES = ['vite', 'own-lights', 'react-three-fiber', 'next', 'html'] as const
+/** The folders of examples/, in the order of their list. */
+export const EXAMPLES = ['vite', 'builder', 'own-lights', 'react-three-fiber', 'next', 'html'] as const

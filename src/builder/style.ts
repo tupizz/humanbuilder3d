@@ -52,10 +52,18 @@ button:enabled:active { transform: scale(.96) }
 .bar button { background: transparent; flex-shrink: 0 }
 .identity { display: flex; flex: 1; min-width: 44px; gap: 4px; align-items: center }
 .identity svg { width: 16px; height: 16px; color: #d8d1c7 }
-.name { background: transparent; font-size: 17px; font-weight: 650; letter-spacing: -.4px; width: 0; flex: 1; padding: 0 3px; text-overflow: ellipsis }
+.called { position: relative; flex: 1; min-width: 0; font-weight: 650; letter-spacing: -.4px }
+.name { display: block; width: 100%; background: transparent; font-size: max(16px,var(--size,17px)); font-weight: inherit; letter-spacing: inherit; padding: 0 3px; text-overflow: ellipsis }
 .name::placeholder { opacity: 1; color: #f5f2ec }
 .name:focus { background: #fff1 }
+.name::selection { background: var(--paper); color: var(--ink) }
+.whole { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 4px 0 3px; visibility: hidden; pointer-events: none }
+.whole span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines,1); overflow: hidden; font-size: var(--size,17px); line-height: 1.2; overflow-wrap: anywhere; white-space: pre-wrap }
+.lines .name:not(:focus) { color: transparent }
+.lines .name:not(:focus) + .whole { visibility: visible }
+.long .file span, .long .identity svg { display: none }
 .bar .file { background: var(--paper); color: var(--ink); margin-left: 6px; padding-inline: 14px }
+.long .file { padding-inline: 0 }
 .stage { position: relative; overflow: hidden; background: radial-gradient(85% 100% at 50% 36%, #46423e, var(--stage)) }
 canvas { display: block; width: 100%; height: 100%; touch-action: none }
 .loading { position: absolute; inset: 0; display: grid; place-content: center; color: white; gap: 12px; text-align: center }
@@ -131,7 +139,6 @@ input[type=color] { width: 44px; padding: 5px; background: transparent; border: 
   .bar { padding-inline: 6px }
   .file span { display: none }
   .bar .file { padding: 0; margin-left: 0 }
-  .name { font-size: 16px }
   .identity svg { display: none }
   .slider { font-size: 13px; grid-template-columns: minmax(56px,24%) minmax(44px,1fr) auto; gap: 6px }
   .options { grid-template-columns: 1fr }
