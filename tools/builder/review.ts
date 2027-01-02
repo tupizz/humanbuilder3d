@@ -249,7 +249,8 @@ async function movements(page: Page) {
     observations.push({ viewport, report })
     console.log(viewport, report)
     assert.ok(report.count && report.meshes && report.clearance >= 0, JSON.stringify(report))
-    assert.ok(report.scale <= 0.05 && report.shift <= 5)
+    // The camera's travel grows with the canvas above 1000 px. See TRAVEL in src/builder/framing.ts.
+    assert.ok(report.scale <= 0.05 && report.shift <= 0.005 * Math.max(1000, report.height))
     near(report.light, 0)
     near(report.start, report.distance)
     near(report.drift, 0)
