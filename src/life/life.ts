@@ -27,8 +27,8 @@ const STEPS = 1.3
 /** a small adjustment while nothing happens: how far a loose hand closes and bends, the trunk straightens, radians, and the hips shift, metres */
 const SMALL = { fist: 0.25, wrist: 0.16, turn: 0.12, trunk: 0.022, sway: 0.012 }
 
-/** Radians a second that the chest turns over the hips at most, and how fast it closes in: while a hand lies on a hip, since the shirt goes with the chest and would be drawn away under that hand; of whoever stands, with the hips and what they do together, no faster than the recorded people; and on the way round. */
-const CHEST = { held: { most: 8.5 * deg, closing: 5 }, stands: { most: 55 * deg, closing: 12 }, goes: { most: 300 * deg, closing: 60 } }
+/** Radians a second that the chest turns over the hips at most, and how fast it closes in: while a hand lies on a hip, since the shirt goes with the chest and would be drawn away under that hand; of whoever stands, with the hips and what they do together, no faster than the recorded people; and on the way round, where it goes along with what the engine does and only what it is behind is closed in on: else it stops in one tick as it gets there. */
+const CHEST = { held: { most: 8.5 * deg, closing: 5 }, stands: { most: 55 * deg, closing: 12 }, goes: { most: 300 * deg, closing: 20 } }
 /** seconds in which whoever sets off or stops gets from one of these to the other */
 const LOOSENS = 0.25
 /** Seconds in which a look goes over to somebody's own or back: at least, and for every radian that the head then has to go, so that it does not outrun the recorded ones. */
@@ -70,6 +70,8 @@ export class Life {
   private readonly arms = new Soft(1)
   /** how far the chest was turned in the tick before, and how trunk and legs were bent */
   private twist?: number
+  /** where it was to be then */
+  private aim = 0
   private bent: number[] = []
   /** which way the hips were turned then */
   private hips = 0
@@ -235,10 +237,12 @@ export class Life {
     const turn = angles.pelvis?.turn ?? 0, hips = wrap(turn - this.hips) * (1 - held) * (1 - this.loosened), of = (k: 'most' | 'closing') => CHEST.stands[k] + (CHEST.goes[k] - CHEST.stands[k]) * this.loosened
     this.hips = turn
     this.bent = [(angles.spine?.flex ?? 0) + trunk.flex * this.trunk.value, trunk.side, ...[angles.l, angles.r].flatMap((side) => [side?.leg?.flex ?? 0, side?.leg?.abd ?? 0].map((v) => v * SWINGS))]
+    const along = wrap(to - this.aim) * this.loosened
+    this.aim = to
     if (this.twist === undefined) return (this.twist = to)
     const bends = Math.hypot(...this.bent.map((v, i) => v - was[i])) / dt, slow = Math.sqrt(Math.max(CHEST.held.most ** 2 - bends ** 2, deg ** 2))
     const most = slow ** held * of('most') ** (1 - held) * dt, share = Math.min(1, CHEST.held.closing ** held * of('closing') ** (1 - held) * dt)
-    return (this.twist += clamp((to - this.twist) * share, -most - hips, most - hips))
+    return (this.twist += clamp(along + (to - this.twist - along) * share, -most - hips, most - hips))
   }
 
   /** A leg that swings out in a turn meets the arm the engine lets hang. `own`: the arms are those of the learned wait, which are in nothing. */
