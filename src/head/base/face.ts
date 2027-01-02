@@ -263,9 +263,22 @@ export function headJoint(base: Base, person: Person): V3 {
   return at
 }
 
-function add(out: Float32Array, { data, scale }: Table, row: number, weight: number) {
-  const w = weight * scale![row]
-  if (w) for (let i = 0, at = row * out.length; i < out.length; i++) out[i] += w * data[at + i]
+const moving = new WeakMap<Table, Uint16Array[]>()
+/** The points that a row moves: a muscle leaves most of the head where it is. */
+function movedBy(table: Table, row: number, size: number): Uint16Array {
+  let rows = moving.get(table)
+  if (!rows) moving.set(table, (rows = []))
+  if (!rows[row]) {
+    const points: number[] = [], { data } = table
+    for (let i = 0, at = row * size; i < size; i += 3) if (data[at + i] || data[at + i + 1] || data[at + i + 2]) points.push(i / 3)
+    rows[row] = Uint16Array.from(points)
+  }
+  return rows[row]
+}
+
+function add(out: Float32Array, table: Table, row: number, weight: number) {
+  const { data, scale } = table, w = weight * scale![row], at = row * out.length
+  if (w) for (const v of movedBy(table, row, out.length)) for (let i = v * 3, end = i + 3; i < end; i++) out[i] += w * data[at + i]
 }
 
 /** Every row by its weight, eight at a time: a head has over a hundred, and one by one they take most of the time it is made in. */
