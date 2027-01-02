@@ -47,7 +47,8 @@ Where the parting lies does not count, so a rounded file or another sex never tu
 
 `draw: 2` makes owned hair `steady`: every lock takes its chance from a draw of its own (`dealt`).
 With one draw for all, a lock that was left out at some step of a slider dealt all that follow anew, and the hair flickered under the finger.
-Files of version 2 without `draw` keep the one draw and the shape they were saved with, down to the last digit, since a lock that moves would be another person's.
+Files of version 2 without `draw` keep the one draw and the way each lock was laid, since a lock that jumps would be another person's.
+The skin under it may still be mended, and the hair goes along with it.
 
 - `part` and `partAngle` move and slant the line of the parting, and the combing goes with it.
 - `volumeTop`, `volumeSides` and `volumeBack` raise or press the hair in one region and leave the other two.
