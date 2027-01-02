@@ -152,7 +152,8 @@ console.log(ana.at, ana.facing, ana.speed, ana.doing)
 ```
 
 Não leia `ana.object.position`: esse valor fica no lugar onde ela foi colocada, enquanto o corpo se afasta dali andando.
-Para prender uma etiqueta nela ou seguir a pessoa com a câmera, copie `ana.at` a cada quadro.
+Para prender uma etiqueta nela ou seguir a pessoa com a câmera, copie `ana.center` a cada quadro: é onde está o corpo desenhado naquele quadro.
+`ana.at` é onde ela está agora, até um sexagésimo de segundo à frente do desenho, e a câmera que o copia faz quem corre tremer.
 
 ## Pegar, levar e largar
 
