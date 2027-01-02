@@ -119,7 +119,7 @@ describe('one trait at a time', () => {
   // What the colour, the kind and the length of the hair are must not change with any of them.
   it('nothing else of the hair is drawn anew', () => {
     for (const [, seed, patch] of CUTS) {
-      const plain = hairSpec(person(seed, patch)), { own: _, owned: __, waves: ___, radius, pitch, parting, slant, place, ...rest } = hairSpec({ ...person(seed, patch), traits: drawTraits(seed, 0.4) })
+      const plain = hairSpec(person(seed, patch)), { own: _, owned: __, waves: ___, steady: ____, radius, pitch, parting, slant, place, ...rest } = hairSpec({ ...person(seed, patch), traits: drawTraits(seed, 0.4) })
       expect(plain).toMatchObject(rest)
     }
   })
