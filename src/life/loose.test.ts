@@ -10,6 +10,7 @@ import { createPerson } from '../person/person.ts'
 import { cast } from './cast.ts'
 import { deg, wrap } from './chance.ts'
 import { TICK } from './tick.ts'
+import { Wait } from './wait.ts'
 import { Waiting } from './waiting.ts'
 
 const turned = (f: Frame, name: string) => {
@@ -125,6 +126,32 @@ test('the force of the floor comes from under the feet, in twenty-four groups th
   expect(people.filter(({ long, most }) => long > READ || most > MOST)).toEqual([])
   expect(people.filter(({ long }) => long).length).toBeLessThanOrEqual(SOME)
 }, 480_000)
+
+/** millimetres from one way of standing to the other that the middle of somebody's mass may differ by over their feet: 0.1 with the hips making up for it, 5 to 8 without */
+const BALANCED = 2
+
+test.each([['forward', { flex: 6, side: 0 }, 2], ['to the side', { flex: 0, side: 5 }, 0]] as const)('a trunk that leans %s has the hips make up for what it weighs', (_, lean, axis) => {
+  const step = Wait.prototype.step
+  const stands = ({ flex, side }: { flex: number; side: number }) => {
+    Wait.prototype.step = function (...given) {
+      const moment = step.apply(this, given), { trunk } = moment.upper
+      return { ...moment, upper: { ...moment.upper, trunk: { ...trunk, flex: trunk.flex + flex * deg, side: trunk.side + side * deg } } }
+    }
+    try {
+      const waiting = new Waiting(cast(0), true, undefined, undefined, here), at = waiting.people.map(() => [] as number[])
+      for (let i = 0; i < 12 * 60; i++) {
+        waiting.step()
+        if (i >= 240) waiting.people.forEach(({ frame: { com, step: { l, r } } }, k) => at[k].push(com[axis] - (axis ? l.z + r.z : l.x + r.x) / 2))
+      }
+      return at.map((v) => (v.reduce((a, b) => a + b) / v.length) * 1000)
+    } finally {
+      Wait.prototype.step = step
+    }
+  }
+  const upright = stands({ flex: 0, side: 0 }), by = stands(lean).map((v, k) => Math.abs(v - upright[k]))
+  console.log('leaning', by.map((v) => v.toFixed(1)).join(' '), 'mm')
+  expect(Math.max(...by)).toBeLessThan(BALANCED)
+}, 60_000)
 
 test('neighbours in seed turn in their own way', () => {
   const ways = new Set<string>()
