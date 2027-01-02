@@ -12,8 +12,8 @@ const BROAD = { each: 0.085, free: 26 }
  * A foot that is left behind goes further out than any hand, in the lowest `foot` of their height. On the first screen that much stays under the edge of the picture: with the foot in it, they would be half as large.
  */
 const SWING = { height: 0.31, each: 0.047, free: 8, behind: 0.03, foot: 0.2 }
-/** Share of the panel that has come up when its button for walking can be pressed. Nobody begins to walk above it. */
-const PRESSED = 0.6
+/** Share of the panel that has come up just before its button for walking comes into sight on a phone. From there on a walk begins with the head where it was. */
+const PRESSED = 0.4
 /** Milliseconds in which whoever walks goes down until their feet are under the edge of the first screen, and in which they come up again: from `still` after they were asked to stop, when their steps get shorter. */
 const SINK = { down: 1000, still: 400, up: 1800 }
 /** Below the first screen: meters that stand between the bar and the feet, so that a tall person is seen to be taller, and the pixels kept free above and below. */

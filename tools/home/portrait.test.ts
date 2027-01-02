@@ -25,8 +25,8 @@ const scrolled = (wide: number, high: number, down: number) => {
   const room = { ...place(wide, high), gone: down }, way = Math.min(1, down / (room.covered + 0.2 * high))
   return { room, share: way * way * (3 - 2 * way) }
 }
-/** Pixels from the top of the page to where the button for walking can be pressed. */
-const pressed = (wide: number) => (wide < 700 ? 140 : 84)
+/** Pixels from the top of the page to where the button for walking comes into sight, measured on the built page. */
+const pressed = (wide: number) => (wide < 700 ? 94 : 34)
 
 function seen({ wide, tall }: ReturnType<typeof place>, { at: [x, y, z], shows, width = shows / 2 }: ReturnType<typeof portrait>, degrees = FRAME.side) {
   const camera = new PerspectiveCamera(LENS[lensOf(shows)], wide / tall, 0.05, 60), target = new Vector3(x, y, z)
