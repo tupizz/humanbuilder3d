@@ -2,6 +2,8 @@
  * The alarm for saved characters. A file has every value with a name, and the seed draws the rest: the shape of the face, its moles, the color of the eyes and where each hair grows. A face is what people know
  * somebody by, so for saved characters those draws may not change any more. Three of version 1 are kept here as they came out on 31 December 2026 and three of version 2 as on 1 January 2027, and grown again.
  * The same three stand there once more with a draw for each lock (`person.hair.draw`), as of 2 January 2027. On that day the skin beside the cheek and the brow of version 2 was mended: nothing was drawn anew, and the hair follows the skin.
+ * Later that day the locks on top of hair with volume were brought into one layer for the one with a draw for each lock: the same 5864 strands with the same roots, and tips up to 1.5 mm from where they were.
+ * After that the layer itself was rounded: the same strands and roots again, and tips up to 2.2 mm from there.
  *
  * RENEW=1 npx vitest run src/character/drawn.test.ts writes the samples again. Read what the test says before that.
  */

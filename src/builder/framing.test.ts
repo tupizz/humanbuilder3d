@@ -84,6 +84,28 @@ test.each([[382, 787, talk], [1400, 1000, wave], [520, 800, talk]] as const)('op
   expect(again.at(-1)).toBeCloseTo(wide, 6)
 })
 
+const PHONE = [466, 322], UPRIGHT = [390, 417], DESK = [382, 787], BROAD = [1400, 787]
+// What stands beside the controls of a phone that is turned, and of a window on a desk that becomes much wider or narrower.
+test.each([[PHONE, UPRIGHT], [UPRIGHT, PHONE], [DESK, BROAD], [BROAD, DESK]])('a window that goes from %j to %j in the middle of a change never draws somebody smaller than it does all along', ([w, h], [wide, high]) => {
+  const size = ({ frame }: ReturnType<typeof framing>) => Math.min(high / frame.tall, wide / frame.wide)
+  for (const [from, to] of [[wave, undefined], [undefined, wave], [talk, undefined], [run, undefined], [wave, talk], [undefined, run]] as const) {
+    const change = () => { const camera = framing(from, person); camera.change(from, to, person); return camera }
+    const all = change(), least = Math.min(...Array.from({ length: 300 }, () => (all.step(1 / 60, 0, wide, high, false), size(all))))
+    let turns = 0
+    for (let turn = 1; turn < 290; turn += 4) {
+      const camera = change()
+      for (let i = 0; i < turn; i++) camera.step(1 / 60, 0, w, h, false)
+      if (!camera.moving) continue
+      turns++
+      for (let i = 0; i < 60; i++) {
+        camera.step(1 / 60, 0, wide, high, false)
+        expect(size(camera), `${from?.name} to ${to?.name}, picture ${i + 1} after a turn at ${turn}`).toBeGreaterThan(0.9999 * least)
+      }
+    }
+    expect(turns, `${from?.name} to ${to?.name}`).toBeGreaterThan(3)
+  }
+})
+
 test('goes straight to the new picture when motion is reduced', () => {
   const camera = framing(talk, person)
   camera.change(talk, undefined, person)

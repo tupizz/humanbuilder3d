@@ -457,12 +457,18 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   // The minimum width defaults to a standing portrait. Neither the aspect nor the width changes the lens.
   let width = shown * 0.5, covered = 0, topped = 0, free = 1
   const fit = () => distanceTo(shown / free, width, camera)
-  const frame = (azimuth: number) => {
-    const kind = lensOf(shown)
-    camera.fov = LENS[kind]
-    camera.updateProjectionMatrix()
+  const near = (height: number) => lensOf(height) === 'face'
+  let held = 0
+  const reach = () => {
     // head and shoulders need more than a head
-    light.hold(kind === 'face' ? 'head' : kind, kind === 'face' ? shown * 0.62 : 0)
+    if (near(shown)) light.hold('head', shown * 0.62)
+    else light.hold(lensOf(shown) === 'group' ? 'group' : 'person')
+    held = shown
+  }
+  const frame = (azimuth: number) => {
+    camera.fov = LENS[lensOf(shown)]
+    camera.updateProjectionMatrix()
+    reach()
     const distance = fit()
     controls.maxDistance = Math.max(16, distance)
     controls.target.copy(goal)
@@ -490,9 +496,12 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     place()
   }
 
+  let across = 0, down = 0
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
+    across = w
+    down = h
     const was = fit()
     renderer.setSize(w, h, false)
     camera.aspect = w / h
@@ -505,7 +514,10 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   }
   camera.position.set(0, 0.9, 8)
   controls.target.copy(goal)
-  const watch = new ResizeObserver(resize)
+  /** The observer speaks after the picture is drawn. Asking before it leaves no picture of the old size for the page to stretch. */
+  const sized = () => { if (canvas.clientWidth !== across || canvas.clientHeight !== down) resize() }
+  // for a page that draws in a loop of its own
+  const watch = new ResizeObserver(sized)
   watch.observe(canvas)
   resize()
   frame(20)
@@ -517,6 +529,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   let frames = 0
   renderer.setAnimationLoop((now) => {
     const start = performance.now()
+    sized()
     timer.update(now)
     const passed = THREE.MathUtils.clamp(timer.getDelta(), 0, 1 / 20)
     const delta = frozen ? 0 : passed
@@ -572,6 +585,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
       const distance = fit(), radius = refit(camera.position, controls.target, goal, was, distance)
       // OrbitControls clamps on every update. Keep the old limit until the camera has come back.
       controls.maxDistance = Math.max(16, distance, radius, moving ? controls.maxDistance : 0)
+      // The shadow of a head ends just outside its picture, so it has to grow with it. In the middle of a transition its edges would crawl.
+      if (!moving && shown !== held && (near(shown) || near(held))) reach()
     },
     reframe: () => void (fresh = true),
     dispose() {
