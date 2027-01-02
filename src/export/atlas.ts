@@ -75,11 +75,13 @@ type Fabric = Pick<Surface, 'positions' | 'normals' | 'skinIndex' | 'skinWeight'
 
 // Use the center samples to find edges. Neighbors in a uniform region
 // already represent the whole texel, so only keep sums at color changes.
-function refine(pixels: Uint32Array, width: number, edges: Int32Array) {
+// Point i of the optional corners touches texels i, i + 1 and the two below.
+function refine(pixels: Uint32Array, width: number, edges: Int32Array, corners?: Uint32Array) {
   let count = 0
   for (let i = width; i < pixels.length - width; i++) {
     const c = pixels[i]
-    if (c && (c !== pixels[i - 1] || c !== pixels[i + 1] || c !== pixels[i - width] || c !== pixels[i + width]))
+    if (c && (c !== pixels[i - 1] || c !== pixels[i + 1] || c !== pixels[i - width] || c !== pixels[i + width]
+      || corners && (c !== corners[i] || c !== corners[i - 1] || c !== corners[i - width] || c !== corners[i - width - 1])))
       edges[i] = 4 * ++count
   }
   return new Float32Array(4 * (count + 1))
@@ -144,7 +146,7 @@ function pack(patches: ReturnType<typeof charts>, density: number) {
   return { width, height, placed }
 }
 
-export async function atlas(surface: Fabric, rest: Float32Array, sample: Sample, density: number) {
+export async function atlas(surface: Fabric, rest: Float32Array, sample: Sample, density: number, thin = false) {
   const { indices: ids } = surface, patches = charts(rest, ids)
   let layout = pack(patches, density)
   // Repack before allocating the image. Rounding and row breaks can change
@@ -172,7 +174,11 @@ export async function atlas(surface: Fabric, rest: Float32Array, sample: Sample,
   const rgba = new Uint8Array(width * height * 4), pixels = new Uint32Array(rgba.buffer)
   const scratch = new Int32Array(pixels.length)
   paint(rgba, width, ids, indices, coords, sample, scratch)
-  const sums = refine(pixels, width, scratch)
+  // A line thinner than a texel can pass between two centers, so the same
+  // painting also looks at the corners, half a texel further on.
+  const corners = thin ? new Uint8Array(rgba.length) : undefined
+  if (corners) paint(corners, width, ids, indices, coords.map(v => v - 0.5), sample, scratch)
+  const sums = refine(pixels, width, scratch, corners && new Uint32Array(corners.buffer))
   paint(rgba, width, ids, indices, coords, sample, scratch, sums)
   for (let i = 0; i < scratch.length; i++) {
     const at = scratch[i]
