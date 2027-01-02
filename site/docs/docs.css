@@ -63,8 +63,10 @@ tr:has(+ .seen) td { border-bottom: 0; }
 .options :is(th, td) { padding-right: 12px; }
 .options :is(th, td):last-child { padding-right: 0; }
 .options td:nth-child(2) { min-width: 14.4em; }
-.options td[data-name='Default'] { min-width: 9.4em; }
 .options :is(th, td):nth-child(4) { min-width: 5.4em; }
+.options .rest { min-width: 9.4em; }
+/* what only a list says: the name of the column before a value, and the unit right after the numbers */
+.of, .unit { display: none; }
 th { font-weight: 650; }
 :is(th, td:first-child) > code, .short { white-space: nowrap; }
 .stack td > code:not(:has(wbr)) { white-space: nowrap; }
@@ -75,14 +77,12 @@ th { font-weight: 650; }
   .options tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; padding: 14px 0; border-bottom: 1px solid var(--line); }
   .options tr:has(+ .seen) { padding-bottom: 10px; border-bottom: 0; }
   .options tr.seen { padding-top: 0; }
-  .options td, .options td:nth-child(2), .options td:nth-child(4), .options td:nth-child(5) { min-width: 0; padding: 0; border: 0; overflow-wrap: break-word; }
+  .options td:nth-child(n) { min-width: 0; padding: 0; border: 0; overflow-wrap: break-word; }
   .options td:nth-child(n + 3) { color: var(--soft); font-size: 14px; }
   .options td:nth-child(2) { order: 1; width: 100%; }
-  /* a unit goes to the next line with its numbers, not alone */
-  .options td[data-unit]::after { content: ' ' attr(data-unit); }
-  .options td[data-unit] + td { display: none; }
-  .options :is(.list, .long, td:nth-child(5)) { order: 2; width: 100%; }
-  .options :is(.long, td:nth-child(5))::before { content: attr(data-name) ': '; }
+  .options :is(.of, .unit) { display: inline; }
+  .options td:has(> .unit) + td { display: none; }
+  .options :is(.list, .rest) { order: 2; width: 100%; }
 }
 @media (max-width: 699px) {
   th, td, td:nth-child(2) { min-width: 0; padding-right: 14px; }
@@ -91,9 +91,9 @@ th { font-weight: 650; }
   .stack :is(table, tbody) { display: block; }
   .stack thead, .stack td:empty { display: none; }
   .stack tr { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-  .stack td, .stack td:nth-child(2) { min-width: 0; padding: 0; border: 0; }
+  .stack :is(th, td):nth-child(n) { min-width: 0; padding: 0; border: 0; }
   .stack :is(td:first-child, .whole) { width: 100%; }
-  .stack td[data-name]::before { content: attr(data-name) ': '; color: var(--soft); }
+  .stack .of { display: inline; color: var(--soft); }
 }
 .after { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; max-width: 46rem; margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); }
 .after a { display: inline-flex; align-items: center; min-height: 44px; }

@@ -29,7 +29,7 @@ export function lead(to: string, from: string, lang: Lang, md = false): string {
 const size = (webp: Buffer) => [webp.readUInt16LE(26) & 0x3fff, webp.readUInt16LE(28) & 0x3fff]
 
 const plainText = (cell: string) => cell.replace(/`|\]\([^)]*\)|\[/g, '')
-/** Characters of a cell that stand beside the others of its row on a phone, behind the name of their column. */
+/** Characters up to which a value stands beside the others of their row on a phone. */
 const SHORT = 44
 /** What stands in a picture when it is not both ends of the range: said under it, one for each column. */
 const SHOWN: Record<string, string[]> = { 'skin.blood': ['0.3', '0.7'] }
@@ -63,19 +63,22 @@ export function render(file: string, lang: Lang): Page {
       },
       image: ({ href, text }) => `<img src="${/^https?:/.test(href) ? href : `/${relative(root, join(root, dirname(file), href))}`}" alt="${escape(text)}" loading="lazy" />`,
       table(token) {
-        // on a phone an option is a small block: what does not fit beside its name goes below, and what the page already said for all of them is left out
-        const wide = token.header.length === 5, kind = (text: string, i: number) => (!wide ? (i && text.length < 9 ? 'short' : '') : i === 2 && text.includes('`') ? 'list' : i === 3 && text.length > 12 ? 'long' : i === 4 && text === 'from the seed' ? 'same' : '')
-        // any other table with more in a row than a phone has room for becomes a list there too: the first cell is its title, and a short value says what it is
-        const longest = token.header.map((_, i) => Math.max(...token.rows.map((r) => plainText(r[i].text).length))), stack = !wide && (longest.length > 3 || longest.reduce((a, b) => a + b) > 105 || token.rows.some((r) => /^`[^`]{19,}`$/.test(r[0].text) || /\S{40}/.test(r[1].text)))
-        const row = (cells: typeof token.header, tag: string) => `<tr>${cells.map((c, i) => {
-          if (stack && tag === 'td') return `<td${i && plainText(c.text).length > SHORT ? ' class="whole"' : i && cells.length > 2 ? ` data-name="${escape(plainText(token.header[i].text))}"` : ''}>${this.parser.parseInline(c.tokens)}</td>`
-          const how = tag === 'td' ? kind(c.text, i) : '', before = tag === 'td' && i ? kind(cells[i - 1].text, i - 1) : ''
+        const { header, rows } = token, long = (text: string) => plainText(text).length
+        /** Options: a table of five columns where there is room for it, and below that a list. */
+        const wide = header.length === 5, longest = header.map((_, i) => Math.max(...rows.map((r) => long(r[i].text))))
+        /** Any other table with more in a row than a phone has room for is a list there too: the first cell is its title. */
+        const stack = !wide && (header.length > 3 || longest.reduce((a, b) => a + b) > 105 || rows.some((r) => /^`[^`]{19,}`$/.test(r[0].text) || /\S{40}/.test(r[1].text)))
+        /** In a list a long text has the whole width, and a short value says the name of its column. */
+        const named = (text: string, i: number) => (wide ? i === 4 : stack && header.length > 2 && i && long(text) <= SHORT) ? `<span class="of">${escape(plainText(header[i].text))}: </span>` : ''
+        const kind = (text: string, i: number) => (wide ? (i === 2 && text.includes('`') ? 'list' : i === 4 ? (text === 'from the seed' ? 'same' : 'rest') : '') : stack ? (i && long(text) > SHORT ? 'whole' : '') : i && text.length < 9 ? 'short' : '')
+        const row = (cells: typeof header) => `<tr>${cells.map((c, i) => {
+          const how = kind(c.text, i), unit = wide && cells[3].text
           // a list of values has no unit, and takes its place
-          if (before === 'list' && !c.text) return ''
+          if (i === 3 && !c.text && wide && kind(cells[2].text, 2) === 'list') return ''
           const inside = this.parser.parseInline(c.tokens), text = how === 'list' ? inside.replace(/<code>[^<]*<\/code>,/g, '<span class="short">$&</span>') : inside
-          return `<${tag}${how && ` class="${how}"`}${how === 'list' && !cells[i + 1]?.text ? ' colspan="2"' : ''}${wide && tag === 'td' && i > 2 ? ` data-name="${escape(token.header[i].text)}"` : ''}${wide && tag === 'td' && i === 2 && !how && cells[3].text && !kind(cells[3].text, 3) ? ` data-unit="${escape(cells[3].text)}"` : ''}>${text}</${tag}>`
+          return `<td${how && ` class="${how}"`}${how === 'list' && !unit ? ' colspan="2"' : ''}>${c.text && named(c.text, i)}${text}${i === 2 && unit ? `<span class="unit"> ${escape(unit)}</span>` : ''}</td>`
         }).join('')}</tr>`
-        return `<div class="table${wide ? ' options' : stack ? ' stack' : ''}" tabindex="0"><table><thead>${row(token.header, 'th')}</thead><tbody>${token.rows.map((r) => row(r, 'td') + seen(r[0].text, r[2]?.text ?? '', token.header.length)).join('')}</tbody></table></div>`
+        return `<div class="table${wide ? ' options' : stack ? ' stack' : ''}" tabindex="0"><table><thead><tr>${header.map((h) => `<th>${this.parser.parseInline(h.tokens)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => row(r) + seen(r[0].text, r[2]?.text ?? '', header.length)).join('')}</tbody></table></div>`
       },
     },
   })
@@ -85,7 +88,7 @@ export function render(file: string, lang: Lang): Page {
   for (const piece of pieces) {
     const id = piece.match(/^<h[1-6] id="([^"]*)"/)?.[1]
     if (id === undefined) continue
-    const plain = piece.replace(/<button[^]*?<\/button>/g, '').replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+    const plain = piece.replace(/<button[^]*?<\/button>|<span class="(of|unit)">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
     words.push({ id, text: parts.find((p) => p.id === id)!.text.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&'), body: plain.slice(0, 1200) })
   }
   const first = text.split('\n').find((l) => l && !/^[#!<`|-]/.test(l)) ?? ''
