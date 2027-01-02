@@ -58,8 +58,8 @@ try {
       await page.screenshot({ path: `out/pr/bar-${width}-${lang}.png`, clip: { x: 0, y: 0, width, height: 105 } })
     }
     await ready()
-    // The whole of a name can be read beside the buttons.
-    const field = page.locator('.name'), usual = ['Ana', 'Maria Fernanda', 'Maria Aparecida', 'Maria Aparecida dos Santos Albuquerque', 'Wilhelmina-Magdalena von Württemberg-Ott']
+    // The whole of a name can be read beside the buttons. What three lines of the smallest letters do not hold ends in three dots.
+    const field = page.locator('.name'), usual = ['Ana', 'Maria Fernanda', 'Maria Aparecida', 'Maria Aparecida dos Santos Albuquerque', 'Wilhelmina-Magdalena von Württemberg-Ott'], most = ['Maria Aparecida dos Santos Albuquerque Z', 'W'.repeat(40), '山田花子'.repeat(9) + '山田', '😀'.repeat(40)]
     /** The first and the last row with light letters in it, in a picture of the field. */
     const ink = async () => page.evaluate(async (data) => {
       const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob()), c = new OffscreenCanvas(image.width, image.height).getContext('2d')!
@@ -71,19 +71,21 @@ try {
     }, (await field.screenshot({ caret: 'hide' })).toString('base64'))
     for (const lang of ['pt', 'en']) {
       if (await page.locator('html').getAttribute('lang') !== (lang === 'pt' ? 'pt-BR' : 'en')) await page.locator('nav button').tap()
-      for (const width of [320, 360, 390, 760, 1440]) for (const name of usual) {
-        await page.setViewportSize({ width, height: width > 600 ? 900 : 844 })
+      for (const width of [285, 320, 360, 390, 700, 760, 1440]) for (const name of [...usual, ...most]) {
+        await page.setViewportSize({ width: Math.max(320, width), height: width > 600 ? 900 : 844 })
+        // the site is never as narrow as the builder can be in somebody's own page
+        await field.evaluate((node, width) => { (node.getRootNode() as ShadowRoot).host.parentElement!.style.width = width < 320 ? width + 'px' : '' }, width)
         await field.fill(name)
         await field.press('Enter')
         const seen = await field.evaluate((node) => {
           const field = node as HTMLInputElement, bar = field.closest('.bar')!, { height, right, top } = field.getBoundingClientRect(), lines = !!field.closest('.lines'), text = field.parentElement!.querySelector<HTMLElement>('.whole span')!, style = getComputedStyle(lines ? text : field), box = text.getBoundingClientRect()
           return {
-            name: field.value, lines: lines ? Math.round(box.height / parseFloat(style.lineHeight)) : 1, size: parseFloat(style.fontSize), height,
-            cut: lines ? text.scrollHeight > text.clientHeight + 1 : field.scrollWidth > field.clientWidth,
+            name: field.value, builder: (field.getRootNode() as ShadowRoot).host.clientWidth, lines: lines ? Math.round(box.height / parseFloat(style.lineHeight)) : 1, size: parseFloat(style.fontSize), height,
+            cut: lines ? text.scrollHeight > text.clientHeight + 1 : field.scrollWidth > field.clientWidth, dots: lines ? style.webkitLineClamp !== 'none' : style.textOverflow === 'ellipsis',
             middle: lines ? Math.abs((box.top + box.bottom) / 2 - top - height / 2) : 0, room: bar.querySelector('button')!.getBoundingClientRect().left - right, wide: bar.scrollWidth - bar.clientWidth,
           }
         })
-        assert.ok(seen.name === name && !seen.cut && seen.middle <= 1 && seen.height === 44 && seen.room >= 0 && seen.wide <= 0, JSON.stringify({ width, lang, ...seen }))
+        assert.ok(seen.name === name && seen.builder === width && (seen.cut ? seen.dots && (most.includes(name) || (name.length > 30 && (width === 285 || width === 700))) && seen.lines === 3 && seen.size === 11 : true) && seen.middle <= 1 && seen.height === 44 && seen.room >= 0 && seen.wide <= 0, JSON.stringify({ width, lang, ...seen }))
         // a name of one line stays where it is under the finger, and grows to 16 px if it was smaller
         if (seen.lines === 1) {
           const before = await ink()
@@ -95,7 +97,7 @@ try {
           await field.press('Enter')
         }
         observations.push({ width, lang, ...seen })
-        if (lang === 'pt') await page.screenshot({ path: `out/pr/name-${width}-${usual.indexOf(name)}.png`, clip: { x: 0, y: 0, width, height: 120 } })
+        if (lang === 'pt') await page.screenshot({ path: `out/pr/name-${width}-${[...usual, ...most].indexOf(name)}.png`, clip: { x: 0, y: 0, width, height: 120 } })
       }
     }
     // the keyboard takes the whole name, and a finger one place of it

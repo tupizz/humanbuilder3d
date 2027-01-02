@@ -53,12 +53,12 @@ button:enabled:active { transform: scale(.96) }
 .identity { display: flex; flex: 1; min-width: 44px; gap: 4px; align-items: center }
 .identity svg { width: 16px; height: 16px; color: #d8d1c7 }
 .called { position: relative; flex: 1; min-width: 0; font-weight: 650; letter-spacing: -.4px }
-.name { display: block; width: 100%; background: transparent; font-size: max(16px,var(--size,17px)); font-weight: inherit; letter-spacing: inherit; padding: 0 3px }
+.name { display: block; width: 100%; background: transparent; font-size: max(16px,var(--size,17px)); font-weight: inherit; letter-spacing: inherit; padding: 0 3px; text-overflow: ellipsis }
 .name::placeholder { opacity: 1; color: #f5f2ec }
 .name:focus { background: #fff1 }
 .name::selection { background: var(--paper); color: var(--ink) }
 .whole { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 4px 0 3px; visibility: hidden; pointer-events: none }
-.whole span { max-height: calc(var(--lines,1)*var(--size,17px)*1.2); overflow: hidden; font-size: var(--size,17px); line-height: 1.2; overflow-wrap: anywhere; white-space: pre-wrap }
+.whole span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines,1); overflow: hidden; font-size: var(--size,17px); line-height: 1.2; overflow-wrap: anywhere; white-space: pre-wrap }
 .lines .name:not(:focus) { color: transparent }
 .lines .name:not(:focus) + .whole { visibility: visible }
 .long .file span, .long .identity svg { display: none }

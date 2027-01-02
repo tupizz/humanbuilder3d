@@ -26,6 +26,7 @@ export function nameField(bar: HTMLElement) {
     if (!field.clientWidth || fits(LOOKS[0])) return
     // the pencil and the word beside the folder give their room to the name
     bar.classList.add('long')
+    // what the last of them does not hold ends in three dots
     const look = LOOKS.find(fits) ?? LOOKS.at(-1)!
     box.classList.toggle('lines', look[0] > 1)
   }
