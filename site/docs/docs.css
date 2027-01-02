@@ -87,11 +87,11 @@ th { font-weight: 650; }
   th, td, td:nth-child(2) { min-width: 0; padding-right: 14px; }
   th:last-child, td:last-child { padding-right: 0; }
   .stack td > code:not(:has(wbr)) { white-space: normal; }
-  .stack :is(table, tbody) { display: block; }
-  .stack thead, .stack td:empty { display: none; }
+  .stack :is(table, thead, tbody) { display: block; }
+  .stack:not(.pair) thead, .stack td:empty { display: none; }
   .stack tr { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 14px 0; border-bottom: 1px solid var(--line); }
   .stack :is(th, td):nth-child(n) { min-width: 0; padding: 0; border: 0; }
-  .stack :is(td:first-child, .whole) { width: 100%; }
+  .stack :is(td:first-child, .whole), .pair :is(th, td) { width: 100%; }
   .stack .of { display: inline; color: var(--soft); }
 }
 .after { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; max-width: 46rem; margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); }

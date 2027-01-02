@@ -2,7 +2,7 @@
  * node site/fits.ts [<folder for photos>] [docs|wait ...] : looks at the built site, in dist or in the folder DIST.
  * `wait` compares the drawing of the wait with the person who comes, on the start and in the demo, and says what to run when they are no longer the same. SOFT=1 does it without a graphics card.
  * `docs` opens every page of the built documentation, in both languages, on a phone 375 and 390 wide and on desks from 1280 to 1920, one of them 1440 less a scrollbar.
- * Fails when a page or a table is wider than its screen, when a cell is cut or a word is broken in two, when a range stands on two lines, when the options are a list where their table has room, when a unit is read twice or not at all, when a row is much taller than what it says,
+ * Fails when a page or a table is wider than its screen, when a cell is cut or a word is broken in two, when a range stands on two lines, when the options are a list where their table has room, when a unit is read twice or not at all, when a list of two columns hides their names, when a row is much taller than what it says,
  * or when the pictures of the options differ in width, leave an empty hole until they arrive, or never arrive.
  */
 import { mkdirSync } from 'node:fs'
@@ -36,6 +36,7 @@ try {
         const all = [...document.querySelectorAll('table')]
         for (const table of all) {
           const holder = table.parentElement!, shown = (e: Element) => e.checkVisibility(), list = getComputedStyle(table).display === 'block', first = table.querySelector('th')!
+          if (list && first.parentElement!.children.length === 2 && !shown(first)) found.push(`a list without the names of its columns: ${said(table)}`)
           for (const row of table.querySelectorAll('.options tbody tr')) {
             const unit = row.querySelector('.unit')
             if (unit && shown(unit) === shown(unit.parentElement!.nextElementSibling!)) found.push(`a unit ${shown(unit) ? 'twice' : 'nowhere'}: ${said(row)}`)

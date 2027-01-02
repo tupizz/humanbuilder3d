@@ -81,7 +81,7 @@ export function render(file: string, lang: Lang): Page {
           const inside = this.parser.parseInline(c.tokens), text = how === 'list' ? inside.replace(/<code>[^<]*<\/code>,/g, '<span class="short">$&</span>') : inside
           return `<td${how && ` class="${how}"`}${how === 'list' && !unit ? ' colspan="2"' : ''}>${c.text && named(i)}${text}${i === 2 && unit ? `<span class="unit"> ${escape(unit)}</span>` : ''}</td>`
         }).join('')}</tr>`
-        return `<div class="table${wide ? ' options' : stack ? ' stack' : ''}" tabindex="0"><table><thead><tr>${header.map((h) => `<th>${this.parser.parseInline(h.tokens)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => row(r) + seen(r[0].text, r[2]?.text ?? '', header.length)).join('')}</tbody></table></div>`
+        return `<div class="table${wide ? ' options' : stack ? ` stack${header.length === 2 ? ' pair' : ''}` : ''}" tabindex="0"><table><thead><tr>${header.map((h) => `<th>${this.parser.parseInline(h.tokens)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => row(r) + seen(r[0].text, r[2]?.text ?? '', header.length)).join('')}</tbody></table></div>`
       },
     },
   })
