@@ -42,7 +42,7 @@ export function hairControls({ store, panel }: Pick<Parameters<View['mount']>[0]
   const add = (label: string, change: (value: string, hair: Person['hair']) => Person['hair']) => {
     const select = document.createElement('select')
     select.setAttribute('aria-label', say(label))
-    select.style.cssText = 'flex:1;min-width:0;min-height:40px;font:inherit;border-radius:8px;padding:0 6px'
+    select.style.cssText = 'flex:1;min-width:0;min-height:44px;font:inherit;border-radius:8px;padding:0 6px'
     select.addEventListener('change', () => store.set({ hair: change(select.value, store.get().hair) }))
     row.append(select)
     return select
