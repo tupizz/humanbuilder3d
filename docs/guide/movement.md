@@ -152,7 +152,8 @@ console.log(ana.at, ana.facing, ana.speed, ana.doing)
 ```
 
 Do not read `ana.object.position`: it stays at the place where she was put, while the body walks away from it.
-To hang a label on her or follow her with the camera, copy `ana.at` in every picture.
+To hang a label on her or follow her with the camera, copy `ana.center` in every picture: it is where the body in that picture is.
+`ana.at` is where she is now, up to a sixtieth of a second ahead of the picture, and a camera that copies it makes a runner shake.
 
 ## Pick up, carry and put down
 

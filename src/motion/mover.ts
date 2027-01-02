@@ -372,7 +372,7 @@ export class Mover {
       case 'walk':
       case 'run': {
         this.goal.run = c.action === 'run'
-        const usual = c.action === 'run' ? 2.9 * Math.sqrt(t.leg / 0.87) * t.agility : t.comfortable
+        const usual = c.action === 'run' ? t.running : t.comfortable
         this.goal.speed = c.speed ?? usual
         if (c.heading !== undefined) this.goal.heading = c.heading
         break

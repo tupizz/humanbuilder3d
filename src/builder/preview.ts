@@ -51,6 +51,8 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     if (who.seed !== seed) portrait = framing(current.move, who)
     seed = who.seed
     if (close(part)) {
+      // A hidden page has no proportions to fit a head in. The observer comes back here when it is shown again.
+      if (!canvas.clientWidth || !canvas.clientHeight) return
       const wide = part === 'hair', aspect = canvas.clientWidth / canvas.clientHeight
       const height = Math.max(wide ? 0.56 : 0.4, (wide ? 0.48 : 0.32) / aspect)
       const at = [0, h - (wide ? 0.1 : 0.13), 0.035] as const

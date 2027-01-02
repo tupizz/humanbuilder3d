@@ -4,6 +4,7 @@ import { diffuseColor, Fn, float, If, instanceIndex, Loop, max, min, mix, positi
 import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, mirrored, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
 import { refit } from './refit.ts'
 import { pixelsPerMeter } from './seen.ts'
+import { distanceTo, lensOf, standAt } from './viewpoint.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -413,9 +414,6 @@ function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots,
   }
 }
 
-type Framing = 'face' | 'person' | 'group'
-const framingOf = (height: number): Framing => (height < 0.8 ? 'face' : height < 2.7 ? 'person' : 'group')
-
 export async function createStage(canvas: HTMLCanvasElement, options: StageOptions = {}): Promise<Stage> {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: options.forceWebGL })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -458,9 +456,9 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   const goal = new THREE.Vector3(0, 0.9, 0), step = new THREE.Vector3()
   // The minimum width defaults to a standing portrait. Neither the aspect nor the width changes the lens.
   let width = shown * 0.5, covered = 0, topped = 0, free = 1
-  const fit = () => Math.max(shown / free, width / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
+  const fit = () => distanceTo(shown / free, width, camera)
   const frame = (azimuth: number) => {
-    const kind = framingOf(shown), a = azimuth * RAD
+    const kind = lensOf(shown)
     camera.fov = LENS[kind]
     camera.updateProjectionMatrix()
     // head and shoulders need more than a head
@@ -468,7 +466,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     const distance = fit()
     controls.maxDistance = Math.max(16, distance)
     controls.target.copy(goal)
-    camera.position.set(goal.x + Math.sin(a) * distance, goal.y + distance * 0.07, goal.z + Math.cos(a) * distance)
+    standAt(camera.position, goal, azimuth * RAD, distance)
     controls.update()
     face()
   }

@@ -13,6 +13,7 @@ import { measure } from '../../src/person/measure.ts'
 import { solve } from '../../src/person/solve.ts'
 import { targets } from '../../src/person/targets.ts'
 import { LENS } from '../../src/render/light.ts'
+import { distanceTo, lensOf, standAt } from '../../src/render/viewpoint.ts'
 
 const people = CAST.map(({ id, character }) => [id, personOf(character)] as const)
 people.push(['the first of them pulled to 1.92 m', changePerson(people[0][1], { height: 1.92 })], ['the heaviest', changePerson(people[6][1], { weight: Math.floor(weightLimits(people[6][1])[1]) })])
@@ -21,10 +22,9 @@ const figureOf = (person: (typeof people)[0][1]) => ({ height: person.height, gi
 const place = (wide: number, high: number) => ({ wide, tall: Math.round(Math.min(high - Math.min(148, Math.max(88, high * 0.14)), 2 * wide)), covered: wide < 700 ? 232 : 116 })
 
 function seen({ wide, tall }: ReturnType<typeof place>, { at: [x, y, z], shows, width = shows / 2 }: ReturnType<typeof portrait>, degrees = FRAME.side) {
-  const camera = new PerspectiveCamera(shows < 2.7 ? LENS.person : LENS.group, wide / tall, 0.05, 60), side = degrees * Math.PI / 180
-  const far = Math.max(shows, width / camera.aspect) / (2 * Math.tan(camera.fov * Math.PI / 360))
-  camera.position.set(x + Math.sin(side) * far, y + 0.07 * far, z + Math.cos(side) * far)
-  camera.lookAt(x, y, z)
+  const camera = new PerspectiveCamera(LENS[lensOf(shows)], wide / tall, 0.05, 60), target = new Vector3(x, y, z)
+  standAt(camera.position, target, degrees * Math.PI / 180, distanceTo(shows, width, camera))
+  camera.lookAt(target)
   camera.updateMatrixWorld()
   return camera
 }

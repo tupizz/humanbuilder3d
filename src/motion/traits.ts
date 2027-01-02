@@ -10,6 +10,8 @@ export interface Traits {
   leg: number
   /** speed the person picks, and the share of a young adult's step */
   comfortable: number
+  /** speed of a run when nobody says how fast */
+  running: number
   stepScale: number
   /** added to the share of the stride spent on the floor */
   stanceExtra: number
@@ -54,11 +56,12 @@ export function traits(person: Person, m: Measures): Traits {
   const older = clamp((age - 55) / 30, 0, 1)
   const heavy = clamp(m.bmi - 25, 0, 20)
   const strong = clamp((person.muscle - mix(16.2, 19.8, person.sex)) / 4, -1, 1)
-  const leg = m.joints.hip[1]
+  const leg = m.joints.hip[1], agility = (1 - 0.35 * older) * (1 - 0.012 * heavy) * (1 + 0.1 * strong)
   return {
     leg,
     // Froude number of a comfortable walk; old adults about 14 % slower (PMC10828227), obese 11 % (PMC8434679)
     comfortable: 0.43 * Math.sqrt(9.81 * leg) * byAge(age, [[55, 1], [65, 0.95], [82, 0.83]]) * (1 - 0.006 * Math.max(0, m.bmi - 22)),
+    running: 2.9 * Math.sqrt(leg / 0.87) * agility,
     // stride over height 1.44 to 1.28 with age (PMC10828227), 11 % shorter at BMI 40 (PMC8434679)
     stepScale: byAge(age, [[55, 1], [74, 0.95], [83, 0.89]]) * (1 - 0.005 * Math.max(0, m.bmi - 22)),
     // stance 59.2 to 61.9 % from BMI 22 to 40 (PMC8434679); 63 to 65 % from 70 to 85 (PMC3104090)
@@ -82,6 +85,6 @@ export function traits(person: Person, m: Measures): Traits {
     standKnee: 2.5,
     softKnee: 3 + 5 * older + 0.12 * heavy,
     dorsi: 36 - 9 * older - 0.45 * heavy,
-    agility: (1 - 0.35 * older) * (1 - 0.012 * heavy) * (1 + 0.1 * strong),
+    agility,
   }
 }
