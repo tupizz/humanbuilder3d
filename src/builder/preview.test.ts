@@ -100,6 +100,15 @@ test.each(['face', 'hair', 'mood'] as const)('a window that takes another shape 
   view.dispose()
 })
 
+// A head needs 0.4 m from top to bottom and 0.32 m from side to side, and with the hair 0.56 and 0.48 m.
+test.each([['face', 0.4, 0.32], ['hair', 0.56, 0.48], ['mood', 0.4, 0.32]] as const)('%s is as large as the window has room for, in the narrowest too', async (part, tall, wide) => {
+  for (const [width, height] of [[1400, 787], [466, 322], [390, 417], [500, 1000], [382, 787], [390, 956], [300, 1200]]) {
+    const { view, far } = await visited(part, createCharacter({ person: { seed: 7, height: 1.6 } }), width, height)
+    expect(far(), `${width} x ${height}`).toBeCloseTo(0.8 * shows(Math.max(tall, wide * height / width)), 3)
+    view.dispose()
+  }
+})
+
 test.each([[true, 800, 600], [false, 800, 600], [true, 600, 800]])('another tab while the page hides the builder is in the first picture after it (the browser tells: %s, %i x %i)', async (tell, width, height) => {
   const person = createCharacter({ person: { seed: 7, height: 1.6 } })
   for (const [from, to, tall, wide, below] of [['body', 'face', 0.4, 0.32, 0.13], ['face', 'hair', 0.56, 0.48, 0.1], ['move', 'mood', 0.4, 0.32, 0.13]] as const) {

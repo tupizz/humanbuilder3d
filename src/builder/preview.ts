@@ -53,11 +53,11 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     if (close(part)) {
       // The stage keeps its last proportions while a page hides the canvas, so the camera is in place when it is shown again.
       aspect = studio.camera.aspect
-      const wide = part === 'hair'
-      const height = Math.max(wide ? 0.56 : 0.4, (wide ? 0.48 : 0.32) / aspect)
-      const at = [0, h - (wide ? 0.1 : 0.13), 0.035] as const
-      if (cut) studio.look(at, height, wide ? 24 : 3)
-      else studio.follow(at, height)
+      const hair = part === 'hair', wide = hair ? 0.48 : 0.32
+      const tall = Math.max(hair ? 0.56 : 0.4, wide / aspect)
+      const at = [0, h - (hair ? 0.1 : 0.13), 0.035] as const
+      if (cut) studio.look(at, tall, hair ? 24 : 3, wide)
+      else studio.follow(at, tall, wide)
     } else {
       const { x, y, z, wide, tall } = portrait.frame
       const at = [h * x, h * y, h * z] as const
