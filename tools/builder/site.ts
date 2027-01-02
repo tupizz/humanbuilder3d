@@ -58,27 +58,59 @@ try {
       await page.screenshot({ path: `out/pr/bar-${width}-${lang}.png`, clip: { x: 0, y: 0, width, height: 105 } })
     }
     await ready()
-    // the whole of a name can be read beside the buttons, up to the longest that a character may have
+    // The whole of a name can be read beside the buttons.
+    const field = page.locator('.name'), usual = ['Ana', 'Maria Fernanda', 'Maria Aparecida', 'Maria Aparecida dos Santos Albuquerque', 'Wilhelmina-Magdalena von Württemberg-Ott']
+    /** The first and the last row with light letters in it, in a picture of the field. */
+    const ink = async () => page.evaluate(async (data) => {
+      const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob()), c = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+      c.drawImage(image, 0, 0)
+      const { data: p, width } = c.getImageData(0, 0, image.width, image.height), rows: number[] = []
+      // the outline of whoever is in the field stands at its edges and is round at the corners
+      for (let y = 4; y < image.height - 4; y++) for (let x = 14, n = 0; x < width - 14; x++) if (p[(y * width + x) * 4 + 1] > 190 && ++n > 2) { rows.push(y); break }
+      return [rows[0], rows.at(-1)!]
+    }, (await field.screenshot({ caret: 'hide' })).toString('base64'))
     for (const lang of ['pt', 'en']) {
       if (await page.locator('html').getAttribute('lang') !== (lang === 'pt' ? 'pt-BR' : 'en')) await page.locator('nav button').tap()
-      for (const width of [320, 360, 390, 760, 1440]) for (const name of ['Ana', 'Maria Fernanda', 'Maria Aparecida dos Santos Albuquerque', 'Wilhelmina-Magdalena von Württemberg-Ott']) {
-        await page.setViewportSize({ width, height: width > 700 ? 900 : 844 })
-        await page.locator('.name').fill(name)
-        await page.locator('.name').press('Enter')
-        const seen = await page.locator('.name').evaluate((node) => {
-          const field = node as HTMLTextAreaElement, bar = field.closest('.bar')!, { height, right } = field.getBoundingClientRect()
-          const style = getComputedStyle(field), lines = Number(style.getPropertyValue('--lines')), size = parseFloat(style.fontSize), hidden = field.scrollHeight - field.clientHeight
-          // the letters alone: with fewer lines than the field counts on, they would stand above the middle of the bar
-          field.style.cssText += ';height: 0; min-height: 0; padding-block: 0'
-          const written = Math.round(field.scrollHeight / (size * 1.2))
-          for (const key of ['height', 'min-height', 'padding-block']) field.style.removeProperty(key)
-          return { name: field.value, hidden, height, room: bar.querySelector('button')!.getBoundingClientRect().left - right, wide: bar.scrollWidth - bar.clientWidth, size, lines, written }
+      for (const width of [320, 360, 390, 760, 1440]) for (const name of usual) {
+        await page.setViewportSize({ width, height: width > 600 ? 900 : 844 })
+        await field.fill(name)
+        await field.press('Enter')
+        const seen = await field.evaluate((node) => {
+          const field = node as HTMLInputElement, bar = field.closest('.bar')!, { height, right, top } = field.getBoundingClientRect(), lines = !!field.closest('.lines'), text = field.parentElement!.querySelector<HTMLElement>('.whole span')!, style = getComputedStyle(lines ? text : field), box = text.getBoundingClientRect()
+          return {
+            name: field.value, lines: lines ? Math.round(box.height / parseFloat(style.lineHeight)) : 1, size: parseFloat(style.fontSize), height,
+            cut: lines ? text.scrollHeight > text.clientHeight + 1 : field.scrollWidth > field.clientWidth,
+            middle: lines ? Math.abs((box.top + box.bottom) / 2 - top - height / 2) : 0, room: bar.querySelector('button')!.getBoundingClientRect().left - right, wide: bar.scrollWidth - bar.clientWidth,
+          }
         })
-        assert.ok(seen.name === name && seen.hidden <= 1 && seen.height === 44 && seen.room >= 0 && seen.wide <= 0 && seen.lines === seen.written, JSON.stringify({ width, lang, ...seen }))
+        assert.ok(seen.name === name && !seen.cut && seen.middle <= 1 && seen.height === 44 && seen.room >= 0 && seen.wide <= 0, JSON.stringify({ width, lang, ...seen }))
+        // a name of one line stays where it is under the finger, and grows to 16 px if it was smaller
+        if (seen.lines === 1) {
+          const before = await ink()
+          // three taps in the same place within half a second take the whole text
+          await page.waitForTimeout(600)
+          await field.tap()
+          const after = await ink()
+          assert.ok(before.every((y, i) => Math.abs(y - after[i]) <= (seen.size < 16 ? 2 : 1)), JSON.stringify({ width, lang, name, before, after }))
+          await field.press('Enter')
+        }
         observations.push({ width, lang, ...seen })
-        await page.screenshot({ path: `out/pr/name-${width}-${lang}-${name.length}.png`, clip: { x: 0, y: 0, width, height: 120 } })
+        if (lang === 'pt') await page.screenshot({ path: `out/pr/name-${width}-${usual.indexOf(name)}.png`, clip: { x: 0, y: 0, width, height: 120 } })
       }
     }
+    // the keyboard takes the whole name, and a finger one place of it
+    await page.setViewportSize(viewport)
+    await field.fill('Ana Lima')
+    await field.press('Enter')
+    await page.locator('nav button').focus()
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('Bia')
+    assert.equal(await field.inputValue(), 'Bia')
+    await page.waitForTimeout(600)
+    await field.fill('Ana Lima')
+    await field.press('Enter')
+    await field.tap({ position: { x: 20, y: 22 } })
+    assert.ok(await field.evaluate((node) => (node as HTMLInputElement).selectionStart === (node as HTMLInputElement).selectionEnd), 'a tap took the whole name')
     await page.setViewportSize(viewport)
     await page.locator('nav button').tap()
     await page.locator('.name').fill('Luz')

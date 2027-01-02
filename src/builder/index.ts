@@ -108,7 +108,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   name.placeholder = say('Name')
   name.setAttribute('aria-label', say('Name'))
   const rename = () => {
-    name.value = current().name ?? ''
+    called.put(current().name ?? '')
     called.fit()
   }
   const undo = button('Undo', () => step(false), 'undo', false)
@@ -121,7 +121,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   root.append(header, stage, sheet)
   const actions = files(root, editor, { current, say, open, key: options.storageKey ?? 'humanbuilder3d:character' })
   const label = element('label', 'identity')
-  label.append(icon('edit'), name)
+  label.append(icon('edit'), called.box)
   header.append(label, undo, redo, all, actions.trigger)
   shadow.append(element('style', '', style), root)
   parent.append(host)
@@ -216,11 +216,8 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
     publish(before)
   }
   name.oninput = () => {
-    // a name is one line, however it was pasted
-    if (/[\r\n]/.test(name.value)) name.value = name.value.replace(/\s*[\r\n]+\s*/g, ' ')
-    if ([...name.value].length > catalog.nameLength) name.value = [...name.value].slice(0, catalog.nameLength).join('')
-    if (!set({ ...current(), name: name.value.trim() ? name.value : undefined }, 'name')) name.value = current().name ?? ''
-    called.fit()
+    if ([...name.value].length > catalog.nameLength) called.put([...name.value].slice(0, catalog.nameLength).join(''))
+    if (!set({ ...current(), name: name.value.trim() ? name.value : undefined }, 'name')) called.put(current().name ?? '')
   }
   name.onblur = () => { end(); rename() }
   root.onkeydown = (event) => {

@@ -1,32 +1,44 @@
 import { element } from './elements.ts'
 
-/** Lines of a name and the pixels of its letters, from the first choice to the last. All of them fit in the height of a button. */
-const LOOKS = [[1, 17], [1, 15], [2, 15], [2, 13], [2, 12], [3, 12], [3, 11]] as const
+/** Lines of a name and the pixels of its letters, from the first choice to the last. All of them fit in the height of a button. Letters under 16 px are only read: a phone goes nearer to a field that has them, and does not come back. */
+const LOOKS = [[1, 17], [1, 16], [2, 15], [2, 13], [3, 12], [3, 11]] as const
 
-/** The name of the character. A long one goes on in the next line, so that all of it is read beside the buttons. */
+/** The name of the character: a field of one line, and over it, while nobody writes, the whole of a name that is longer than the field. */
 export function nameField(bar: HTMLElement) {
-  const field = element('textarea', 'name')
-  field.rows = 1
+  const box = element('span', 'called'), field = element('input', 'name'), whole = element('span', 'whole'), text = element('span')
   field.autocomplete = 'off'
-  field.spellcheck = false
+  whole.setAttribute('aria-hidden', 'true')
+  whole.append(text)
+  box.append(field, whole)
+  let writing = false
   const fits = ([lines, size]: (typeof LOOKS)[number]) => {
-    field.style.setProperty('--lines', String(lines))
-    field.style.setProperty('--size', `${size}px`)
-    return field.scrollHeight <= field.clientHeight + 1
+    box.style.setProperty('--lines', String(lines))
+    box.style.setProperty('--size', `${size}px`)
+    return text.scrollHeight <= text.clientHeight + 1
   }
-  /** Call it when the name or what stands beside it has changed. */
+  /** Call it when the name or what stands beside it has changed. Nothing moves under somebody who writes. */
   const fit = () => {
+    if (writing) return
     bar.classList.remove('long')
+    box.classList.remove('lines')
+    text.textContent = field.value
     // nothing has a size while the page hides the builder
     if (!field.clientWidth || fits(LOOKS[0])) return
     // the pencil and the word beside the folder give their room to the name
     bar.classList.add('long')
-    LOOKS.some(fits)
+    const look = LOOKS.find(fits) ?? LOOKS.at(-1)!
+    box.classList.toggle('lines', look[0] > 1)
   }
-  // `:focus` is still true while `blur` is told, and the name is measured then
-  field.addEventListener('focus', () => bar.classList.add('writing'))
-  field.addEventListener('blur', () => bar.classList.remove('writing'))
+  /** Puts other letters in the field without moving the cursor of whoever writes. */
+  const put = (value: string) => {
+    if (field.value === value) return
+    const at = writing ? field.selectionStart : null
+    field.value = value
+    if (at !== null) field.setSelectionRange(at, at)
+  }
+  field.addEventListener('focus', () => { writing = true })
+  field.addEventListener('blur', () => { writing = false })
   const sized = new ResizeObserver(fit)
   sized.observe(bar)
-  return { field, fit, dispose: () => sized.disconnect() }
+  return { box, field, fit, put, dispose: () => sized.disconnect() }
 }
