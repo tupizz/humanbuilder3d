@@ -29,7 +29,7 @@ export function lead(to: string, from: string, lang: Lang, md = false): string {
 const size = (webp: Buffer) => [webp.readUInt16LE(26) & 0x3fff, webp.readUInt16LE(28) & 0x3fff]
 
 const plainText = (cell: string) => cell.replace(/`|\]\([^)]*\)|\[/g, '')
-/** Characters up to which a value stands beside the others of their row on a phone. */
+/** Characters up to which the values of a column stand beside the others of their row on a phone. */
 const SHORT = 44
 /** What stands in a picture when it is not both ends of the range: said under it, one for each column. */
 const SHOWN: Record<string, string[]> = { 'skin.blood': ['0.3', '0.7'] }
@@ -70,15 +70,16 @@ export function render(file: string, lang: Lang): Page {
         const wide = header.length === 5, longest = header.map((_, i) => Math.max(...rows.map((r) => long(r[i].text))))
         /** Any other table with more in a row than a phone has room for is a list there too: the first cell is its title. */
         const stack = !wide && (header.length > 3 || (header.length > 2 && Math.max(...longest) > SHORT) || longest.reduce((a, b) => a + b) > 105 || rows.some((r) => /^`[^`]{19,}`$/.test(r[0].text) || /\S{40}/.test(r[1].text)))
-        /** In a list a long text has the whole width, and a short value says the name of its column. */
-        const named = (text: string, i: number) => (wide ? i === 4 : stack && header.length > 2 && i && long(text) <= SHORT) ? `<span class="of">${escape(plainText(header[i].text))}: </span>` : ''
-        const kind = (text: string, i: number) => (wide ? (i === 2 && text.includes('`') ? 'list' : i === 4 ? (text === 'from the seed' ? 'same' : 'rest') : '') : stack ? (i && long(text) > SHORT ? 'whole' : '') : i && text.length < 9 ? 'short' : '')
+        /** In a list a column of sentences explains itself and has the whole width; any other says its name before each value. */
+        const told = header.map((_, i) => longest[i] > SHORT || rows.some((r) => r[i].text.endsWith('.')))
+        const named = (i: number) => (wide ? i === 4 : stack && header.length > 2 && i && !told[i]) ? `<span class="of">${escape(plainText(header[i].text))}: </span>` : ''
+        const kind = (text: string, i: number) => (wide ? (i === 2 && text.includes('`') ? 'list' : i === 4 ? (text === 'from the seed' ? 'same' : 'rest') : '') : stack ? (i && told[i] ? 'whole' : '') : i && text.length < 9 ? 'short' : '')
         const row = (cells: typeof header) => `<tr>${cells.map((c, i) => {
           const how = kind(c.text, i), unit = wide && cells[3].text
           // a list of values has no unit, and takes its place
           if (i === 3 && !c.text && wide && kind(cells[2].text, 2) === 'list') return ''
           const inside = this.parser.parseInline(c.tokens), text = how === 'list' ? inside.replace(/<code>[^<]*<\/code>,/g, '<span class="short">$&</span>') : inside
-          return `<td${how && ` class="${how}"`}${how === 'list' && !unit ? ' colspan="2"' : ''}>${c.text && named(c.text, i)}${text}${i === 2 && unit ? `<span class="unit"> ${escape(unit)}</span>` : ''}</td>`
+          return `<td${how && ` class="${how}"`}${how === 'list' && !unit ? ' colspan="2"' : ''}>${c.text && named(i)}${text}${i === 2 && unit ? `<span class="unit"> ${escape(unit)}</span>` : ''}</td>`
         }).join('')}</tr>`
         return `<div class="table${wide ? ' options' : stack ? ' stack' : ''}" tabindex="0"><table><thead><tr>${header.map((h) => `<th>${this.parser.parseInline(h.tokens)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => row(r) + seen(r[0].text, r[2]?.text ?? '', header.length)).join('')}</tbody></table></div>`
       },
