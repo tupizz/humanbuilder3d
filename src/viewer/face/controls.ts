@@ -1,5 +1,6 @@
 // The controls of a face: eight sliders and the button.
 import type { Person } from '../../person/person.ts'
+import { traitRange, type FaceTrait } from '../../person/traits.ts'
 import type { MoodName } from '../../head/moods.ts'
 import { choices, slider } from '../shell/controls.ts'
 import { say } from '../shell/language.ts'
@@ -40,11 +41,10 @@ export function faceControls({ store, panel, feel }: Pick<Parameters<View['mount
   const person = store.get()
   const share = (label: string, value: number, min: number, max: number, input: (v: number) => void, show: (v: number) => string) =>
     slider(panel, { label, min, max, step: 0.01, value, input, show })
-  const faceSlider = (label: string, name: string) =>
-    slider(panel, {
-      label, min: -2.5, max: 2.5, step: 0.1, value: person.face[name] ?? 0, show: silent,
-      input: (v) => store.set({ face: { ...store.get().face, [name]: v } }),
-    })
+  const faceSlider = (label: string, name: FaceTrait) => {
+    const [min, max] = traitRange('face', name)
+    return slider(panel, { label, min, max, step: 0.01, value: person.traits?.face[name] ?? 0, show: silent, input: (v) => store.shape({ face: { [name]: v } }) })
+  }
   const sliders = {
     melanin: share('Pele', person.skin.melanin, 0, 1, (v) => store.set({ skin: { melanin: v } }), silent),
     sex: share('Sexo', person.sex, 0, 1, (v) => store.set({ sex: v }), (v) => say(v < 0.3 ? 'mulher' : v > 0.7 ? 'homem' : 'meio')),
@@ -61,6 +61,6 @@ export function faceControls({ store, panel, feel }: Pick<Parameters<View['mount
     sliders.sex.set(p.sex)
     sliders.age.set(p.age)
     sliders.fat.set(p.fat)
-    for (const name of ['width', 'jaw', 'noseWidth', 'eyes'] as const) sliders[name].set(p.face[name] ?? 0)
+    for (const name of ['width', 'jaw', 'noseWidth', 'eyes'] as const) sliders[name].set(p.traits?.face[name] ?? 0)
   }
 }
