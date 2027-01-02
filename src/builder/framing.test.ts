@@ -44,3 +44,49 @@ test.each([10, 20, 30])('shows at %i Hz what sixty pictures in a second show at 
     }
   }
 })
+
+const talk = { name: 'talk' } as const
+// The width decides beside the controls of a 760 x 900 window, the height in a wide one, and in the last they change places on the way.
+test.each([[382, 787, talk], [1400, 1000, wave], [520, 800, talk]] as const)('opens at once and closes without haste at %i x %i', (width, height, move) => {
+  const camera = framing(undefined, person), size = () => Math.min(height / camera.frame.tall, width / camera.frame.wide)
+  const sizes = (seconds: number) => Array.from({ length: seconds * 60 }, () => (camera.step(1 / 60, 0, width, height, false), size()))
+  /** Seconds from the first picture that changes to the last, and how the change is spread over them. */
+  const change = (before: number, all: number[]) => {
+    const steps = all.map((now, i) => Math.abs(Math.log(now / (all[i - 1] ?? before)))), moves = steps.flatMap((step, i) => step > 1e-9 ? [i] : [])
+    return { lasts: (moves.at(-1)! - moves[0] + 1) / 60, first: steps[moves[0]], last: steps[moves.at(-1)!], most: Math.max(...steps) }
+  }
+  const stands = size()
+  camera.change(undefined, move, person)
+  const opening = change(stands, sizes(2)), wide = size()
+  expect(wide).toBeLessThan(stands)
+  expect(opening.lasts).toBeLessThanOrEqual(0.35)
+  camera.change(move, undefined, person)
+  const closing = change(wide, sizes(3))
+  expect(size()).toBe(stands)
+  expect(closing.lasts).toBeGreaterThanOrEqual(0.6)
+  expect(closing.lasts).toBeLessThanOrEqual(0.9)
+  for (const edge of [closing.first, closing.last]) expect(edge).toBeLessThan(0.25 * closing.most)
+
+  // A gesture in the middle of it opens from the picture that is there, as fast as from any other.
+  camera.change(undefined, move, person)
+  sizes(2)
+  camera.change(move, undefined, person)
+  sizes(0.75 + 0.4)
+  const middle = size()
+  expect((middle - wide) / (stands - wide)).toBeGreaterThan(0.1)
+  expect((middle - wide) / (stands - wide)).toBeLessThan(0.9)
+  camera.change(undefined, move, person)
+  const again = sizes(0.35)
+  again.forEach((now, i) => {
+    expect(now).toBeLessThanOrEqual(1.000001 * (again[i - 1] ?? middle))
+    expect(now).toBeGreaterThan(0.95 * (again[i - 1] ?? middle))
+  })
+  expect(again.at(-1)).toBeCloseTo(wide, 6)
+})
+
+test('goes straight to the new picture when motion is reduced', () => {
+  const camera = framing(talk, person)
+  camera.change(talk, undefined, person)
+  const seen = new Set(Array.from({ length: 120 }, () => (camera.step(1 / 60, 0, 382, 787, true), camera.frame.wide)))
+  expect([...seen]).toEqual([framing(talk, person).frame.wide, framing(undefined, person).frame.wide])
+})
