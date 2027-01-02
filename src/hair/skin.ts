@@ -53,7 +53,7 @@ function standing(strands: Strand[]): (p: V3) => number {
 }
 
 /** How far the line of hanging hair is closed in paint behind its front, as `shut` of the scalp counts it */
-const LINED = 0.6
+const LINED = 0.66
 
 /** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head, `strands` the hair that grew on it. */
 export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity' | 'oil'>, head: Head, person: Person, at: ArrayLike<number> | undefined, strands: Strand[]): void {
