@@ -12,7 +12,7 @@ const OPENS = { upper: 0.3, lower: 0.14 }
 const RESTS = [2.9, 5.15] as const
 
 /** Metres between the inner corners of the eyes: no control takes them closer together or further apart. Worn, a head is up to a tenth smaller or larger. What the seed draws beyond that stays. */
-const APART = [0.0238, 0.0428] as const
+const APART = [0.0238, 0.0418] as const
 
 /** Millimetres that each of these presses on the skin over the lid, at one standard deviation: both of the brow lower its top, and a flatter forehead takes away what it lies on. Alone, each goes all the way. */
 const LOWERS = { brows: 2, browArch: 1.5, forehead: 0.9 } as const

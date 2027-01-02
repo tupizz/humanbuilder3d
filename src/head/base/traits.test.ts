@@ -131,8 +131,10 @@ describe.each(PEOPLE)('seed %i', (seed, patch) => {
     for (const end of ENDS) {
       const { en } = build(seed, patch, { face: { eyeSpacing: end } }).head.landmarks
       expect(2000 * Math.abs(en[0])).toBeGreaterThan(22)
-      expect(2000 * Math.abs(en[0])).toBeLessThan(43)
+      expect(2000 * Math.abs(en[0])).toBeLessThan(42)
     }
+    // Somebody whose eyes the seed has far apart already. Worn, a large head is a tenth larger, and 46 mm is the most among adults.
+    expect(2200 * Math.abs(build(2788147595, { sex: 1, age: 46 }, { face: { eyeSpacing: 2.5 } }).head.landmarks.en[0])).toBeLessThan(46)
   })
   it('one brow and one lid can rest higher, by little, and both go back when the face shuts its eyes', () => {
     const apart = ({ head: { lashes } }: Built) => 1000 * (Math.max(...lashes[0].map((p) => p[1])) - Math.max(...lashes[2].map((p) => p[1])))
