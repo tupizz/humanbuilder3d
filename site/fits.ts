@@ -12,6 +12,7 @@ import { addressOf, docs } from './pages.ts'
 import { serve } from './serve.ts'
 import { waits } from './wait.ts'
 
+const WIDTHS = [375, 390, 1280, 1425, 1440, 1920]
 const PARTS = ['docs', 'wait'], asked = process.argv.slice(2), to = asked.find((a) => !PARTS.includes(a)), wants = (part: string) => !asked.some((a) => PARTS.includes(a)) || asked.includes(part), soft = !!process.env.SOFT
 const server = await serve(process.env.DIST ?? join(import.meta.dirname, '../dist')), wrong: string[] = []
 const browser = await chromium.launch({ channel: 'chromium', args: soft ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-features=WebGPU'] : ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
@@ -20,7 +21,7 @@ const paths = [...new Set(docs.flatMap((d) => [addressOf(d, 'en'), addressOf(d, 
 let tables = 0
 try {
   if (wants('wait')) wrong.push(...await waits(browser, server.base, soft, to))
-  if (wants('docs')) for (const width of [375, 390, 1280, 1425, 1440, 1920]) {
+  if (wants('docs')) for (const width of WIDTHS) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 2, ...(width < 600 && { isMobile: true, hasTouch: true }) }), page = await context.newPage()
     // the pictures of the options wait until the page was looked at without them, as somebody who scrolls fast sees it
     let arrive = () => {}, held = Promise.resolve()
@@ -94,5 +95,5 @@ try {
   await browser.close()
   server.close()
 }
-if (wants('docs')) console.log(`${paths.length} pages at 3 widths, ${tables} tables`)
+if (wants('docs')) console.log(`${paths.length} pages at ${WIDTHS.length} widths, ${tables} tables`)
 if (wrong.length) console.error(`${wrong.length} wrong\n${wrong.slice(0, 40).join('\n')}`), process.exit(1)
