@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { diffuseColor, Fn, float, If, instanceIndex, Loop, max, min, mix, positionGeometry, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, uniformArray, varying, vec2, vec3, vec4, vogelDiskSample } from 'three/tsl'
 import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, mirrored, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
+import { refit } from './refit.ts'
 import { pixelsPerMeter } from './seen.ts'
 
 type F = THREE.Node<'float'>
@@ -458,16 +459,6 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   // The minimum width defaults to a standing portrait. Neither the aspect nor the width changes the lens.
   let width = shown * 0.5, covered = 0, topped = 0, free = 1
   const fit = () => Math.max(shown / free, width / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
-  // Measure zoom against the frame actually on screen, even halfway through a move or resize.
-  const refit = (was: number, moving = false) => {
-    const distance = fit(), zoom = controls.getDistance() / was
-    const radius = distance * zoom
-    camera.position.sub(controls.target).setLength(radius)
-    controls.target.copy(goal)
-    camera.position.add(controls.target)
-    // OrbitControls clamps on every update. Keep the old limit until the camera has come back.
-    controls.maxDistance = Math.max(16, distance, radius, moving ? controls.maxDistance : 0)
-  }
   const frame = (azimuth: number) => {
     const kind = framingOf(shown), a = azimuth * RAD
     camera.fov = LENS[kind]
@@ -512,8 +503,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     camera.setViewOffset(w, h, 0, ((1 - open.value) * h - topped) / 2, w, h)
     // as much of the person as before, from the same side
     const distance = fit()
-    camera.position.sub(controls.target).multiplyScalar(distance / was).add(controls.target)
-    controls.maxDistance = Math.max(16, distance, controls.getDistance())
+    controls.maxDistance = Math.max(16, distance, refit(camera.position, controls.target, controls.target, was, distance))
   }
   camera.position.set(0, 0.9, 8)
   controls.target.copy(goal)
@@ -581,7 +571,9 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
       const was = fit()
       shown = height
       width = wide
-      refit(was, moving)
+      const distance = fit(), radius = refit(camera.position, controls.target, goal, was, distance)
+      // OrbitControls clamps on every update. Keep the old limit until the camera has come back.
+      controls.maxDistance = Math.max(16, distance, radius, moving ? controls.maxDistance : 0)
     },
     reframe: () => void (fresh = true),
     dispose() {
