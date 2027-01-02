@@ -1,4 +1,4 @@
-// GNM_DIR=... node tools/gnm/reduce.ts [modes] [bits] : writes src/head/data/head-1.bin, what a phone loads.
+// GNM_DIR=... node tools/gnm/reduce.ts [modes] [bits] : writes src/head/data/head-2.bin, what a phone loads.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { pack, small, type Tables } from '../../src/head/base/file.ts'
@@ -92,6 +92,6 @@ if (process.argv[1].endsWith('reduce.ts')) {
   const bytes = gzipSync(pack(reduce(readModel(), Number(process.argv[2] ?? 100), process.argv[3] === '16' ? 16 : 8)), { level: 9 })
   bytes[9] = 255 // the system that packed it does not matter
   mkdirSync('src/head/data', { recursive: true })
-  writeFileSync('src/head/data/head-1.bin', bytes)
+  writeFileSync('src/head/data/head-2.bin', bytes)
   console.log('MB', (bytes.length / 1e6).toFixed(2))
 }

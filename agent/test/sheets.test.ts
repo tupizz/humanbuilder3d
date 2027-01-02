@@ -3,7 +3,7 @@ import { chmod, copyFile, link, readFile, readdir, rename, stat, symlink, writeF
 import { join } from 'node:path'
 import test from 'node:test'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { changePerson, createCharacter, personOf, readCharacter, weigh, writeCharacter } from '../../src/index.ts'
+import { changePerson, createCharacter, personOf, readCharacter, weigh, writeCharacter, type Character } from '../../src/index.ts'
 import { session, teacher } from './client.ts'
 
 test('the tool list and options work before creating a character', async (t) => {
@@ -58,6 +58,27 @@ test('one feature of a sheet of version 1 changes and nothing else shows', async
   assert.deepEqual(Object.entries({ ...person.face, ...person.sides }).filter(([, v]) => v), [['chin', 1.2]])
   assert.equal(person.hair.part, -0.5)
   assert.equal(person.hair.volumeTop, 0)
+})
+
+test('a number of the face, a side or the hair leaves the body and a posture set by hand alone, also after saving and opening', async (t) => {
+  const { root, ok } = await session(t), old = new URL('../../src/character/samples/character-1.json', import.meta.url), had = readCharacter(await readFile(old, 'utf8')).person
+  const body = ({ face, sides, hair, ...rest }: Character['person']) => ({ ...rest, hair: Object.fromEntries(Object.entries(hair).filter(([, value]) => typeof value === 'string')) })
+  const sheet = async (file: string) => { await ok('save', { file }); return readCharacter(await readFile(join(root, file), 'utf8')) }
+  await copyFile(old, join(root, 'old.json'))
+  for (const [i, person] of [{ face: { jaw: 1 } }, { sides: { smile: 0.4 } }, { hair: { tips: 0.5 } }].entries()) {
+    await ok('open', { file: 'old.json' })
+    await ok('change', { person })
+    const first = await sheet(`first-${i}.json`)
+    assert.equal(first.version, 2)
+    assert.deepEqual(first.person.posture, { back: 0.6, pelvis: -0.2, head: 1.1 })
+    assert.deepEqual(body(first.person), body(had))
+    await ok('open', { file: `first-${i}.json` })
+    await ok('change', { person: { face: { chin: -0.8 } } })
+    assert.deepEqual(body((await sheet(`second-${i}.json`)).person), body(had))
+    // what is asked of the body still changes it, and a posture as well
+    await ok('change', { person: { age: 70, posture: { back: -1 } } })
+    assert.deepEqual(body((await sheet(`third-${i}.json`)).person), { ...body(had), age: 70, posture: { back: -1, pelvis: -0.2, head: 1.1 } })
+  }
 })
 
 test('bad requests and broken files leave the last good character in place', async (t) => {

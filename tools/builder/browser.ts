@@ -227,9 +227,9 @@ try {
         const back = { ...after.person, [group]: { ...values, [key]: from } } as Record<string, unknown>
         if (before.version === 1) {
           // The people of the page were saved as version 1: the first slider adds the new numbers, every other one at rest.
-          const added = Object.entries({ ...back.face as object, ...back.sides as object })
+          const added = [...Object.entries(back.face as object), ...Object.entries(back.sides as object)]
           assert.ok(added.length === 18 && added.every(([, v]) => v === 0), JSON.stringify(added))
-          for (const [k, v] of Object.entries(back.hair as object)) if (!(k in before.person.hair)) assert.ok(k === 'part' || v === 0, k)
+          for (const [k, v] of Object.entries(back.hair as object)) if (!(k in before.person.hair)) assert.ok(k === 'part' || k === 'draw' || v === 0, k)
           back.hair = Object.fromEntries(Object.keys(before.person.hair).map((k) => [k, (back.hair as Record<string, unknown>)[k]]))
           delete back.face, delete back.sides
         }

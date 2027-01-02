@@ -1,7 +1,8 @@
 import { clothesOf, createCharacter, fromLink, personOf, toLink, type CharacterMood, type CharacterMove } from '../../character/character.ts'
 import { habitsIn } from '../../character/link.ts'
-import { createPerson as newPerson } from '../../human/fields.ts'
+import { createPerson as newPerson, withShape } from '../../human/fields.ts'
 import { createPerson, type Person, type PersonPatch } from '../../person/person.ts'
+import type { TraitsPatch } from '../../person/traits.ts'
 import { fromQuery, toQuery } from '../../person/url.ts'
 
 type Colors = ReturnType<typeof clothesOf>
@@ -11,6 +12,8 @@ export interface Shown { person: Person; name?: string; clothes?: Colors; mood?:
 export interface PersonStore extends Readonly<Omit<Shown, 'person'>> {
   get(): Person
   set(patch: PersonPatch): void
+  /** single numbers of the face, the hair or one side; somebody of version 1 gets the others at rest */
+  shape(patch: TraitsPatch): void
   /** a new seed: another person */
   shuffle(): void
   /** who comes with the next shuffles */
@@ -85,6 +88,7 @@ export function createStore(): PersonStore {
       const { person } = shown
       publish({ ...shown, person: createPerson(person.seed, { ...person, ...patch, proportions: { ...person.proportions, ...patch.proportions }, skin: { ...person.skin, ...patch.skin } }) })
     },
+    shape(patch) { publish({ ...shown, person: withShape(shown.person, patch) }) },
     // somebody else has a name and clothes of their own; what the visitor chose to see goes on
     shuffle() { publish({ person: after(shown.person), mood: shown.mood, move: shown.move }) },
     next(count) {

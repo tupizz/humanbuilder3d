@@ -93,7 +93,7 @@ export function cracks(one: Grown, whole = false): Crack[] {
   return found
 }
 
-const base = prepareBase(await unpack(readFileSync('src/head/data/head-1.bin'))), skin = await readSkin(new Uint8Array(readFileSync('src/body/data/person-2.bin'))), plan = refineNeck(planNeck(await unpack(readFileSync('src/person/data/neck-1.bin')), base.surfaces.skin, skin), skin)
+const base = prepareBase(await unpack(readFileSync('src/head/data/head-2.bin'))), skin = await readSkin(new Uint8Array(readFileSync('src/body/data/person-2.bin'))), plan = refineNeck(planNeck(await unpack(readFileSync('src/person/data/neck-1.bin')), base.surfaces.skin, skin), skin)
 interface Grown { head: Head; scalp: Scalp; hair: HairData; solids: Solid[] }
 export function grown(person: Person): Grown {
   const whole = shapeWhole(skin, base, plan, person), { head } = whole, hair = buildHair(person, head, underHair(plan, whole)), paint = paintSkin(head, person)

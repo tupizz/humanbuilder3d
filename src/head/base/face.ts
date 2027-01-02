@@ -9,7 +9,9 @@ import { clamp, cross, distance, dot, lerp, mix, nearest, normalize, smoothstep,
 import { wetEye, type Part } from '../parts.ts'
 import type { Table, Tables } from './file.ts'
 import { findEars, shapeOwn, type Ear } from './own.ts'
-import { addTraits, restOf, traitOf } from './traits.ts'
+import { expressionOf } from '../moods.ts'
+import { keepCreases, type Face } from './creases.ts'
+import { addTraits, restOf, traitOf, withinReach } from './traits.ts'
 
 const surfaces = { skin: [0, 1, 2, 3, 4, 5, 6], cornea: [7], upper: [9], lower: [10], gums: [11], tongue: [12] } as const
 type Surface = { vertices: Uint32Array; indices: Uint32Array }
@@ -19,6 +21,8 @@ type Seal = { pairs: { upper: number; lower: number; step: V3; home: [V3, V3] }[
 export type Base = { seal: Seal; tables: Tables; surfaces: Record<keyof typeof surfaces, Surface>; zone: Uint8Array; expressions: string[]; ears: number[]; earSides: Ear[] }
 
 export function prepareBase(tables: Tables): Base {
+  // a file that was kept from before the head had controls
+  if (!tables.traitStart) throw new Error('head-2.bin holds the head of another version of humanbuilder3d.')
   const zone = tables.zone.data, corners = tables.triangles.data
   const cut = (zones: readonly number[]): Surface => {
     const index = new Int32Array(zone.length).fill(-1), vertices: number[] = [], indices: number[] = []
@@ -140,15 +144,17 @@ const UNDER = 0.0012, LINED = 0.001
 /** Finds which of these points is nearest to a place, the first of them where two are as near; -1 when there are none. */
 function finder(positions: Float32Array, points: number[]): (x: number, y: number, z: number) => number {
   // from one side of the face to the other: the search goes out from the place both ways, and ends where the way across alone is longer than to the best so far
-  const order = Uint32Array.from(points).sort((a, b) => positions[a * 3] - positions[b * 3]), at = Float64Array.from([...order].flatMap((i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]])), count = order.length
+  const order = Uint32Array.from(points).sort((a, b) => positions[a * 3] - positions[b * 3]), at = Float64Array.from({ length: order.length * 3 }, (_, n) => positions[order[Math.trunc(n / 3)] * 3 + (n % 3)]), count = order.length
+  // Who asks goes along a surface, so the last answer is near the next one, and little is left to look through.
+  let last = -1
   return (x, y, z) => {
-    let low = 0, high = count, best = Infinity, found = -1
+    let low = 0, high = count, best = last < 0 ? Infinity : (at[last * 3] - x) ** 2 + (at[last * 3 + 1] - y) ** 2 + (at[last * 3 + 2] - z) ** 2, found = last < 0 ? -1 : order[last]
     while (low < high) { const mid = (low + high) >> 1; if (at[mid * 3] < x) low = mid + 1; else high = mid }
     for (const way of [-1, 1]) for (let i = way < 0 ? low - 1 : low; i >= 0 && i < count; i += way) {
       const across = (at[i * 3] - x) ** 2
       if (across > best) break
       const d = across + (at[i * 3 + 1] - y) ** 2 + (at[i * 3 + 2] - z) ** 2
-      if (d < best || (d === best && order[i] < found)) (best = d), (found = order[i])
+      if (d < best || (d === best && order[i] < found)) (best = d), (found = order[i]), (last = i)
     }
     return found
   }
@@ -257,9 +263,22 @@ export function headJoint(base: Base, person: Person): V3 {
   return at
 }
 
-function add(out: Float32Array, { data, scale }: Table, row: number, weight: number) {
-  const w = weight * scale![row]
-  if (w) for (let i = 0, at = row * out.length; i < out.length; i++) out[i] += w * data[at + i]
+const moving = new WeakMap<Table, Uint16Array[]>()
+/** The points that a row moves: a muscle leaves most of the head where it is. */
+function movedBy(table: Table, row: number, size: number): Uint16Array {
+  let rows = moving.get(table)
+  if (!rows) moving.set(table, (rows = []))
+  if (!rows[row]) {
+    const points: number[] = [], { data } = table
+    for (let i = 0, at = row * size; i < size; i += 3) if (data[at + i] || data[at + i + 1] || data[at + i + 2]) points.push(i / 3)
+    rows[row] = Uint16Array.from(points)
+  }
+  return rows[row]
+}
+
+function add(out: Float32Array, table: Table, row: number, weight: number) {
+  const { data, scale } = table, w = weight * scale![row], at = row * out.length
+  if (w) for (const v of movedBy(table, row, out.length)) for (let i = v * 3, end = i + 3; i < end; i++) out[i] += w * data[at + i]
 }
 
 /** Every row by its weight, eight at a time: a head has over a hundred, and one by one they take most of the time it is made in. */
@@ -344,15 +363,29 @@ function upperLids({ lines: { data, shape } }: Tables, all: Float32Array, eyes: 
   return [top(0, 0), top(1, shape[0] + shape[1])]
 }
 
-/** Lifts a moved lid off the eyeball and off the dome of the cornea, which stands further out where the eye looks. */
-function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Float32Array, gaze: V3, much: number) {
-  skin.forEach((v, i) => {
-    const d: V3 = [all[v * 3] - eye[0], all[v * 3 + 1] - eye[1], all[v * 3 + 2] - eye[2]], far = Math.hypot(...d)
-    if (d[2] < 0.006 || far > 0.02 || far < 0.011 || (zone[i] !== Region.skin && zone[i] !== Region.lid)) return
+/** How far the controls of a face moved each of its points, and the centres of its eyes and the muscles it rested with without them. */
+interface Moved { by: Float32Array; eyes: Float32Array; resting: Expression; /** for who asks many times about one expression: the skin near each eye, once it is known */ near?: number[][] }
+
+/**
+ * Lifts a moved lid off the eyeball and off the dome of the cornea, which stands further out where the eye looks.
+ * The controls of a face do not change which skin that is: of two points in one crease, only one would be lifted.
+ */
+function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Float32Array, gaze: V3, much: number, moved?: Moved, first = 0) {
+  const by = moved?.by, was = [0, 1, 2].map((k) => (moved ? moved.eyes[first + k] : eye[k]))
+  const known = moved?.near?.[first / 3], near: number[] = [], count = known?.length ?? skin.length
+  for (let n = 0; n < count; n++) {
+    const i = known ? known[n] : n
+    if (zone[i] !== Region.skin && zone[i] !== Region.lid) continue
+    const v = skin[i] * 3, x = all[v] - (by ? by[v] : 0) - was[0], y = all[v + 1] - (by ? by[v + 1] : 0) - was[1], z = all[v + 2] - (by ? by[v + 2] : 0) - was[2], deep = Math.hypot(x, y, z)
+    // with room for what is lost in adding and taking away
+    if (!known && moved?.near && z > 0.005 && deep < 0.021) near.push(i)
+    if (z < 0.006 || deep > 0.02 || deep < 0.011) continue
+    const d: V3 = [all[v] - eye[0], all[v + 1] - eye[1], all[v + 2] - eye[2]], far = by ? Math.hypot(...d) : deep
     const globe = 0.0147 + 0.0021 * smoothstep(0.008, 0.001, Math.sqrt(Math.max(0, far * far - Math.max(0, dot(d, gaze)) ** 2))) + (zone[i] === Region.skin ? 0.0007 : 0.0001)
     const grow = 1 + much * Math.max(0, globe / far - 1)
-    for (let k = 0; k < 3; k++) all[v * 3 + k] = eye[k] + d[k] * grow
-  })
+    for (let k = 0; k < 3; k++) all[v + k] = eye[k] + d[k] * grow
+  }
+  if (!known && moved?.near) moved.near[first / 3] = near
 }
 
 export type Expression = Record<string, number>
@@ -375,33 +408,72 @@ export const buildBaseHead = (base: Base, person: Person, expression: Expression
  * One person, ready to be built with any expression; every build has the same vertices in the same order.
  * `before` is the head as years and weight left it, before the rest took any of that back and without what the controls of the face add. `shift` is how far those move each vertex of the skin. Hair and moles find their places there: drawn on the face as it rests,
  * a millimetre at the mouth would draw every one of them anew. Its mouth is not fitted, for nothing grows in there.
+ * `about` is for who is asked for again and again while a weight or an age goes up or down, only at rest: what keeps the creases whole is taken from somebody nearly the same, which costs half as much.
  */
-export function poser(base: Base, person: Person): ((expression?: Expression) => Built) & { before(): Head; shift(): Float32Array | undefined } {
+export function poser(base: Base, person: Person, { about = false } = {}): Poser {
+  const { hair: _, traits, ...face } = person, key = JSON.stringify([face, traits?.face, traits?.sides]), known = latest.get(base)
+  if (known?.key === key && (about || !known.about)) return known.make
+  const make = poserOf(base, person, about)
+  latest.set(base, { key, about, make })
+  return make
+}
+type Poser = ((expression?: Expression) => Built) & { before(): Head; shift(): Float32Array | undefined }
+/** The face that was made last: body, lids and mouth of one person ask for it one after the other, and a control of hair leaves it as it is. */
+const latest = new WeakMap<Base, { key: string; about: boolean; make: Poser }>()
+/** What kept the creases of the last face whole: how much further it moved each point than the controls alone. */
+const mended = new WeakMap<Base, { like: string; by: Float32Array }>()
+
+function poserOf(base: Base, person: Person, about: boolean): Poser {
   const { tables } = base, identity = identityOf(base, person), drawn = new Float32Array(tables.template.data.length)
   add(drawn, tables.template, 0, 1)
   addAll(drawn, tables.identity, Array.from(tables.kept.data, (mode) => identity[mode]))
   const eyes = Float32Array.from(tables.eyes.data.subarray(0, 6))
   tables.kept.data.forEach((mode, row) => { for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k] })
-  const { calm, resting, mouth } = aged(base, person, drawn.slice(), eyes, true), seen = eyes.slice()
+  const { calm, resting, mouth } = aged(base, person, drawn.slice(), eyes, true), seen = eyes.slice(), own = withinReach(tables, person, [markOf(tables, calm, 42), markOf(tables, calm, 39)])
+  /** At rest the muscles have moved the cheeks already, so that is where the jaws have to fit. */
+  const fit = (all: Float32Array, rests: Expression) => {
+    const rested = all.slice()
+    for (const [name, weight] of Object.entries(rests)) add(rested, tables.expression, base.expressions.indexOf(name), weight)
+    const unfitted = rested.slice()
+    tuck(rested, base)
+    settle(rested, base, mouth)
+    rested.forEach((v, i) => (all[i] += v - unfitted[i]))
+  }
   // What a control adds comes after all that is taken back of a face at rest, or a brow that is set low would be lifted again.
-  if (addTraits(tables, person, calm, seen)) seal(calm, base.seal)
-  for (const [name, more] of Object.entries(restOf(person, upperLids(tables, calm, seen, resting)))) resting[name] = (resting[name] ?? 0) + more
-  // At rest the muscles have moved the cheeks already, so that is where the jaws have to fit.
-  const rested = calm.slice()
-  for (const [name, weight] of Object.entries(resting)) add(rested, tables.expression, base.expressions.indexOf(name), weight)
-  const unfitted = rested.slice()
-  tuck(rested, base)
-  settle(rested, base, mouth)
-  rested.forEach((v, i) => (calm[i] += v - unfitted[i]))
+  const plain = calm.slice(), still = { ...resting }, added = addTraits(tables, own, calm, seen)
+  if (added) seal(calm, base.seal)
+  for (const [name, more] of Object.entries(restOf(own, upperLids(tables, calm, seen, resting)))) resting[name] = (resting[name] ?? 0) + more
+  fit(calm, resting)
+  let moved: Moved | undefined
+  const like = added ? JSON.stringify([person.seed, person.sex, Math.round(person.age / 8), Math.round(person.fat / 0.08), own.traits?.face, own.traits?.sides]) : '', same = mended.get(base)
+  if (added && about && same?.like === like) calm.forEach((v, i) => (calm[i] = v + same.by[i]))
+  else if (added) {
+    const by = new Float32Array(calm.length), before = sum(base, still), rests = sum(base, resting, still, before)
+    fit(plain, still)
+    for (let i = 0; i < by.length; i++) by[i] = calm[i] - plain[i]
+    const on = (rests: Float32Array, moves?: Float32Array) => { const all = new Float32Array(plain.length); for (let i = 0; i < all.length; i++) all[i] = plain[i] + rests[i] + (moves ? moves[i] : 0); return all }
+    const open = [undefined, ...wornOf(base)].map((moves): Face => ({ before: on(before, moves), rest: on(rests, moves) }))
+    const was = together(still, LIDS.shut), is = together(resting, LIDS.shut), closes = sum(base, was, still, before), shut = on(closes), rest = on(sum(base, is, was, closes)), leans = rest.map((v, i) => v - shut[i]), all = new Float32Array(by.length)
+    lids(base, shut, eyes, was)
+    const going: Moved = { by: all, eyes, resting: still, near: [] }
+    const finish = (now: Float32Array) => {
+      for (let i = 0; i < all.length; i++) all[i] = by[i] + leans[i]
+      lids(base, now, seen, is, going)
+    }
+    keepCreases(base, by, [...open.slice(0, -1), { before: shut, rest, finish }, ...open.slice(-1)])
+    moved = { by, eyes, resting: still }
+    const more = calm.map((v, i) => (calm[i] = plain[i] + by[i]) - v)
+    mended.set(base, { like, by: more })
+  }
   return Object.assign((expression = {}) => {
-    const { head, all } = pose(base, person, calm, seen, resting, expression), { cornea, upper, lower, gums, tongue } = base.surfaces
+    const { head, all } = pose(base, own, calm, seen, resting, expression, moved), { cornea, upper, lower, gums, tongue } = base.surfaces
     return { head, irisPlane: 13.1, parts: { cornea: partOf(all, cornea), upper: partOf(all, upper), lower: partOf(all, lower), gums: partOf(all, gums), tongue: partOf(all, tongue), ...wetEye(head, 0.9) } }
   }, {
     before: () => {
       const first = aged(base, person, drawn.slice(), eyes, false)
       return pose(base, person, first.calm, eyes, first.resting, {}).head
     },
-    shift: () => { const all = new Float32Array(drawn.length); return addTraits(tables, person, all) ? partOf(all, base.surfaces.skin).positions : undefined },
+    shift: () => { const all = new Float32Array(drawn.length); return addTraits(tables, own, all) ? partOf(all, base.surfaces.skin).positions : undefined },
   })
 }
 
@@ -465,8 +537,24 @@ function browLine(marks: V3[], male: number, wing: V3, corner: V3): V3[] {
   })
 }
 
-function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array, resting: Expression, expression: Expression): { head: Head; all: Float32Array } {
-  const { tables } = base, all = calm.slice(), pose = { ...resting }
+/** How far these muscles move every point of the head: made from what `others` move, only what is different is added up. */
+function sum({ tables, expressions }: Base, moves: Expression, others: Expression = {}, from?: Float32Array): Float32Array {
+  const all = from?.slice() ?? new Float32Array(tables.template.data.length)
+  for (const name of new Set([...Object.keys(moves), ...Object.keys(others)])) add(all, tables.expression, expressions.indexOf(name), (moves[name] ?? 0) - (others[name] ?? 0))
+  return all
+}
+
+const worn = new WeakMap<Base, Float32Array[]>()
+/** The faces besides the resting one and shut eyes in which no control may turn skin over: a smile, a laugh, a mouth that speaks and a frown. */
+function wornOf(base: Base): Float32Array[] {
+  const made = worn.get(base) ?? [expressionOf('smile'), expressionOf('laugh'), { jaw_drop: 0.35, lip_funneler: 0.4 }, { brow_lowerer_l: 1, brow_lowerer_r: 1 }].map((moves) => sum(base, moves))
+  worn.set(base, made)
+  return made
+}
+
+/** The muscles of a resting face and those of an expression. */
+function together(resting: Expression, expression: Expression): Expression {
+  const pose = { ...resting }
   for (const side of 'lr') {
     // A closing lid gives back what it was moved at rest.
     const open = 1 - (expression[`eyes_closed_${side}`] ?? 0)
@@ -474,21 +562,42 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
     pose[`lid_tightener_${side}`] *= open
   }
   for (const [name, weight] of Object.entries(expression)) pose[name] = (pose[name] ?? 0) + weight
-  for (const [name, weight] of Object.entries(pose)) add(all, tables.expression, base.expressions.indexOf(name), weight)
+  return pose
+}
 
+/** The same with what the muscles do differently in this expression. */
+function movedIn(base: Base, moved: Moved, pose: Expression, expression: Expression): Moved {
+  const by = sum(base, pose, together(moved.resting, expression), moved.by)
+  return { ...moved, by }
+}
+
+/** What the lids do besides what the muscles were learned to: they slide over the eyeball, and shut ones meet. */
+function lids(base: Base, all: Float32Array, eyes: Float32Array, pose: Expression, controls?: Moved): void {
   const at = (v: number): V3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
-  const mark = (m: number) => markOf(tables, all, m)
-  let from = 0
-  const edges = tables.lines.shape.map((n) => tables.lines.data.subarray(from, (from += n)))
+  const edges = edgesOf(base)
   // Learned from open and shut eyes one by one, a shut pair of lids can miss by half a millimetre: the edges are brought together.
   for (const [eye, side] of ['l', 'r'].entries()) {
     const amount = (name: string) => pose[`${name}_${side}`] ?? 0
     const shut = smoothstep(0.5, 1, amount('eyes_closed')), moved = Math.max(smoothstep(0, 0.3, amount('eyes_closed')), ...['up', 'down', 'left', 'right'].map((way) => amount(`eyes_look_${way}`)))
     const yaw = (LID_REACH.left * (amount('eyes_look_left') - amount('eyes_look_right')) * Math.PI) / 180, pitch = (LID_REACH.up * (amount('eyes_look_up') - amount('eyes_look_down')) * Math.PI) / 180
     const gaze: V3 = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)], low = Array.from(edges[eye * 2 + 1], at)
-    if (moved) cover(all, base.surfaces.skin.vertices, base.zone, eyes.subarray(eye * 3, eye * 3 + 3), gaze, moved)
+    if (moved) cover(all, base.surfaces.skin.vertices, base.zone, eyes.subarray(eye * 3, eye * 3 + 3), gaze, moved, controls, eye * 3)
     if (shut) for (const v of edges[eye * 2]) all.set(mix(at(v), nearest(at(v), low), shut), v * 3)
   }
+}
+
+/** The edges of the lids and the line of the lips, point by point. */
+function edgesOf({ tables: { lines } }: Base) {
+  let from = 0
+  return lines.shape.map((n) => lines.data.subarray(from, (from += n)))
+}
+
+function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array, resting: Expression, expression: Expression, controls?: Moved): { head: Head; all: Float32Array } {
+  const { tables } = base, all = calm.slice(), pose = together(resting, expression)
+  for (const [name, weight] of Object.entries(pose)) add(all, tables.expression, base.expressions.indexOf(name), weight)
+
+  lids(base, all, eyes, pose, controls && movedIn(base, controls, pose, expression))
+  const at = (v: number): V3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]], mark = (m: number) => markOf(tables, all, m), edges = edgesOf(base)
   const lines = edges.map((edge) => Array.from(edge, at))
 
   const skin = partOf(all, base.surfaces.skin)

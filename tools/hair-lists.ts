@@ -17,7 +17,7 @@ import { shapeWhole, underHair } from '../src/person/whole.ts'
 import { ribboned } from '../src/render/ribboned.ts'
 
 const [which, of] = [Number(process.argv[2] ?? 0), Number(process.argv[3] ?? 1)], file = (path: string) => new Uint8Array(readFileSync(path)), f = Math.fround
-const base = prepareBase(await unpack(file('src/head/data/head-1.bin'))), skin = await readSkin(file('src/body/data/person-2.bin')), plan = refineNeck(planNeck(await unpack(file('src/person/data/neck-1.bin')), base.surfaces.skin, skin), skin)
+const base = prepareBase(await unpack(file('src/head/data/head-2.bin'))), skin = await readSkin(file('src/body/data/person-2.bin')), plan = refineNeck(planNeck(await unpack(file('src/person/data/neck-1.bin')), base.surfaces.skin, skin), skin)
 let seed = 100
 const people: [string, Person][] = (Object.keys(STYLES) as StyleName[]).flatMap((style) => { const { curls, men, women } = STYLES[style] as { curls: Curl[]; men: number; women: number }; return curls.map((type): [string, Person] => [`${type} ${style}`, createPerson(++seed, { sex: women > men ? 0 : 1, age: 20 + (seed * 7) % 60, hair: { style, type, beard: women > men ? 'none' : BEARDS[seed % BEARDS.length] } })]) })
 for (const beard of BEARDS) for (const type of ['straight', 'curly', 'coily']) people.push([`${type}, beard ${beard}`, createPerson(++seed, { sex: 1, age: 30 + seed % 40, hair: { type, beard } })])

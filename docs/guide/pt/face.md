@@ -47,9 +47,12 @@ await people.change(ana, { face: { noseTip: 1.2, chin: -0.8 } })
 | `brows`, `browArch` | Sobrancelhas mais altas, sobrancelhas mais arqueadas |
 | `mouth`, `lips` | Boca mais larga, lábios mais cheios |
 
-Os números contam desvios padrão a partir do rosto que a seed dá, de -2,5 a 2,5, e 0 é esse rosto.
+Os números contam desvios padrão, de -2,5 a 2,5.
+A seed sorteia um para cada traço, e você os lê em `human.character.person.face`.
+O que você escreve substitui o número da seed: 0 é o traço sem nada acrescentado, e não o que a pessoa tinha.
+Para voltar ao de antes, guarde o número antes de mudar.
 Um número deixa os outros traços onde estão.
-A seed sorteia um valor para cada um, e você os lê em `human.character.person.face`.
+`brows`, `browArch` e `forehead` dividem a pele sobre a pálpebra: um sozinho vai até o fim, e os três no mínimo descem um pouco menos que a soma.
 
 `sides` faz o lado esquerdo do rosto diferir do direito: `brows` na altura, `lids` na abertura dos olhos e `smile` em qual canto da boca sai primeiro.
 Vai de -1 a 1: para mais, favorece o lado esquerdo da pessoa, e 0 deixa os dois iguais.
@@ -120,8 +123,9 @@ Estes números, também em `hair`, mudam o cabelo sem trocar o corte:
 await people.change(ana, { hair: { part: -0.6, volumeTop: 0.5 } })
 ```
 
-O número que um corte não mostra fica guardado para o próximo: cabeça raspada não tem risca, cabelo liso não tem ondas e tranças só usam a risca.
+O número que um corte não mostra fica guardado para o próximo e não muda nada neste: cabeça raspada não tem risca, cabelo liso não tem ondas e tranças só usam a risca.
 Trocar o corte mantém o rosto e os números.
+Num controle deslizante, a maioria das mechas fica no lugar de um passo para o outro. Algumas mudam de comprimento ou passam a cair para outro lado, principalmente quando você move a risca.
 
 `color` recebe um nome, como `darkbrown`, `blond` ou `gray`.
 `gray` é uma cabeça inteira de cabelo grisalho.

@@ -23,6 +23,7 @@ O seu renderer é um `WebGLRenderer`. A página [Se o seu projeto usa WebGLRende
 
 O seu bundler ou servidor não levou junto os arquivos da biblioteca.
 Copie os arquivos para a sua pasta pública e passe `base`, como mostra [Servir os arquivos de outro endereço](serving-files.md).
+Se você já tinha copiado e parou de funcionar depois de uma atualização, a pasta é da versão anterior: copie `dist/data` de novo, e também `dist/worker.js` se o seu site o serve.
 
 ## A sombra embaixo do queixo sai curta ou com a borda serrilhada
 

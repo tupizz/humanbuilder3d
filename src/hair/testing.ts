@@ -19,7 +19,7 @@ import { Column, COVER, type Strand } from './strand.ts'
 
 export type Case = [string, number, PersonPatch]
 
-const base = prepareBase(await unpack(readFileSync('src/head/data/head-1.bin'))), skin = await readSkin(new Uint8Array(readFileSync('src/body/data/person-2.bin')))
+const base = prepareBase(await unpack(readFileSync('src/head/data/head-2.bin'))), skin = await readSkin(new Uint8Array(readFileSync('src/body/data/person-2.bin')))
 const plan = refineNeck(planNeck(await unpack(readFileSync('src/person/data/neck-1.bin')), base.surfaces.skin, skin), skin)
 
 /** `change` is told the shape of the person before any hair grows. */

@@ -2,16 +2,18 @@
  * node tools/faces/rest.ts <0|1> [people] [folder ...] : what a face at rest does at 25, 45, 66 and 80 years, here and in other checkouts of this repository. `HEAVY=1` makes everybody heavy.
  * Millimetres on the head of the model, up is plus. With another checkout it also says how far the bones of the face lie from there.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import type { V3 } from '../../src/head/math.ts'
 
 const sex = Number(process.argv[2]), people = Number(process.argv[3] ?? 60), places = [...process.argv.slice(4), '.'], ages = [25, 45, 66, 80], heavy = process.env.HEAVY ? { fat: sex ? 0.38 : 0.45 } : {}
 type Face = typeof import('../../src/head/base/face.ts')
+/** an older checkout has it under an older number */
+const headOf = (folder: string) => readdirSync(folder).find((name) => /^head-\d+\.bin$/.test(name))!
 const open = async (folder: string) => {
   const get = (file: string) => import(pathToFileURL(resolve(folder, 'src', file)).href), [face, file, person] = await Promise.all([get('head/base/face.ts'), get('head/base/file.ts'), get('person/person.ts')])
-  const base = (face as Face).prepareBase(await file.unpack(new Uint8Array(readFileSync(resolve(folder, 'src/head/data/head-1.bin')))))
+  const base = (face as Face).prepareBase(await file.unpack(new Uint8Array(readFileSync(resolve(folder, 'src/head/data', headOf(resolve(folder, 'src/head/data')))))))
   return { make: (seed: number, age: number) => (face as Face).poser(base, person.createPerson(seed, { sex, age, ...heavy })), base }
 }
 const engines = await Promise.all(places.map(open)), table = new Map<string, number[][]>(), moved = new Map<string, number[]>()

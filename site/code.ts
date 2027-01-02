@@ -14,9 +14,10 @@ const literal = (value: unknown, before = 0, deep = ''): string => {
 
 /** What `people.add` takes to give exactly this person: the options when they are enough, or else the text of their address. */
 export function argument(person: Person, options?: PersonOptions): string {
-  const query = toQuery(person)
-  if (options && toQuery(createPerson(options)) === query) return literal(options, 'const person = await people.add()'.length)
-  return query === `s=${person.seed}` ? literal({ seed: person.seed }) : `fromQuery('${query}')`
+  const query = toQuery(person), gives = (made: PersonOptions) => toQuery(createPerson(made)) === query
+  // Today's seed draws somebody else than it did for an address of before, so a seed alone is only enough when it gives this person.
+  const enough = [options, { seed: person.seed }].find((made) => made && gives(made))
+  return enough ? literal(enough, 'const person = await people.add()'.length) : `fromQuery('${query}')`
 }
 
 /** A whole file for an empty project. */

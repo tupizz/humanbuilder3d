@@ -48,7 +48,8 @@ type Worn = Pick<Shape, 'head' | 'worn'>
 const before = new WeakMap<Head, () => Worn & { shift?: Float32Array }>()
 const firstOf = (shape: Worn): Worn & { shift?: Float32Array } => before.get(shape.head)?.() ?? shape
 
-export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Shape {
+/** With `about`, a face that is asked for again and again while a finger moves costs less. Of its points one in a hundred is off by more than a tenth of a millimetre, all of them in creases. */
+export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person, how?: { about?: boolean }): Shape {
   const asked = targets(person), solution = solve(person, asked), body = learnedSkin(data, solution), measures = learnedMeasures(person, asked, solution)
   const rest = restJoints(measures), low = rest[bone('neck_01')], high = rest[bone('head')]
   fitNeck(body.positions, plan, low, high, asked.girth.neck)
@@ -56,7 +57,7 @@ export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
   let crown = -Infinity
   for (let i = 1; i < body.positions.length; i += 3) crown = Math.max(crown, body.positions[i])
 
-  const make = poser(base, person), built = make(), at = placeHead(built.head.positions, asked.head, person.sex, headJoint(base, person), high, crown)
+  const make = poser(base, person, how), built = make(), at = placeHead(built.head.positions, asked.head, person.sex, headJoint(base, person), high, crown)
   const place = (p: ArrayLike<number>) => placed(p, at), point = (p: V3) => [...place(p)] as V3
   const wear = (own: Head): Worn => {
     const skin = place(own.positions), positions = wearHead(plan, skin, body.positions, body.normals), first = plan.cut.length

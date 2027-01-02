@@ -29,6 +29,7 @@ export function toQuery(person: Person): string {
   if (person.traits) {
     // An address without this one is of the time when nobody had traits, and stays so.
     query.set('gen', '2')
+    if (person.traits.hair.draw) query.set('t.hair.draw', String(person.traits.hair.draw))
     const usual = traitsOf(person)
     eachTrait((group, name) => { const value = (person.traits![group] as Record<string, number>)[name]; if (value !== (usual[group] as Record<string, number>)[name]) query.set(`t.${group}.${name}`, String(value)) })
   }
@@ -75,5 +76,7 @@ export function fromQuery(text: string, fallbackSeed = 1): Person {
   if (query.get('gen') !== '2') return person
   const traits = { face: {}, hair: {}, sides: {} } as Required<TraitsPatch>
   eachTrait((group, name) => { const value = number(`t.${group}.${name}`), [least, most] = traitRange(group, name); if (value !== undefined) Object.assign(traits[group], { [name]: Math.min(most, Math.max(least, value)) }) })
-  return { ...person, traits: withTraits(traitsOf(person), traits) }
+  // An address that does not say how the locks are drawn is of the time when they shared one draw.
+  const { draw, ...hair } = traitsOf(person).hair
+  return { ...person, traits: withTraits({ ...traitsOf(person), hair: query.get('t.hair.draw') === '2' ? { draw, ...hair } : hair }, traits) }
 }

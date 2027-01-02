@@ -90,7 +90,7 @@ export interface PersonOptions {
 export interface Field { name: string; about: string; unit?: string; female?: Range; male?: Range; values?: readonly string[] }
 
 /** What each number of face, hair and the two sides does, for the checks and the documentation. */
-const SHAPED: { [Group in keyof Traits]: Record<keyof Traits[Group], string> } = {
+const SHAPED: { [Group in keyof Traits]: Record<Exclude<keyof Traits[Group], 'draw'>, string> } = {
   face: {
     width: 'Width of the face at the cheekbones.', jaw: 'Width of the jaw at its corners.', cheeks: 'How far the cheekbones stand out.', forehead: 'How far the forehead stands out.',
     noseWidth: 'Width of the nose at the nostrils.', noseProfile: 'How far the whole nose stands out.', eyes: 'How wide the eyes are open.', mouth: 'Width of the mouth.',
@@ -243,7 +243,7 @@ export function changePerson(person: Person, { weight, ...what }: Omit<PersonOpt
   const { face: _, sides: __, ...rest } = what, made = createPerson({
     seed, age, height: clamp(height, ...range.height), fat: clamp(fat, ...range.fat), muscle: clamp(muscle, ...range.muscle), fatPattern, origins, ...rest, sex,
     proportions: { ...proportions, ...what.proportions }, skin: { ...skin, ...what.skin }, hair: { ...hairTold(hair), ...named },
-  }), { traits: ___, ...plain } = made
+  }), { traits: ___, ...plain } = { ...made, posture: now.posture }
   // Nobody is drawn anew by a change: who came without numbers stays without them until one is asked for.
   const next = any || now.traits ? withShape({ ...plain, traits: now.traits } as Person, traits) : plain
   if (weight === undefined) return next

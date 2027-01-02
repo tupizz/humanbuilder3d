@@ -7,7 +7,7 @@ import { LID_REACH, LIDS, poser, prepareBase, type Expression } from './base/fac
 import { unpack } from './base/file.ts'
 import { expressionOf, lidFall, MOODS } from './moods.ts'
 
-const base = prepareBase(await unpack(readFileSync(new URL('./data/head-1.bin', import.meta.url))))
+const base = prepareBase(await unpack(readFileSync(new URL('./data/head-2.bin', import.meta.url))))
 /** millimetres on somebody: half an iris, and from the middle of the eyeball to the iris */
 const IRIS = 5.9, FAR = 13.1, DEG = Math.PI / 180
 

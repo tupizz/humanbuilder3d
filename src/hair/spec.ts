@@ -48,8 +48,10 @@ export interface HairSpec {
   slant: number
   /** what the person has of their own within the cut; all 0 for somebody without traits */
   own: Omit<Traits['hair'], 'part'>
-  /** Is any of that said? Then hair also closes what the cut by itself leaves open along the forehead. */
+  /** Is any of that said? Then hair also closes what the cut by itself leaves open along the forehead. A parting that was only put elsewhere leaves the rest as the seed has it. */
   owned: boolean
+  /** Is it drawn the way of everybody made since the locks have a draw each? Hair saved before that is grown as it was, with its faults, so that nobody who was saved gets other locks. */
+  steady: boolean
   /** how much larger the waves are, and how much longer one turn: 1 as the hair has them */
   waves: { size: number; turn: number }
   way: NonNullable<Style['way']>
@@ -166,6 +168,15 @@ export function hairTraitsOf({ style, cut, curl, way }: Pick<HairSpec, 'style' |
   return HAIR_TRAITS.filter((name) => shows[name])
 }
 
+/** A number nearer to 0 than this is at rest: half of a step of 0.01, so that a file whose numbers were rounded is drawn like the one before. */
+const REST = 0.005
+/** The numbers as the cut takes them: one it cannot show is kept with the person for another cut, and is at rest here. */
+function shownIn(worn: Parameters<typeof hairTraitsOf>[0], traits: Traits['hair'] | undefined, place: number): Traits['hair'] {
+  const out: Traits['hair'] = { part: place, ...PLAIN }
+  if (traits) for (const name of hairTraitsOf(worn)) if (name === 'part' || Math.abs(traits[name]) >= REST) out[name] = traits[name]
+  return out
+}
+
 /** mm by which the back end of the parting goes aside when `partAngle` is 1 */
 const SLANT = 18
 
@@ -238,9 +249,10 @@ export function hairSpec(person: Person): HairSpec {
   const top = draw(shape.top)! * (cut === 'short' ? 1 - 0.5 * clamp01(crown * 1.3) : 1), side = draw(shape.side) ?? top, nape = draw(shape.nape) ?? side
   const fade = draw(shape.fade) ?? 0, lift = draw(shape.lift) ?? 0, level = draw(shape.level) ?? null
   const hand = random.next() < 0.5 ? -1 : 1, along = random.next(), place = hand * along
-  const { part, ...own } = person.traits?.hair ?? { part: place, ...PLAIN }, range = shape.parting, aside = part < 0 ? -1 : 1
+  const said = person.traits?.hair, each = said?.draw === 2, { part, draw: _, ...own } = !said || each ? shownIn({ style, cut, curl, way }, said, place) : said, range = shape.parting, aside = part < 0 ? -1 : 1
   const parting = way === 'parted' && range ? (range[0] + (range[1] - range[0]) * Math.abs(part)) * aside : null
-  const owned = part !== place || Object.values(own).some(Boolean)
+  // Where the parting lies does not count: that is a place and no amount, and the seed has it somewhere for everybody. In hair saved before it did.
+  const owned = (!each && part !== place) || Object.values(own).some(Boolean)
   // Wider than this for its length a wave folds over itself.
   const turn = Math.exp(-0.5 * own.waveRate), size = own.waveSize || own.waveRate ? Math.min(Math.exp(0.6 * own.waveSize), 1.55 * turn) : 1
 
@@ -260,7 +272,7 @@ export function hairSpec(person: Person): HairSpec {
     diameter: 69 + random.next() * 16 - (age > 60 ? 7 : 0),
     radius: radius * coil * size,
     pitch: pitch * coil * turn,
-    top, side, nape, fade, way, parting, place, slant: SLANT * own.partAngle * aside, own, owned, waves: { size, turn }, lift, level,
+    top, side, nape, fade, way, parting, place, slant: SLANT * own.partAngle * aside, own, owned, steady: owned && each, waves: { size, turn }, lift, level,
     bangs: shape.bangs ?? 'none', layers: shape.layers ?? 0, frame: shape.frame ?? 0, chop: shape.chop ?? 0, tie: shape.tie ?? null, bun: shape.bun ?? false,
     recession: male && asks !== 0 ? clamp01(loss * 1.2 + clamp01((age - 25) / 100) * 0.3) : 0,
     crown,

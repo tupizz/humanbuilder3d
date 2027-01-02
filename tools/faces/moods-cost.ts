@@ -12,7 +12,7 @@ import { createPerson } from '../../src/person/person.ts'
 import { mouthOf, shapeWhole } from '../../src/person/whole.ts'
 import { faced } from '../../src/render/faced.ts'
 
-const read = async (path: string) => unpack(new Uint8Array(readFileSync(path))), base = prepareBase(await read('src/head/data/head-1.bin')), body = await readSkin(new Uint8Array(readFileSync('src/body/data/person-2.bin')))
+const read = async (path: string) => unpack(new Uint8Array(readFileSync(path))), base = prepareBase(await read('src/head/data/head-2.bin')), body = await readSkin(new Uint8Array(readFileSync('src/body/data/person-2.bin')))
 const plan = refineNeck(planNeck(await read('src/person/data/neck-1.bin'), base.surfaces.skin, body), body)
 const timed = <T>(does: () => T): [T, number] => { const start = performance.now(), got = does(); return [got, performance.now() - start] }, bytes = (...all: ArrayBufferView[]) => `${(all.reduce((sum, { byteLength }) => sum + byteLength, 0) / 1024).toFixed(0)} KB`
 const middle = (all: number[]) => all.sort((a, b) => a - b)[all.length >> 1]

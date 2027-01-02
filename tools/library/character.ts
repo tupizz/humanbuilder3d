@@ -182,14 +182,26 @@ Whatever has a name or a number is in the file. These come from \`person.seed\`:
 - how much hair is lost, when \`loss\` is left out
 - small differences of the body, the breath and the pace of their walk
 
-These draws do not change, so the seed goes on giving the same face.
+These draws do not change, so a saved character keeps their face.
+The seed alone is not enough for that: \`createCharacter({ person: { seed: 7 } })\` also draws the numbers of face and hair, which older versions did not have.
+An old address such as \`?s=7\` still gives the person of its day, through \`fromLink\` or \`fromQuery\`.
 
 ## Files of version 1
 
 The numbers of a single feature of the face, of one side of it and of the hair within its cut came with version 2.
 A file or link of version 1 opens as before, looks as before and is written as version 1 again.
 Its numbers under \`face\` were never drawn, and they still are not.
-Once you set one of the new numbers, the character becomes version 2: that one shows, and everything else stays as it looked.
+Once you set one of the new numbers, the character becomes version 2: every other number starts at rest, and the posture, the body and the rest of the face stay as they were.
+The first number of the hair may also lay the locks anew within the same cut, because hair that is closed along the forehead and at its ends is laid another way. Moving the parting alone does not.
+
+## Numbers of the face and the hair
+
+A number is what it says, whoever the seed gives: 0 adds nothing, and does not bring back what the seed drew.
+One that the cut cannot show stays in the file for another cut and changes nothing in this one.
+
+\`person.hair.draw\` is 2 in every character made now.
+Each lock then has a draw of its own, so a number moves only what it is about.
+Files of version 2 from before have no \`draw\`. They are read and written without it, and each lock grows where it did: do not add it to such a file by hand, or the locks fall in other places.
 
 ## When something is wrong
 

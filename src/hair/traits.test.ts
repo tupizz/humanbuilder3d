@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createPerson, type PersonPatch } from '../person/person.ts'
-import { drawTraits, restTraits, withTraits, type TraitsPatch } from '../person/traits.ts'
+import { drawTraits, HAIR_TRAITS, restTraits, traitRange, withTraits, type TraitsPatch } from '../person/traits.ts'
 import { placesOf } from './places.ts'
 import { scalpOf } from './scalp.ts'
-import { hairSpec } from './spec.ts'
+import { hairSpec, hairTraitsOf } from './spec.ts'
 import { Column, type Strand } from './strand.ts'
 import { bareLine, grow, openFront, sunk } from './testing.ts'
 
@@ -52,6 +52,47 @@ describe('traits of hair at rest draw the head its seed always had', () => {
   for (const [name] of CUTS) it(name, () => expect(made(name, {}).hair.strands.head).toEqual(plain(name).hair.strands.head), 30_000)
 })
 
+/** People of every cut, as their seed draws them and with a number that the cut has no place for. */
+const WORN: [string, number, PersonPatch][] = [
+  ...CUTS, ['locs', 21, { sex: 1, age: 30, hair: { style: 'locs', type: 'coily', loss: 'none' } }], ['twists', 22, { sex: 0, age: 30, hair: { style: 'twists', type: 'coily' } }], ['cornrows', 23, { sex: 0, age: 30, hair: { style: 'cornrows', type: 'coily' } }],
+  ['bun', 24, { sex: 0, age: 30, hair: { style: 'bun', type: 'straight' } }], ['buzz', 25, { sex: 1, age: 30, hair: { style: 'buzz', type: 'straight', loss: 'none' } }], ['crewcut', 26, { sex: 1, age: 30, hair: { style: 'crewcut', type: 'straight', loss: 'none' } }],
+  ['box braids of the review', 4242, { sex: 0, age: 30, hair: { style: 'boxbraids', type: 'coily' } }],
+]
+describe('a number that the cut does not show', () => {
+  for (const [name, seed, patch] of WORN) it(`${name}: is kept and draws nothing, and those it shows still do`, () => {
+    const at = (traits?: TraitsPatch) => person(seed, patch, traits), calm = at({}), shown = hairTraitsOf(hairSpec(calm)), hidden = HAIR_TRAITS.filter((trait) => !shown.includes(trait))
+    for (const end of [0, 1] as const) {
+      const all = Object.fromEntries(hidden.map((trait) => [trait, traitRange('hair', trait)[end]])), one = at({ hair: all })
+      expect(one.traits!.hair).toMatchObject(all)
+      expect(hairSpec(one)).toEqual(hairSpec(calm))
+      expect(hairSpec(at({ hair: { ...drawTraits(seed, 0.3).hair, ...all } }))).toEqual(hairSpec(at({ hair: { ...drawTraits(seed, 0.3).hair, ...Object.fromEntries(hidden.map((trait) => [trait, 0])) } })))
+    }
+    for (const trait of shown) expect(hairSpec(at({ hair: { [trait]: 0.7 } })), trait).not.toEqual(hairSpec(calm))
+  })
+  it('leaves every strand of braids and of a bun where it was', () => {
+    for (const name of ['box braids of the review', 'bun']) {
+      const [, seed, patch] = WORN.find(([n]) => n === name)!, strands = (traits: TraitsPatch) => grow(person(seed, patch, traits)).hair.strands.head
+      expect(strands({ hair: { volumeTop: 1, volumeSides: 1, volumeBack: 1, fall: 1 } })).toEqual(strands({}))
+    }
+  }, 120_000)
+})
+
+describe('which of the two ways hair is drawn in', () => {
+  const bob: PersonPatch = { sex: 0, age: 30, hair: { style: 'bob', type: 'straight' } }, part = restTraits(hairSpec(createPerson(12, bob)).place).hair.part
+  it('does not hang on the last digit of the parting, on the sex or on where the parting is', () => {
+    for (const to of [part, Math.round(part * 1e6) / 1e6, Math.round(part * 100) / 100, part + 1e-9, -part, 0.8]) for (const sex of [0, 1]) expect(hairSpec(person(12, { ...bob, sex }, { hair: { part: to } })).owned, `${to}, ${sex}`).toBe(false)
+    for (const to of [part, 0.8]) for (const sex of [0, 1]) expect(hairSpec(person(12, { ...bob, sex }, { hair: { part: to, tips: 0.5 } })).owned).toBe(true)
+  })
+  it('is the same for a number that was rounded', () => {
+    for (const tips of [0.0049, 0.0051, 0.01, 0.2549]) expect(hairSpec(person(12, bob, { hair: { tips } })).owned, `${tips}`).toBe(hairSpec(person(12, bob, { hair: { tips: Math.round(tips * 100) / 100 } })).owned)
+  })
+  it('the parting goes where it is put, however little that is', () => {
+    const at = (to: number) => hairSpec(person(12, bob, { hair: { part: to } })).parting!
+    expect(at(part + 0.01) - at(part)).toBeCloseTo((at(part + 0.1) - at(part)) / 10, 6)
+    expect(Math.abs(at(part + 0.001) - at(part))).toBeGreaterThan(0.02)
+  })
+})
+
 describe('one trait at a time', () => {
   const regions = ['top', 'sides', 'back'] as const
   for (const name of ['bob', 'curly', 'afro']) for (const region of regions) it(`${name}: volume of the ${region} stays there`, () => {
@@ -78,7 +119,7 @@ describe('one trait at a time', () => {
   // What the colour, the kind and the length of the hair are must not change with any of them.
   it('nothing else of the hair is drawn anew', () => {
     for (const [, seed, patch] of CUTS) {
-      const plain = hairSpec(person(seed, patch)), { own: _, owned: __, waves: ___, radius, pitch, parting, slant, place, ...rest } = hairSpec({ ...person(seed, patch), traits: drawTraits(seed, 0.4) })
+      const plain = hairSpec(person(seed, patch)), { own: _, owned: __, waves: ___, steady: ____, radius, pitch, parting, slant, place, ...rest } = hairSpec({ ...person(seed, patch), traits: drawTraits(seed, 0.4) })
       expect(plain).toMatchObject(rest)
     }
   })

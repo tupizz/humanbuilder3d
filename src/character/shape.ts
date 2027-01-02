@@ -66,12 +66,15 @@ const HAIR: Record<string, Rule> = {
     loss: { is: 'name', about: 'How much hair is lost. Left out, age and seed say it.', names: names('hair.loss') },
 }
 const shaped = (group: 'face' | 'hair' | 'sides', names: readonly string[]) => each(names, (name) => number(about(`${group}.${name}`), traitRange(group, name), group === 'face' ? DEVIATIONS : undefined))
-const hair = (more: Record<string, Rule>) => fields('What grows on the head.', { ...HAIR, ...more }, ['loss'], { hints: { length: 'Say a style instead: a bald head is the style "bald".' } })
+const hair = (more: Record<string, Rule>, free: string[] = []) => fields('What grows on the head.', { ...HAIR, ...more }, ['loss', ...free], { hints: { length: 'Say a style instead: a bald head is the style "bald".' } })
 const who = (more: Record<string, Rule>, free: readonly string[] = []) => fields('The whole person, with nothing left to be drawn.', { ...WHO, ...more }, free, { hints: { weight: 'The weight follows from height, fat and muscle: createCharacter works them out.', eyes: 'Nothing about the eyes can be chosen yet.' } })
 const PERSON: Record<Version, Fields & { about: string }> = {
   1: who({ hair: hair({}), face: fields('What was set by hand in the face. It is kept with the person, but not drawn.', each(FACE, () => number('Kept, but not drawn.', [-2.5, 2.5], DEVIATIONS)), FACE) }, ['face']),
   2: who({
-    hair: hair(shaped('hair', HAIR_TRAITS)),
+    hair: hair({
+      ...shaped('hair', HAIR_TRAITS),
+      draw: { is: 'just', value: 2, about: 'How chance lays the locks. With 2 each has a draw of its own, and a number moves only what it is about. Left out, they share one, as in every file from before this field: those keep each lock where it was.' },
+    }, ['draw']),
     face: fields('Single features of the face, each by itself. 0 leaves it as the rest of the face has it.', shaped('face', FACE_TRAITS)),
     sides: fields('One side of the face against the other. 0 is even.', shaped('sides', SIDE_TRAITS)),
   }),

@@ -17,7 +17,7 @@ import { buildWhole, painted, shapeWhole, underHair, type Whole } from '../../sr
 import { zoneOf } from '../../src/crowd/zones.ts'
 
 const file = (path: string) => readFileSync(new URL(`../../src/${path}`, import.meta.url))
-export const data = await readSkin(file('body/data/person-2.bin')), base = prepareBase(await unpack(file('head/data/head-1.bin')))
+export const data = await readSkin(file('body/data/person-2.bin')), base = prepareBase(await unpack(file('head/data/head-2.bin')))
 export const plan = planNeck(await unpack(file('person/data/neck-1.bin')), base.surfaces.skin, data)
 const middle = createPerson(1, MIDDLE), middleWhole = buildWhole(data, base, plan, middle)
 export const cut = cutOut(middleWhole.body, middleWhole.measures)

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createCharacter, fromLink, personOf, toLink } from '../../character/character.ts'
+import { withShape } from '../../human/fields.ts'
 import { fromQuery, toQuery } from '../../person/url.ts'
 import { wishOf } from '../person/feelings.ts'
 import { createStore } from './store.ts'
@@ -91,4 +92,20 @@ it('a character edited in the studio opens in the same studio on reload', () => 
   store.set({ age: 42 })
   expect(new URLSearchParams(address()).get('studio')).toBe('1')
   expect(fromLink(address()).person.age).toBe(42)
+})
+
+it('one number of the face is moved, saved and opened again, on somebody of version 1 and of version 2', () => {
+  const old = 's=12&sx=1&a=61&hr.style=crop&fc.nose=1', now = `${toLink(ana)}`
+  for (const [search, before] of [[old, fromQuery(old)], [now, personOf(ana)]] as const) {
+    const { store, address } = open(`?${search}&view=face`), calm = { ...withShape(before).traits!.face }
+    store.shape({ face: { noseWidth: 1.2 } })
+    expect(store.get().traits!.face).toEqual({ ...calm, noseWidth: 1.2 })
+    const again = open(address()).store
+    expect(again.get().traits!.face).toEqual({ ...calm, noseWidth: 1.2 })
+    again.shape({ face: { jaw: -0.7 } })
+    // nobody else came of it, and the numbers that were never drawn stay as the address had them
+    expect({ ...again.get(), traits: undefined, face: {} }).toEqual({ ...personOf(createCharacter({ person: before })), traits: undefined, face: {} })
+    again.set({ age: 40 })
+    expect(again.get().traits!.face).toEqual({ ...calm, noseWidth: 1.2, jaw: -0.7 })
+  }
 })

@@ -5,7 +5,7 @@ import type { MoodName } from '../head/moods.ts'
 import { createPerson, hairNamed, hairTold, isPerson, type HairOptions, type PersonOptions } from '../human/fields.ts'
 import type { Origins, Person, Posture, Proportions, Skin } from '../person/person.ts'
 import { fromQuery } from '../person/url.ts'
-import { HAIR_TRAITS, type FaceTrait, type HairTrait, type SideTrait, type Traits } from '../person/traits.ts'
+import { HAIR_TRAITS, type FaceTrait, type SideTrait, type Traits } from '../person/traits.ts'
 import { checked, CharacterError, parsed, type Problem } from './check.ts'
 import { characterIn, habitsIn, linkOf } from './link.ts'
 import { MOVES, PIECES, type MoveName, type PatternName, type Place } from './lists.ts'
@@ -23,7 +23,7 @@ export interface CharacterMood { name: MoodName; strength: number }
 /** What somebody goes on doing, such as `{ name: 'walk', speed: 1.3 }`. */
 export type CharacterMove = { [Name in MoveName]: { name: Name } & { [Option in keyof (typeof MOVES)[Name]['options']]?: number } }[MoveName]
 /** The hair of a character. `bald` is a style here, and nothing but `loss` may be left to the seed. The numbers belong to version 2, which has them all. */
-export interface CharacterHair extends Partial<Record<HairTrait, number>> { type: NonNullable<HairOptions['type']>; style: NonNullable<HairOptions['style']> | 'bald'; color: NonNullable<HairOptions['color']>; beard: NonNullable<HairOptions['beard']>; loss?: HairOptions['loss'] }
+export interface CharacterHair extends Partial<Traits['hair']> { type: NonNullable<HairOptions['type']>; style: NonNullable<HairOptions['style']> | 'bald'; color: NonNullable<HairOptions['color']>; beard: NonNullable<HairOptions['beard']>; loss?: HairOptions['loss'] }
 /** The person of a character, with every value written out. docs/character.md has the ranges. */
 export interface CharacterPerson {
   seed: number; sex: number; age: number; height: number; fat: number; muscle: number; fatPattern: number
@@ -110,7 +110,7 @@ export function fromLink(address: string): Character {
  * @example const eva = createCharacter({ person: { seed: 8 } }), older = createCharacter({ ...eva, person: changePerson(personOf(eva), { age: 70 }) })
  */
 export function personOf({ person }: Character): Person {
-  const { hair: { style, ...grown }, face, sides, ...rest } = person, numbers = new Set<string>(HAIR_TRAITS), of = (own: boolean) => Object.fromEntries(Object.entries(grown).filter(([key]) => numbers.has(key) === own)), hair = of(false) as HairOptions, { type, colour, beard, loss } = hairNamed(hair)
+  const { hair: { style, ...grown }, face, sides, ...rest } = person, numbers = new Set<string>([...HAIR_TRAITS, 'draw']), of = (own: boolean) => Object.fromEntries(Object.entries(grown).filter(([key]) => numbers.has(key) === own)), hair = of(false) as HairOptions, { type, colour, beard, loss } = hairNamed(hair)
   // Without the sides it is somebody of version 1, whose face holds numbers that nothing draws.
   const traits = sides && ({ face: { ...face }, hair: of(true), sides: { ...sides } } as unknown as Traits)
   return { ...structuredClone(rest), face: traits ? {} : { ...face }, hair: { type, ...(style === 'bald' ? { length: style } : { style }), colour, beard, ...(loss && { loss }) }, eyes: {}, ...(traits && { traits }) }

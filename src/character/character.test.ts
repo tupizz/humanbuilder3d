@@ -57,6 +57,30 @@ it('treats undefined socks like an omitted pair when dressing a character', () =
   expect(clothesOf(character)).toStrictEqual(outfit)
 })
 
+it('a field of version 2 in a character of version 1 asks for that version, and for nothing newer', () => {
+  const old = () => JSON.parse(readFileSync(new URL('samples/character-1.json', import.meta.url), 'utf8')) as { person: Record<string, Record<string, unknown>> }
+  for (const [group, name] of [['face', 'chin'], ['hair', 'tips'], ['hair', 'part']]) {
+    const file = old()
+    file.person[group] = { ...file.person[group], [name]: 0.5 }
+    const { problems } = (() => { try { readCharacter(file) } catch (why) { return why as CharacterError } throw new Error('read') })()
+    expect(problems.map(({ path }) => path)).toEqual([`person.${group}.${name}`])
+    expect(problems[0].message).toMatch(/version 2.*"version": 1/)
+    expect(problems[0].message).not.toMatch(/newer/)
+  }
+  const sides = old()
+  sides.person.sides = { brows: 0, lids: 0, smile: 0 }
+  expect(() => readCharacter(sides)).toThrow(/^person\.sides .*version 2.*"version": 1/)
+  const typo = old()
+  typo.person.hair.tipz = 1
+  expect(() => readCharacter(typo)).toThrow(/person\.hair\.tipz is not known here/)
+})
+
+it('a person who is changed keeps a posture that was set by hand', () => {
+  const who = personOf(readCharacter(readFileSync(new URL('samples/character-1.json', import.meta.url), 'utf8')))
+  expect(who.posture).toEqual({ back: 0.6, pelvis: -0.2, head: 1.1 })
+  for (const what of [{ face: { jaw: 1 } }, { sides: { smile: 0.4 } }, { hair: { tips: 0.5 } }, { hair: { style: 'bob' as const } }, { age: 70 }, { weight: 70 }, { sex: 1 }]) expect(changePerson(who, what).posture, JSON.stringify(what)).toEqual(who.posture)
+})
+
 describe('the same person again', () => {
   it('who was saved looks as they did, and nothing with a name is left to the seed', () => {
     for (const person of everybody) {
@@ -99,6 +123,28 @@ describe('the same person again', () => {
     })
   })
 
+  it('who was saved before each lock had a draw of its own never gets one, whatever is changed about them', () => {
+    const links = [readFileSync(new URL('samples/character-2.txt', import.meta.url), 'utf8').trim(), ...Object.entries(JSON.parse(readFileSync(new URL('samples/drawn-2.json', import.meta.url), 'utf8')) as Record<string, { link: string }>).filter(([name]) => !name.includes('draw of its own')).map(([, { link }]) => link)]
+    expect(links.length).toBe(4)
+    for (const link of links) {
+      const before = fromLink(link), person = personOf(before), steady = (one: Person) => [Object.hasOwn(one.traits!.hair, 'draw'), hairSpec(one).steady]
+      expect(toLink(before)).toBe(link)
+      for (const again of [person, personOf(readCharacter(writeCharacter(before))), personOf(fromLink(toLink(before))), fromQuery(toQuery(person)), personOf(createCharacter({ person })), personOf(createCharacter({ person: before.person }))]) expect(again).toEqual(person)
+      for (const changed of [changePerson(person, { age: 70 }), changePerson(person, { hair: { tips: 0.9 } }), changePerson(person, { hair: { style: 'bob', type: 'straight' } }), changePerson(person, { face: { jaw: 1 } })]) expect(steady(changed)).toEqual([false, false])
+    }
+  })
+
+  it('whoever is made now has one, and so has somebody of version 1 with the first of the numbers', () => {
+    const now = createCharacter({ person: { seed: 7, hair: { style: 'bob', type: 'straight' } } }), old = personOf(fromLink('?s=7&hr.style=bob'))
+    for (const again of [now, readCharacter(writeCharacter(now)), fromLink(toLink(now)), createCharacter({ person: fromQuery(toQuery(personOf(now))) })]) {
+      expect(again.person.hair.draw).toBe(2)
+      expect(hairSpec(personOf(again)).steady).toBe(true)
+    }
+    expect(changePerson(old, { age: 60 }).traits).toBeUndefined()
+    expect(changePerson(old, { hair: { tips: 0.4 } }).traits!.hair.draw).toBe(2)
+    expect(() => readCharacter({ ...now, person: { ...now.person, hair: { ...now.person.hair, draw: 3 } } })).toThrow(/person\.hair\.draw .*2/)
+  })
+
   it('who was saved with version 1 is still read, and still the same', () => {
     const file = readFileSync(new URL('./samples/character-1.json', import.meta.url), 'utf8'), link = readFileSync(new URL('./samples/character-1.txt', import.meta.url), 'utf8').trim()
     const character = readCharacter(file)
@@ -124,7 +170,7 @@ describe('the same person again', () => {
       expect(again.traits).toBeUndefined()
       expect(changePerson(again, { age: 33, hair: { color: 'red' } }).traits).toBeUndefined()
       // the first number asked for brings the others at rest, and the parting where it is
-      const { traits } = changePerson(again, { face: { chin: 1 } }), { part, ...rest } = traits!.hair
+      const { traits } = changePerson(again, { face: { chin: 1 } }), { part, draw: _, ...rest } = traits!.hair
       expect(part).toBe(hairSpec(again).place)
       expect(Object.values(rest).every((v) => v === 0) && Object.values(traits!.sides).every((v) => v === 0)).toBe(true)
       expect(Object.entries(traits!.face).filter(([, v]) => v !== 0)).toEqual([['chin', 1]])
@@ -206,6 +252,20 @@ describe('a character with mistakes', () => {
     expect(() => fromLink(toLink(sample()).replace('=2_', '=3_'))).toThrow(/up to 2/)
   })
 
+  it.each([['1'], ['2'], [0], [-1], [1.5], [null], [undefined], [{}], ['two']])('a version of %j is the one thing told, whichever version the rest is of', (version) => {
+    for (const person of [made[0], saved[0]]) {
+      const file = JSON.parse(writeCharacter(createCharacter({ person }))) as Character, told = problems({ ...file, version })
+      expect(told.map((p) => p.path)).toEqual(['version'])
+      expect(told[0].message).toMatch(/\b1 or 2\b/)
+      // what is no character of ours at all is told as well
+      expect(problems({ ...file, version, format: 'gltf' }).map((p) => p.path)).toEqual(['format', 'version'])
+    }
+  })
+  it.each([1, 2])('a file of version %i is told everything else that is wrong', (version) => {
+    const file = JSON.parse(writeCharacter(createCharacter({ person: version === 1 ? saved[0] : made[0] }))) as Character
+    expect(file.version).toBe(version)
+    expect(problems({ ...file, person: { ...file.person, age: 17, height: 'tall' } }).map((p) => p.path)).toEqual(['person.age', 'person.height'])
+  })
   it('a name or a key that is like none of ours may come from a newer version, and the answer says so', () => {
     for (const [path, value] of [['clothes.top.piece', 'kimono'], ['clothes.top.print', 'stripes'], ['wings', {}], ['move.name', 'fly']] as const) expect(problems(withThis(path, value))[0].message, path).toMatch(/A newer humanbuilder3d may know more/)
     expect(problems(withThis('clothes.top.piece', 'tshrit'))[0].message).not.toMatch(/newer/)

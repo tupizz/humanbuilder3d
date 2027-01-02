@@ -8,7 +8,7 @@ import { poser, prepareBase, type Built } from './face.ts'
 import { unpack } from './file.ts'
 import { fitMouth, jawMoves, together } from './mouth.ts'
 
-const base = prepareBase(await unpack(readFileSync(new URL('../data/head-1.bin', import.meta.url)))), jaw = jawMoves(base), place = new Map([...base.surfaces.skin.vertices].map((v, i) => [v, i]))
+const base = prepareBase(await unpack(readFileSync(new URL('../data/head-2.bin', import.meta.url)))), jaw = jawMoves(base), place = new Map([...base.surfaces.skin.vertices].map((v, i) => [v, i]))
 const names = Object.keys(MOODS) as MoodName[]
 /** Two of them went through their cheeks by square centimetres, one has small jaws and one large ones, and the upper teeth of the last lay half in the lower lip. */
 const WHO = [[412976, 0, 25], [892134, 1, 45], [933054, 0, 80], [185, 0, 82], [37, 1, 70], [259, 0, 35], [1517, 0, 70]] as const

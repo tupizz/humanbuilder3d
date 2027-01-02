@@ -114,7 +114,8 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
           if (key === 'beard' && person.sex < 0.5) continue
           const values = key === 'style' ? cuts.ready : catalog.hair[key]
           select(panel, say, title, key === 'loss' ? ['', ...values] : values, hair[key] ?? '', (value) => {
-            const next = key === 'type' ? changeType(hair, value as typeof hair.type) : { ...hair, [key]: value || undefined }
+            // as they are now: a slider may have moved since the panel was filled
+            const { person } = current(), { hair } = person, next = key === 'type' ? changeType(hair, value as typeof hair.type) : { ...hair, [key]: value || undefined }
             // The chosen cut must be visible even on a head that has lost its hair with age.
             if (key === 'style' && value !== 'bald') next.loss = 'none'
             set({ ...current(), person: { ...person, hair: next } })

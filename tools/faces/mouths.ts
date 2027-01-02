@@ -11,7 +11,7 @@ import { createPerson } from '../../src/person/person.ts'
 import { opened, through } from './through.ts'
 
 const [many = '48', part = '1/1'] = process.argv.slice(2), [own, of] = part.split('/').map(Number), OUT = 'out/mouths', AGES = [22, 35, 48, 60, 70, 82]
-const base = prepareBase(await unpack(readFileSync('src/head/data/head-1.bin'))), jaw = jawMoves(base), names = Object.keys(MOODS) as MoodName[]
+const base = prepareBase(await unpack(readFileSync('src/head/data/head-2.bin'))), jaw = jawMoves(base), names = Object.keys(MOODS) as MoodName[]
 const faces: [string, Record<string, number>][] = [...names.flatMap((name): [string, Record<string, number>][] => [[`${name} 0.5`, expressionOf(name, 0.5)], [`${name} 1`, expressionOf(name)]]), ...names.flatMap((a, i) => names.slice(i + 1).map((b): [string, Record<string, number>] => ['pairs', together(expressionOf(a), expressionOf(b))]))]
 /** From half a square millimetre and a tenth of one deep on somebody could see it. */
 const seen = (v: ReturnType<typeof through>) => { const all = Object.values(v).filter(({ area, deep }) => area >= 0.5 && deep >= 0.1); return { area: all.reduce((sum, { area }) => sum + area, 0), deep: Math.max(0, ...all.map(({ deep }) => deep)) } }

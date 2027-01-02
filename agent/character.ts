@@ -1,5 +1,6 @@
 import { changePerson, characterSchema, createCharacter, createPerson, personOf, readCharacter, type Character, type PersonOptions } from '../src/index.ts'
 import { SOCK_COLOR } from '../src/character/character.ts'
+import { withShape } from '../src/human/fields.ts'
 import { RequestError } from './files.ts'
 
 export type Args = Record<string, unknown>
@@ -19,7 +20,7 @@ export function edit(current: Character, args: Args): Character {
   const person = args.person
   // A character of version 1 has no numbers for single features. Asked for one it gets them all at rest first, and looks as it did.
   const shapes = object(person) && (object(person.face) || object(person.sides) || (object(person.hair) && Object.values(person.hair).some((v) => typeof v === 'number')))
-  const base = { ...(current.version === 1 && shapes ? createCharacter({ ...current, person: changePerson(personOf(current), { hair: { clumps: 0 } }) }) : current) }
+  const base = { ...(current.version === 1 && shapes ? createCharacter({ ...current, person: withShape(personOf(current)) }) : current) }
   if (object(args.move) && args.move.name !== undefined && args.move.name !== base.move?.name) delete base.move
   if (object(person) && (person.weight !== undefined || (person.sex !== undefined && person.sex !== current.person.sex))) {
     // Let the library adapt body composition to the new sex or weight.
