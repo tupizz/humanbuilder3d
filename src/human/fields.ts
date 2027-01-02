@@ -243,7 +243,7 @@ export function changePerson(person: Person, { weight, ...what }: Omit<PersonOpt
   const { face: _, sides: __, ...rest } = what, made = createPerson({
     seed, age, height: clamp(height, ...range.height), fat: clamp(fat, ...range.fat), muscle: clamp(muscle, ...range.muscle), fatPattern, origins, ...rest, sex,
     proportions: { ...proportions, ...what.proportions }, skin: { ...skin, ...what.skin }, hair: { ...hairTold(hair), ...named },
-  }), { traits: ___, ...plain } = made
+  }), { traits: ___, ...plain } = { ...made, posture: now.posture }
   // Nobody is drawn anew by a change: who came without numbers stays without them until one is asked for.
   const next = any || now.traits ? withShape({ ...plain, traits: now.traits } as Person, traits) : plain
   if (weight === undefined) return next

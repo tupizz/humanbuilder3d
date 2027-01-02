@@ -57,6 +57,12 @@ it('treats undefined socks like an omitted pair when dressing a character', () =
   expect(clothesOf(character)).toStrictEqual(outfit)
 })
 
+it('a person who is changed keeps a posture that was set by hand', () => {
+  const who = personOf(readCharacter(readFileSync(new URL('samples/character-1.json', import.meta.url), 'utf8')))
+  expect(who.posture).toEqual({ back: 0.6, pelvis: -0.2, head: 1.1 })
+  for (const what of [{ face: { jaw: 1 } }, { sides: { smile: 0.4 } }, { hair: { tips: 0.5 } }, { hair: { style: 'bob' as const } }, { age: 70 }, { weight: 70 }, { sex: 1 }]) expect(changePerson(who, what).posture, JSON.stringify(what)).toEqual(who.posture)
+})
+
 describe('the same person again', () => {
   it('who was saved looks as they did, and nothing with a name is left to the seed', () => {
     for (const person of everybody) {
