@@ -128,7 +128,7 @@ Taking more of it away would take his years away too.
 The marks that a control is about get a place to go to, and all the other marks stay.
 Of every shape the model knows, the likeliest one that does this is taken and kept to its part of the face, so a wider jaw still looks like a jaw the model has seen.
 What the cut took off is put back around the marks.
-Brows, forehead, cheeks and the width of the face run out over some millimetres of skin (`soft`), or the end of their part would show as a crease near the temple and the ear.
+The parts of brows, forehead and cheeks run out over some millimetres of skin (`soft`), or their end would show as a crease near the temple.
 The cheek stops below the fold under the eye (`stops`): lifted with it, that fold would be deeper in a laugh.
 The distances were set by eye.
 

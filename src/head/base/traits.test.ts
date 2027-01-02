@@ -64,6 +64,15 @@ describe.each(PEOPLE)('seed %i', (seed, patch) => {
       for (const mark of stays.split(' ')) expect(mm(plain.head.landmarks[mark], other.head.landmarks[mark]), `${name} ${end}: ${mark}`).toBeLessThan(0.5)
     }
   })
+  it('no control pushes skin out further than heads differ', () => {
+    // At the cheekbones, the jaw and the brows one standard deviation between adults is 2 to 3 mm a side. More than that in one place is a bump, such as one before the ear.
+    for (const name of FACE_TRAITS) {
+      const A = plain.head.positions, B = build(seed, patch, { face: { [name]: 1 } }).head.positions
+      let most = 0
+      for (let i = 0; i < A.length; i += 3) most = Math.max(most, 1000 * Math.hypot(B[i] - A[i], B[i + 1] - A[i + 1], B[i + 2] - A[i + 2]))
+      expect(most, name).toBeLessThan(3.5)
+    }
+  })
   it('width and cheeks go outwards and leave eyes, nose and mouth', () => {
     for (const name of ['width', 'cheeks']) {
       const other = build(seed, patch, { face: { [name]: 1 } }), A = plain.head.positions, B = other.head.positions
