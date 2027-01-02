@@ -35,6 +35,9 @@ const people = await People.create({ renderer, camera, base: '/data/' })
 That server must then send the header `Access-Control-Allow-Origin`.
 
 Copy the folder again when you update the library, because code and data belong together.
+A file whose content changes gets another number in its name, such as `head-2.bin` after `head-1.bin`, so a cache never gives an old file to new code.
+Copy the new files beside the old ones, and pages that are still open with the version before go on working.
+Without the new file `People.create` fails with `head-2.bin was not found` and says to copy the folder again.
 
 ## A worker from a folder of yours
 

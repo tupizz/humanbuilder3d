@@ -27,7 +27,7 @@ export interface Order { built: Promise<Built>; forget(): void; /** whether some
 const OVER = 8
 /** of how many people the light and the heavy clothes are kept */
 const FAMILIES = 8
-export const HELP = ' If your bundler or server moves files, copy the folder humanbuilder3d/dist/data to your public folder and say People.create({ base: \'/data/\' }).'
+export const HELP = ' If your bundler or server moves files, copy the folder humanbuilder3d/dist/data to your public folder and say People.create({ base: \'/data/\' }). If you copied that folder before and have updated the library since, copy dist/data again, and dist/worker.js too if your site serves it.'
 
 /** `better` is told when `near` starts to know more about whoever is held: it is worth asking about the same person again. With `holds` the worker that follows a finger opens its files while the first person is made, and is ready when they are there. */
 export function workshop(options: WorkshopOptions, loading?: (share: number) => void, better?: () => void, holds = false) {

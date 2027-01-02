@@ -23,6 +23,7 @@ Your renderer is a `WebGLRenderer`. [webgl-renderer.md](webgl-renderer.md) says 
 
 Your bundler or server did not take the files of the library along.
 Copy them to your public folder and pass `base`, as [serving-files.md](serving-files.md) shows.
+If you copied them before and it stopped after an update, the folder is from the older version: copy `dist/data` again, and `dist/worker.js` too if your site serves it.
 
 ## The shadow under the chin is too short, or its edge is ragged
 

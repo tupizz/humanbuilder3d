@@ -35,6 +35,9 @@ const people = await People.create({ renderer, camera, base: '/data/' })
 Nesse caso, o servidor precisa enviar o cabeçalho `Access-Control-Allow-Origin`.
 
 Copie a pasta de novo quando atualizar a biblioteca, porque o código e os dados andam juntos.
+Quando o conteúdo de um arquivo muda, o nome ganha outro número, como `head-2.bin` depois de `head-1.bin`, e assim nenhum cache entrega um arquivo velho ao código novo.
+Copie os arquivos novos ao lado dos antigos, e as páginas abertas com a versão anterior continuam funcionando.
+Sem o arquivo novo, `People.create` falha com `head-2.bin was not found` e diz para copiar a pasta de novo.
 
 ## Um worker de uma pasta sua
 
