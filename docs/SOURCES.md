@@ -92,6 +92,9 @@ One row per source. Each session adds its own rows.
 | Round of the back between the fourth and twelfth vertebra of the chest: 33.9 degrees under 40 years, 40.1 from 40 to 60, 47.6 over 60 | review of 34 studies, PMC8268398 | CC BY 4.0 | `src/person/posture.ts` |
 | The head falls forward 1.6 degrees a decade, spread 6.6 to 6.8 degrees, seated | Applied Sciences 2024, 14, 8639, doi 10.3390/app14198639 | CC BY 4.0 | `src/person/posture.ts` |
 | Slope of the shoulder, length from neck to its tip, girth of the arm at the armpit | 1988 Anthropometric Survey of U.S. Army Personnel, NATICK/TR-89/044, measures D32, 92 and 7, medians: women 25.8 degrees, 144.7 and 289.8 mm, men 26.4 degrees, 150.2 and 334.1 mm | US Government | checks in `docs/body-base.md` |
+| Walking becomes running near a Froude number of 0.5 | Alexander 1989, doi 10.1152/physrev.1989.69.4.1199 | No open licence; one number only | `src/motion/mover.ts` |
+| Old people move their weight fully over four times less often | Prado et al. 2011, doi 10.1016/j.gaitpost.2010.10.003 | No open licence; one number only | `src/life/wait.ts`, `src/motion/real/acting.ts` |
+| The heavier the load in front, the further back the trunk; by how much is our choice | Ahn et al. 2022, doi 10.1016/j.humov.2022.102981, read in its abstract | No number and no text taken | `src/motion/real/laden.ts` |
 
 ## Which data file comes from which source
 

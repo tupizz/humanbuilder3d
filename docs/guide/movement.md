@@ -116,7 +116,7 @@ if (how === 'done') ana.do('turn', { to: 0 })
 ```
 
 An order is interrupted when another one begins, and also by `place`, `people.change` and `people.remove`.
-Somebody with something in their hands puts it down before `place` and `people.change`: `place` throws until then, and `people.change` waits.
+Somebody with something in their hands has to put it down first, with `do('put')`: until then `place` throws and `people.change` waits.
 `job.status` says the same without waiting.
 
 A walk with `heading` has no end of its own, so its `done` waits until something else begins.
