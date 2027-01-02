@@ -156,6 +156,20 @@ test('somebody who is bound again in another rest pose stands on their new soles
   expect(strongest(group.position)).toBeCloseTo(FULL)
 })
 
+// A picture under 0.8 m is a head: its shadow map covers little, and so draws finer edges. From 2.7 m on it is a group, seen through a wider lens.
+test.each([
+  [0.79, 14, 0.4898], [0.8, 14, 1.2], [2.69, 14, 1.2], [2.7, 20, 2.2],
+])('a picture of %d m is taken through a lens of %d degrees, from a little above', (height, degrees, covers) => {
+  stage.look([0, 1.1, 0.2], height, 0)
+  pictures(2)
+  const { camera, scene } = stage, away = height / 2 / Math.tan((degrees / 2) * Math.PI / 180)
+  expect(camera.fov).toBe(degrees)
+  expect(camera.position.z - 0.2).toBeCloseTo(away, 6)
+  expect(camera.position.y - 1.1).toBeCloseTo(0.07 * away, 6)
+  const key = scene.children.find((one) => one instanceof THREE.DirectionalLight && one.castShadow) as THREE.DirectionalLight
+  expect(key.shadow.camera.right).toBeCloseTo(covers, 6)
+})
+
 test.each([3.8, 4.2])('ten people %d m from the middle, where the floor ends, leave the one in the middle their shades', (front) => {
   const middle = somebody()
   stage.scene.add(middle.group, ...Array.from({ length: 10 }, (_, i) => somebody((i - 4.5) * 0.35, front).group))
