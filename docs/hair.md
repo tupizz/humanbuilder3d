@@ -212,7 +212,7 @@ A patch is 12 mm2 or more that are 7 L* darker than all that surrounds them and 
 The count also tells partings whose front end lies open, so that one fault is not traded for the other.
 Behind the closed front it tells how many mm across look more like skin than like hair.
 Forty seeds with every rope and a third of the cuts take about a minute, `--every` puts all cuts on them, and `--query` measures one person.
-`tools/hair/partings.test.ts` holds eight people to the same measure.
+`tools/hair/partings.test.ts` holds thirteen people to these measures.
 
 `node tools/hair/ears.ts` counts how far bare skin reaches up past the hairline over the ear, on men and women in the short and medium cuts; from 10 mm on it looks like a gap in the hair.
 `tools/hair/ears.test.ts` holds two people to it.
