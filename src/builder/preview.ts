@@ -43,7 +43,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
   }
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let portrait: ReturnType<typeof framing>, seed: number | undefined, aspect = 1
+  let portrait: ReturnType<typeof framing>, seed: number | undefined
   function look(reset = false) {
     if (!studio || !human) return
     const who = human.shown, h = who.height
@@ -52,10 +52,12 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     seed = who.seed
     if (close(part)) {
       // The stage keeps its last proportions while a page hides the canvas, so the camera is in place when it is shown again.
-      aspect = studio.camera.aspect
+      const { camera: { aspect }, controls } = studio
       const hair = part === 'hair', wide = hair ? 0.48 : 0.32
       const tall = Math.max(hair ? 0.56 : 0.4, wide / aspect)
-      const at = [0, h - (hair ? 0.1 : 0.13), 0.035] as const
+      // Seen from the side, long or tied hair reaches twice as far back as the nose does forward. A window under half as wide as tall has no room beside them, so there the middle moves back by up to 3 cm as the visitor turns. From the front it stays.
+      const back = hair ? 0 : Math.min(0.03, Math.max(0, 0.08 / aspect - 0.16)) * Math.sin(controls.getAzimuthalAngle()) ** 2
+      const at = [0, h - (hair ? 0.1 : 0.13), 0.035 - back] as const
       if (cut) studio.look(at, tall, hair ? 24 : 3, wide)
       else studio.follow(at, tall, wide)
     } else {
@@ -128,8 +130,8 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
         look()
       }
       const moved = portrait.step(seconds, person.speed, width, height, reduced.matches)
-      // A head has to fit the new proportions of the window. Following keeps the side and the zoom of the visitor.
-      if (close(part) ? room.camera.aspect !== aspect : moved) look()
+      // A head has to fit the proportions of the window and the side it is seen from. Following keeps the side and the zoom of the visitor.
+      if (close(part) || moved) look()
       frame()
       if (!pending && ++frames === 3) {
         if (opening) { opening = false; progress('upload', 1) }

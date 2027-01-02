@@ -1,6 +1,6 @@
 /** The preview on the real studio, which draws on a card in Node. Only the people are played: they need workers and a browser. */
 import { canvas, picture } from '../render/testing.ts'
-import { DirectionalLight, Object3D } from 'three/webgpu'
+import { DirectionalLight, Object3D, Vector3 } from 'three/webgpu'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { changePerson, createCharacter, personOf, type Character, type Person } from '../index.ts'
 import type { Studio } from '../three/index.ts'
@@ -105,6 +105,33 @@ test.each([['face', 0.4, 0.32], ['hair', 0.56, 0.48], ['mood', 0.4, 0.32]] as co
   for (const [width, height] of [[1400, 787], [466, 322], [390, 417], [500, 1000], [382, 787], [390, 956], [300, 1200]]) {
     const { view, far } = await visited(part, createCharacter({ person: { seed: 7, height: 1.6 } }), width, height)
     expect(far(), `${width} x ${height}`).toBeCloseTo(0.8 * shows(Math.max(tall, wide * height / width)), 3)
+    view.dispose()
+  }
+})
+
+// Measured on the finished cuts from the head bone: a ponytail reaches 0.15 m back with nearly all of its hair, and the nose of the largest head 0.16 m forward.
+test.each(['face', 'mood'] as const)('in a window under half as wide as tall, %s has room for hair that is tied back when the head is turned aside, and nothing moves from the front', async (part) => {
+  const person = createCharacter({ person: { seed: 7, height: 1.6 } })
+  for (const [width, height] of [[390, 956], [366, 1065], [500, 1000], [800, 600]]) {
+    const { studio: { camera, controls }, view, far } = await visited(part, person, width, height)
+    // as near as the tab opens, and then from this side
+    const from = (degrees: number) => {
+      camera.position.sub(controls.target).applyAxisAngle(camera.up, degrees * Math.PI / 180 - controls.getAzimuthalAngle()).setLength(shows(Math.max(0.4, 0.32 * height / width))).add(controls.target)
+      pictures(3)
+      camera.updateMatrixWorld()
+      return (z: number) => Math.abs(new Vector3(0, 1.45, z).project(camera).x)
+    }
+    from(0)
+    const near = far(), narrow = width / height < 0.5
+    expect(controls.target.z, `${width} x ${height}`).toBeCloseTo(0.035, 6)
+    for (const side of [90, -90]) {
+      const across = from(side)
+      expect(far()).toBeCloseTo(near, 6)
+      if (narrow) expect([across(-0.15) < 1, across(0.16) < 1], `${width} x ${height}`).toEqual([true, true])
+      else expect(controls.target.z, `${width} x ${height}`).toBeCloseTo(0.035, 6)
+    }
+    from(180)
+    expect(controls.target.z).toBeCloseTo(0.035, 6)
     view.dispose()
   }
 })
