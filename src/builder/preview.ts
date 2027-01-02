@@ -32,7 +32,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     const h = human.shown.height
     // The head bone follows a crouch too. Center the preview on it without changing the character's pose.
     people.object.position.set(0, 0, 0)
-    const [x, , z] = human.at
+    const [x, , z] = human.center
     if (close(part)) {
       const head = human.object.getObjectByName('head')
       if (head) {

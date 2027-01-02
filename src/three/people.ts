@@ -297,6 +297,8 @@ export class Human {
   get ready(): Promise<void> { return this.taught }
   /** Where they are now, on the floor between their feet, in the space of `people.object`. */
   get at(): Vec3 { return this.mind.at }
+  /** Where the body in the picture is, in the same space as `at`, which can be a sixtieth of a second ahead of it. A camera that follows `center` keeps a runner steady. */
+  get center(): Vec3 { return this.mind.center }
   /** The way they face, in radians: 0 along +Z, a quarter turn along +X. */
   get facing(): number { return this.mind.facing }
   /** Meters a second. */

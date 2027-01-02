@@ -118,7 +118,7 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
   meet(human, people, studio)
   let live = false, body = human.object.children[0]
   /** Where the weight of whoever is here lies on the floor, and where it lay when they came. */
-  let spot = [human.at[0], human.at[2]]
+  let spot = [human.center[0], human.center[2]]
   const home = spot
   let last = 0
   studio.onFrame((ms) => {
@@ -136,7 +136,7 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
     if (!canvas.dataset.walked && human.speed > 0.05) canvas.dataset.walked = String(performance.now())
     // Whoever walks stays before the camera. Whoever stands shifts their weight from leg to leg, and the picture goes after them slowly, so that a phone has as much room on their left as on their right.
     // A body that comes in begins where the weight of the last one was, a little before its feet: it is taken back, or the twentieth person would stand at the edge
-    const [x, , z] = human.at, { position, scale } = people.object
+    const [x, , z] = human.center, { position, scale } = people.object
     if (!walks && human.speed <= 0.05 && body === human.object.children[0]) spot = [x * scale.x + position.x, z * scale.z + position.z]
     body = human.object.children[0]
     const stays = Math.exp((last - ms) / AFTER)

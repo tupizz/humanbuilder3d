@@ -351,3 +351,22 @@ test('nobody takes what is no thing, nor puts down what they do not have', async
   expect(put.error?.message).toMatch(/do not have/)
   expect(walk.status).toBe('running')
 })
+
+test('whoever follows a runner with the camera finds the body that is drawn, also in the pictures between two ticks', async () => {
+  const s = server(), { mind } = someone(s)
+  await s.open()
+  mind.do('run', { speed: 7 })
+  await live(mind, 1)
+  go(mind, 8)
+  expect(mind.speed).toBeGreaterThan(6)
+  // the hips, in meters ahead of where the camera looks, in every picture of a fast screen
+  const ahead: number[] = []
+  for (let i = 0; i < 120; i++) {
+    if (i % 2 === 0) mind.tick()
+    const [x, , z] = mind.pose((i % 2) / 2).pose.translation, { at, facing } = mind.root, [cx, , cz] = mind.center
+    const dx = at[0] + Math.cos(facing) * x + Math.sin(facing) * z - cx, dz = at[2] - Math.sin(facing) * x + Math.cos(facing) * z - cz
+    ahead.push(dx * Math.sin(mind.facing) + dz * Math.cos(mind.facing))
+  }
+  const jumps = ahead.slice(1).map((v, i) => Math.abs(v - ahead[i]))
+  expect(Math.max(...jumps)).toBeLessThan(0.015)
+})

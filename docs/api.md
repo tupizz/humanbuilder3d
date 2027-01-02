@@ -222,6 +222,14 @@ Where they are now, on the floor between their feet, in the space of `people.obj
 get at(): Vec3;
 ```
 
+#### human.center
+
+Where the body in the picture is, in the same space as `at`, which can be a sixtieth of a second ahead of it. A camera that follows `center` keeps a runner steady.
+
+```ts signature
+get center(): Vec3;
+```
+
 #### human.facing
 
 The way they face, in radians: 0 along +Z, a quarter turn along +X.
