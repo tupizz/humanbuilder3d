@@ -64,7 +64,8 @@ export function framing(move: CharacterMove | undefined, person: Person) {
     },
     step(seconds: number, speed: number, width: number, height: number, reduced: boolean) {
       if (outgoing && (remaining -= seconds) <= 0) {
-        const pace = move?.name === 'run' ? move.speed ?? 3 : 2.5
+        // The slowest run sways above the speed it was asked for, and up to 2.5 m/s all of them need the same room.
+        const pace = move?.name === 'run' ? Math.max(2.5, move.speed ?? 3) : 2.5
         if (speed <= pace + 0.15) {
           outgoing = undefined
           aim(reach(move, person))
