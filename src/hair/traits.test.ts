@@ -47,6 +47,17 @@ function stepsOnTop(one: ReturnType<typeof grow>) {
   })
   return (100 * out.filter((v) => v > 2.5).length) / out.length
 }
+/** degrees of the sharpest bend, over 5 cm, in the outline that the top of the hair has from the front */
+function cornerOnTop(one: ReturnType<typeof grow>) {
+  const scalp = scalpOf(placesOf(one.body.head!), one.hair.spec, one.person.seed), step = (2 * Math.PI) / 180, far = new Array<number>(91).fill(0)
+  for (const { points: P } of locks(one.hair.strands.head)) for (let i = 3; i + 3 < P.length; i += 3) for (const t of [0, 0.25, 0.5, 0.75]) {
+    const [x, y] = scalp.local([0, 1, 2].map((k) => P[i + k] + (P[i + 3 + k] - P[i + k]) * t) as [number, number, number]), up = Math.atan2(x, y - 25)
+    if (Math.abs(up) < Math.PI / 2) { const k = Math.round(up / step) + 45; far[k] = Math.max(far[k], Math.hypot(x, y - 25)) }
+  }
+  const line = far.map((_, k) => { const near = [-2, -1, 0, 1, 2].filter((j) => far[k + j] > 0).map((j) => [far[k + j] * Math.sin((k + j - 45) * step), far[k + j] * Math.cos((k + j - 45) * step)]); return [0, 1].map((a) => mean(near.map((p) => p[a]))) })
+  const way = (a: number[], b: number[]) => Math.atan2(b[1] - a[1], b[0] - a[0])
+  return Math.max(...line.slice(29, 62).map((p, i) => ((way(line[i + 17], p) - way(p, line[i + 41])) * 180) / Math.PI))
+}
 /** how often a lock turns from one side to the other in ten centimetres of its way, and how far it goes aside, mm */
 function waves(strands: Strand[]) {
   const turns: number[] = [], wide: number[] = []
@@ -110,9 +121,14 @@ describe('which of the two ways hair is drawn in', () => {
 
 describe('one trait at a time', () => {
   const regions = ['top', 'sides', 'back'] as const
-  for (const [name, seed, patch] of [['bob', 8240, CUTS[0][2]], ['long straight', 31, { sex: 0, age: 30, hair: { style: 'long', type: 'straight' } }]] as [string, number, PersonPatch][]) it(`${name}: volume on top raises it as one piece, and no lock stands out of its neighbours like a step`, () => {
+  const TOPS: [string, number, PersonPatch][] = [['bob', 8240, CUTS[0][2]], ['long straight', 31, { sex: 0, age: 30, hair: { style: 'long', type: 'straight' } }]]
+  for (const [name, seed, patch] of TOPS) it(`${name}: volume on top raises it as one piece, and no lock stands out of its neighbours like a step`, () => {
     const at = (volumeTop: number) => stepsOnTop(grow(person(seed, patch, { hair: { volumeTop, part: 0.5, draw: 2 } })))
     expect(at(1) - at(0)).toBeLessThan(3)
+  }, 60_000)
+  for (const [name, seed, patch] of TOPS) it(`${name}: volume on top leaves the outline of the head round`, () => {
+    const at = (volumeTop: number) => cornerOnTop(grow(person(seed, patch, { hair: { volumeTop, part: 0.3, draw: 2 } })))
+    expect(at(1) - at(0)).toBeLessThan(8)
   }, 60_000)
   for (const name of ['bob', 'curly', 'afro']) for (const region of regions) it(`${name}: volume of the ${region} stays there`, () => {
     const key = ({ top: 'volumeTop', sides: 'volumeSides', back: 'volumeBack' } as const)[region], [less, more] = [-1, 1].map((v) => made(name, { hair: { [key]: v } }))
