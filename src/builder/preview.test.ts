@@ -1,6 +1,6 @@
 /** The preview on the real studio, which draws on a card in Node. Only the people are played: they need workers and a browser. */
 import { canvas, picture } from '../render/testing.ts'
-import { Object3D } from 'three/webgpu'
+import { DirectionalLight, Object3D } from 'three/webgpu'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { changePerson, createCharacter, personOf, type Character, type Person } from '../index.ts'
 import type { Studio } from '../three/index.ts'
@@ -77,17 +77,24 @@ test.each([
 
 /** How far away a lens of 14 degrees shows so many meters from top to bottom, for a camera that stands 7 cm higher with each meter. */
 const shows = (meters: number) => meters * Math.hypot(1, 0.07) / 2 / Math.tan(7 * Math.PI / 180)
-test.each(['face', 'hair', 'mood'] as const)('a window that takes another shape on %s keeps the side and the zoom of the visitor', async (part) => {
+/** The lens, and how far the shadow reaches. */
+const light = ({ scene, camera }: Studio) => {
+  const { shadow } = scene.children.find((one) => one instanceof DirectionalLight && one.castShadow) as DirectionalLight
+  return [camera.fov, shadow.camera.right, shadow.normalBias, shadow.bias]
+}
+
+test.each(['face', 'hair', 'mood'] as const)('a window that takes another shape on %s keeps the side and the zoom of the visitor, in the light of its new shape', async (part) => {
   const person = createCharacter({ person: { seed: 7, height: 1.6 } })
-  const { view, sized, far, side } = await visited(part, person), turned = side()
-  // the bar of a phone browser goes away, a window on a desk becomes narrow, and both come back
-  for (const [width, height] of [[800, 660], [800, 600], [382, 787], [800, 600]]) {
+  const { studio, view, sized, far, side } = await visited(part, person), turned = side()
+  // the bar of a phone browser goes away, a window on a desk becomes narrow, a tablet is turned, and all come back
+  for (const [width, height] of [[800, 660], [800, 600], [382, 787], [800, 600], [390, 956], [646, 700]]) {
     sized(width, height)
     pictures(3)
     // as large as for somebody who has had this window all along
     const all = await visited(part, person, width, height)
     expect(far(), `${width} x ${height}`).toBeCloseTo(all.far(), 3)
     expect(side()).toBeCloseTo(turned, 3)
+    expect(light(studio), `${width} x ${height}`).toEqual(light(all.studio))
     all.view.dispose()
   }
   view.dispose()

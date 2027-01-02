@@ -170,6 +170,42 @@ test.each([
   expect(key.shadow.camera.right).toBeCloseTo(covers, 6)
 })
 
+const shadow = () => {
+  const key = stage.scene.children.find((one) => one instanceof THREE.DirectionalLight && one.castShadow) as THREE.DirectionalLight
+  return [key.shadow.camera.right, key.shadow.normalBias, key.shadow.bias]
+}
+/** The lens and the shadow of a picture that is taken anew. */
+const anew = async (height: number) => {
+  const mine = stage
+  stage = await createStage(canvas())
+  stage.look([0, 1.1, 0], height, 0)
+  const all = [stage.camera.fov, ...shadow()]
+  stage.dispose()
+  stage = mine
+  return all
+}
+
+test.each([[0.4, 0.784], [0.784, 0.4], [0.56, 1.18], [1.18, 0.56]])('the shadow reaches as far in a picture that goes from %d to %d m as in one taken anew', async (from, to) => {
+  stage.look([0, 1.1, 0], from, 0)
+  const before = shadow()
+  // its edges keep still until the camera does
+  for (const share of [0.3, 0.7, 1]) {
+    stage.follow([0, 1.1, 0], from + (to - from) * share, undefined, true)
+    expect(shadow()).toEqual(before)
+  }
+  stage.follow([0, 1.1, 0], to)
+  expect([stage.camera.fov, ...shadow()]).toEqual(await anew(to))
+})
+
+test.each([[1.3, 2.5], [2.5, 2.9], [2.9, 2.5]])('a picture of a whole person that goes from %d to %d m leaves the lens and the shadow as the page has them', (from, to) => {
+  stage.look([0, 1.1, 0], from, 0)
+  const key = stage.scene.children.find((one) => one instanceof THREE.DirectionalLight && one.castShadow) as THREE.DirectionalLight
+  key.shadow.camera.right = 1.7
+  const before = [stage.camera.fov, ...shadow()]
+  stage.follow([0, 1.1, 0], to)
+  expect([stage.camera.fov, ...shadow()]).toEqual(before)
+})
+
 test.each([3.8, 4.2])('ten people %d m from the middle, where the floor ends, leave the one in the middle their shades', (front) => {
   const middle = somebody()
   stage.scene.add(middle.group, ...Array.from({ length: 10 }, (_, i) => somebody((i - 4.5) * 0.35, front).group))

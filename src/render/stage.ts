@@ -457,12 +457,18 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   // The minimum width defaults to a standing portrait. Neither the aspect nor the width changes the lens.
   let width = shown * 0.5, covered = 0, topped = 0, free = 1
   const fit = () => distanceTo(shown / free, width, camera)
-  const frame = (azimuth: number) => {
-    const kind = lensOf(shown)
-    camera.fov = LENS[kind]
-    camera.updateProjectionMatrix()
+  const near = (height: number) => lensOf(height) === 'face'
+  let held = 0
+  const reach = () => {
     // head and shoulders need more than a head
-    light.hold(kind === 'face' ? 'head' : kind, kind === 'face' ? shown * 0.62 : 0)
+    if (near(shown)) light.hold('head', shown * 0.62)
+    else light.hold(lensOf(shown) === 'group' ? 'group' : 'person')
+    held = shown
+  }
+  const frame = (azimuth: number) => {
+    camera.fov = LENS[lensOf(shown)]
+    camera.updateProjectionMatrix()
+    reach()
     const distance = fit()
     controls.maxDistance = Math.max(16, distance)
     controls.target.copy(goal)
@@ -572,6 +578,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
       const distance = fit(), radius = refit(camera.position, controls.target, goal, was, distance)
       // OrbitControls clamps on every update. Keep the old limit until the camera has come back.
       controls.maxDistance = Math.max(16, distance, radius, moving ? controls.maxDistance : 0)
+      // The shadow of a head ends just outside its picture, so it has to grow with it. In the middle of a transition its edges would crawl.
+      if (!moving && shown !== held && (near(shown) || near(held))) reach()
     },
     reframe: () => void (fresh = true),
     dispose() {
