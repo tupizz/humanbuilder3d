@@ -28,6 +28,9 @@ export function lead(to: string, from: string, lang: Lang, md = false): string {
 /** Width and height of a WebP picture without alpha. */
 const size = (webp: Buffer) => [webp.readUInt16LE(26) & 0x3fff, webp.readUInt16LE(28) & 0x3fff]
 
+const plainText = (cell: string) => cell.replace(/`|\]\([^)]*\)|\[/g, '')
+/** Characters of a cell that stand beside the others of its row on a phone, behind the name of their column. */
+const SHORT = 44
 /** What stands in a picture when it is not both ends of the range: said under it, one for each column. */
 const SHOWN: Record<string, string[]> = { 'skin.blood': ['0.3', '0.7'] }
 export interface Part { depth: number; id: string; text: string }
@@ -53,21 +56,26 @@ export function render(file: string, lang: Lang): Page {
         return depth === 1 ? `<h1 id="${id}">${html}</h1>` : `<h${depth} id="${id}"><a href="#${id}">${html}</a></h${depth}>`
       },
       code: ({ text, lang: kind = '' }) => (kind === 'ts signature' ? `<pre class="signature" tabindex="0"><code>${paint(text, 'ts')}</code></pre>` : box(paint(text, kind), copy, kind === 'sh' ? ' data-kind="sh"' : '')),
+      // code without a space goes on in the next line after one of its commas, not in the middle of a word
+      codespan: ({ text }) => `<code>${escape(text).replace(/,(?=\S)/g, ',<wbr>')}</code>`,
       link({ href, tokens }) {
         return `<a href="${escape(lead(href, file, lang))}">${this.parser.parseInline(tokens)}</a>`
       },
       image: ({ href, text }) => `<img src="${/^https?:/.test(href) ? href : `/${relative(root, join(root, dirname(file), href))}`}" alt="${escape(text)}" loading="lazy" />`,
       table(token) {
         // on a phone an option is a small block: what does not fit beside its name goes below, and what the page already said for all of them is left out
-        const wide = token.header.length > 3, kind = (text: string, i: number) => (!wide ? (i && text.length < 9 ? 'short' : '') : i === 2 && text.includes('`') ? 'list' : i === 3 && text.length > 12 ? 'long' : i === 4 && text === 'from the seed' ? 'same' : '')
+        const wide = token.header.length === 5, kind = (text: string, i: number) => (!wide ? (i && text.length < 9 ? 'short' : '') : i === 2 && text.includes('`') ? 'list' : i === 3 && text.length > 12 ? 'long' : i === 4 && text === 'from the seed' ? 'same' : '')
+        // any other table with more in a row than a phone has room for becomes a list there too: the first cell is its title, and a short value says what it is
+        const longest = token.header.map((_, i) => Math.max(...token.rows.map((r) => plainText(r[i].text).length))), stack = !wide && (longest.length > 3 || longest.reduce((a, b) => a + b) > 105 || token.rows.some((r) => /^`[^`]{19,}`$/.test(r[0].text) || /\S{40}/.test(r[1].text)))
         const row = (cells: typeof token.header, tag: string) => `<tr>${cells.map((c, i) => {
+          if (stack && tag === 'td') return `<td${i && plainText(c.text).length > SHORT ? ' class="whole"' : i && cells.length > 2 ? ` data-name="${escape(plainText(token.header[i].text))}"` : ''}>${this.parser.parseInline(c.tokens)}</td>`
           const how = tag === 'td' ? kind(c.text, i) : '', before = tag === 'td' && i ? kind(cells[i - 1].text, i - 1) : ''
           // a list of values has no unit, and takes its place
           if (before === 'list' && !c.text) return ''
           const inside = this.parser.parseInline(c.tokens), text = how === 'list' ? inside.replace(/<code>[^<]*<\/code>,/g, '<span class="short">$&</span>') : inside
-          return `<${tag}${how && ` class="${how}"`}${how === 'list' && !cells[i + 1]?.text ? ' colspan="2"' : ''}${wide && tag === 'td' && i > 2 ? ` data-name="${escape(token.header[i].text)}"` : ''}>${text}</${tag}>`
+          return `<${tag}${how && ` class="${how}"`}${how === 'list' && !cells[i + 1]?.text ? ' colspan="2"' : ''}${wide && tag === 'td' && i > 2 ? ` data-name="${escape(token.header[i].text)}"` : ''}${wide && tag === 'td' && i === 2 && !how && cells[3].text && !kind(cells[3].text, 3) ? ` data-unit="${escape(cells[3].text)}"` : ''}>${text}</${tag}>`
         }).join('')}</tr>`
-        return `<div class="table${wide ? ' options' : ''}" tabindex="0"><table><thead>${row(token.header, 'th')}</thead><tbody>${token.rows.map((r) => row(r, 'td') + seen(r[0].text, r[2]?.text ?? '', token.header.length)).join('')}</tbody></table></div>`
+        return `<div class="table${wide ? ' options' : stack ? ' stack' : ''}" tabindex="0"><table><thead>${row(token.header, 'th')}</thead><tbody>${token.rows.map((r) => row(r, 'td') + seen(r[0].text, r[2]?.text ?? '', token.header.length)).join('')}</tbody></table></div>`
       },
     },
   })

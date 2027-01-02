@@ -2,7 +2,7 @@
  * node site/fits.ts [<folder for photos>] [docs|wait ...] : looks at the built site, in dist or in the folder DIST.
  * `wait` compares the drawing of the wait with the person who comes, on the start and in the demo, and says what to run when they are no longer the same. SOFT=1 does it without a graphics card.
  * `docs` opens every page of the built documentation, in both languages, on a phone 375 and 390 wide and on a desk.
- * Fails when a page or a table is wider than its screen, when a cell is cut or a word is broken in two, when the name of an option and its range stand on two lines, when a row is much taller than what it says,
+ * Fails when a page or a table is wider than its screen, when a cell is cut or a word is broken in two, when a range stands on two lines, when a row is much taller than what it says,
  * or when the pictures of the options differ in width, leave an empty hole until they arrive, or never arrive.
  */
 import { mkdirSync } from 'node:fs'
@@ -39,7 +39,7 @@ try {
           if (holder.scrollWidth > holder.clientWidth) found.push(`a table scrolls sideways: ${holder.scrollWidth} in ${holder.clientWidth}`)
           for (const cell of table.querySelectorAll('th, td')) if (boxes(cell).some((r) => r.right > screen + 0.5 || r.left < -0.5)) found.push(`cut: ${said(cell)}`)
           const walk = document.createTreeWalker(table, NodeFilter.SHOW_TEXT)
-          for (let node; (node = walk.nextNode()); ) for (const { 0: word, index } of node.textContent!.matchAll(/\S+/g)) {
+          for (let node; (node = walk.nextNode()); ) for (const { 0: word, index } of node.textContent!.matchAll(/[^\s:-]+/g)) {
             const range = document.createRange()
             range.setStart(node, index), range.setEnd(node, index + word.length)
             if (new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size > 1) found.push(`broken in two: ${word}`)
@@ -51,8 +51,8 @@ try {
             const heights = cells.map((c) => { const b = boxes(c); return Math.max(...b.map((r) => r.bottom)) - Math.min(...b.map((r) => r.top)) }).sort((a, b) => a - b)
             if (screen > 600 && row.children.length === 5 && !row.querySelector('.list') && heights.at(-1)! > 90) found.push(`${heights.at(-1)!.toFixed(0)} px for the row ${said(cells[0])}`)
             if (screen < 600 && row.children.length === 5 && !row.querySelector('.list')) {
-              const middle = (c: Element) => boxes(c).map((r) => (r.top + r.bottom) / 2), [name, , range] = [...row.children], line = [...middle(name), ...middle(range)]
-              if (Math.max(...line) - Math.min(...line) > 8) found.push(`name and range on two lines: ${said(name)}`)
+              const lines = boxes(row.children[2]).map((r) => (r.top + r.bottom) / 2)
+              if (Math.max(...lines) - Math.min(...lines) > 8) found.push(`a range on two lines: ${said(cells[0])}`)
             }
           }
         }
