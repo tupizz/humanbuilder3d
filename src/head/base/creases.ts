@@ -33,6 +33,9 @@ function meshOf(base: Base): Mesh {
 /** One expression: on the head without the controls, and with them but for how far they move its points. `finish` is what the lids do after that. */
 export interface Face { before: Float32Array; rest: Float32Array; finish?: (now: Float32Array) => void }
 
+/** The way each triangle faces without the controls, as far as it is known. */
+interface Was { was: Float32Array; known: Uint8Array }
+
 /** Metres that the points of a triangle move apart before it is looked at. */
 const APART = 1e-5
 /** How often what still folds is looked for. Each time the skin that goes along with the fold reaches one point further. */
@@ -59,13 +62,14 @@ export function keepCreases(base: Base, by: Float32Array, faces: Face[]): void {
   }
   const folds = (s: number, t: number, n: Float32Array) => n[s] * n[t] + n[s + 1] * n[t + 1] + n[s + 2] * n[t + 2] < 0
   /** those of the edges that only fold with the controls, or have a triangle that the controls turned over */
-  const turned = (look: ArrayLike<number>, was: Float32Array, now: Float32Array) => {
+  const turned = (look: ArrayLike<number>, { was, known }: Was, before: Float32Array, now: Float32Array) => {
     const bad: number[] = []
     stamp++
     for (let i = 0; i < look.length; i++) {
       const s = edges[look[i] * 2], t = edges[look[i] * 2 + 1]
-      for (const o of [s, t]) if (Math.abs(seen[o]) !== stamp) {
+      for (let o = s, both = 0; both < 2; both++, o = t) if (seen[o] !== stamp && seen[o] !== -stamp) {
         normal(normals, o, now)
+        if (!known[o]) known[o] = 1, normal(was, o, before)
         seen[o] = normals[o] * was[o] + normals[o + 1] * was[o + 1] + normals[o + 2] * was[o + 2] < 0 ? -stamp : stamp
       }
       if (seen[s] < 0 || seen[t] < 0 || (folds(s, t, normals) && !folds(s, t, was))) bad.push(look[i])
@@ -123,15 +127,17 @@ export function keepCreases(base: Base, by: Float32Array, faces: Face[]): void {
   }
   // Skin that goes along as a whole folds no other way than before.
   const lookOf = (before: Float32Array, now: Float32Array) => {
-    const bends = new Uint8Array(corners.length), look: number[] = []
-    for (let t = 0; t < corners.length; t += 3) for (let k = 0; k < 3; k++) {
-      const a = corners[t] * 3 + k, b = corners[t + 1] * 3 + k, c = corners[t + 2] * 3 + k, goes = now[a] - before[a]
-      if (Math.abs(now[b] - before[b] - goes) > APART || Math.abs(now[c] - before[c] - goes) > APART) bends[t] = 1
+    const bends = new Uint8Array(corners.length), look: number[] = [], goes = new Float64Array(now.length)
+    for (let n = 0; n < goes.length; n++) goes[n] = now[n] - before[n]
+    for (let t = 0; t < corners.length; t += 3) {
+      const a = corners[t] * 3, b = corners[t + 1] * 3, c = corners[t + 2] * 3, x = goes[a], y = goes[a + 1], z = goes[a + 2]
+      if (Math.abs(goes[b] - x) > APART || Math.abs(goes[c] - x) > APART || Math.abs(goes[b + 1] - y) > APART || Math.abs(goes[c + 1] - y) > APART || Math.abs(goes[b + 2] - z) > APART || Math.abs(goes[c + 2] - z) > APART) bends[t] = 1
     }
     for (let e = 0; e < edges.length / 2; e++) if (bends[edges[e * 2]] || bends[edges[e * 2 + 1]]) look.push(e)
     return look
   }
-  const rested = faces.map(({ before }) => { const was = new Float32Array(corners.length); for (let t = 0; t < corners.length; t += 3) normal(was, t, before); return was }).reverse()
+  // Most triangles are never asked about, so the way one faces without the controls is found when it is.
+  const rested = faces.map((): Was => ({ was: new Float32Array(corners.length), known: new Uint8Array(corners.length) })).reverse()
   let look: number[] | undefined
   for (let pass = 0; pass < PASSES; pass++) {
     const again = new Set<number>()
@@ -140,7 +146,7 @@ export function keepCreases(base: Base, by: Float32Array, faces: Face[]): void {
       if (faces.length - i > PASSES - pass) continue
       for (let n = 0; n < now.length; n++) now[n] = rest[n] + by[n]
       finish?.(now)
-      const bad = turned(look ?? lookOf(before, now), rested[i], now)
+      const bad = turned(look ?? lookOf(before, now), rested[i], before, now)
       if (bad.length) join(bad, before, now, 1 + pass % HOLDS, pass < HOLDS || pass % 2 === 1, again)
     }
     if (!again.size) return
