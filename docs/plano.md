@@ -1,5 +1,7 @@
 # humanbuilder3d: the plan
 
+> A working paper of this project, for those who build it. Parts of it are out of date. The [README](../README.md) says what the library does today.
+
 3D people made from scratch by our own code, seen in three.js, who move as close as possible to real people.
 
 ## What can be adjusted

@@ -218,7 +218,7 @@ In a scene that was never drawn everybody is worked out in every step.
 
 ## A crowd
 
-`Crowd` draws a street full of people in two draw calls, whether they are twenty or a thousand.
+`Crowd` draws a street full of people in two draw calls, whether they are twenty or a thousand, and in two more for a light with shadows.
 They are simpler than the people of `People`.
 There are 24 different ones, adults in T-shirts and long trousers, who stand, set off, walk and stop, and whose faces do not move.
 They look right up to about 140 pixels of the screen tall.

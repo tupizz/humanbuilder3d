@@ -93,8 +93,8 @@ Tapping the die or picking a new cut on the current body gives the fitting prior
 Any caller can request the same priority with `people.prepare([person], { sooner: true })`, even if preparation has already started.
 Canceling a second request stops that caller's wait and leaves the original preparation available.
 
-**New face** changes the blend of facial features and keeps the skin tone.
-The current head model leaves the individual face fields in the file untouched.
+**New face** draws another face: the blend, every single feature and the asymmetry.
+The skin tone, the body and the hair stay.
 A file always holds the whole character, including hidden parts.
 
 **File** saves or opens a JSON file.

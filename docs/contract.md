@@ -1,5 +1,7 @@
 # Contract between the body session and the face session
 
+> A working paper of this project, for those who build it. Parts of it are out of date. The [README](../README.md) says what the library does today.
+
 Five sessions build one person: body, movement, face with skin, hair and behaviour.
 This file is what lets them work at the same time.
 Change it only through the coordinator, and only with a reason that a picture or a number shows.

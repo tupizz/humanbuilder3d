@@ -483,7 +483,7 @@ const writeCharacter: (character: Character) => string;
 
 ### toLink
 
-A whole character as the text of a web address, about 500 letters.
+A whole character as the text of a web address, about 350 letters.
 
 ```ts
 const address = `https://example.com/play?${toLink(createCharacter({ person: { seed: 7 } }))}`

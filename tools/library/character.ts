@@ -183,8 +183,8 @@ Whatever has a name or a number is in the file. These come from \`person.seed\`:
 - small differences of the body, the breath and the pace of their walk
 
 These draws do not change, so a saved character keeps their face.
-The seed alone is not enough for that: \`createCharacter({ person: { seed: 7 } })\` also draws the numbers of face and hair, which older versions did not have.
-An old address such as \`?s=7\` still gives the person of its day, through \`fromLink\` or \`fromQuery\`.
+The seed alone is not enough for that: \`createCharacter({ person: { seed: 7 } })\` also draws the numbers of face and hair, and a later version may draw others.
+An address that the demo wrote before 0.1.0, such as \`?s=7\`, still gives the person of its day, through \`fromLink\` or \`fromQuery\`.
 
 ## Files of version 1
 
@@ -201,7 +201,7 @@ One that the cut cannot show stays in the file for another cut and changes nothi
 
 \`person.hair.draw\` is 2 in every character made now.
 Each lock then has a draw of its own, so a number moves only what it is about.
-Files of version 2 from before have no \`draw\`. They are read and written without it, and each lock grows where it did: do not add it to such a file by hand, or the locks fall in other places.
+Files of version 2 that the demo wrote before 0.1.0 have no \`draw\`. They are read and written without it, and each lock grows where it did: do not add it to such a file by hand, or the locks fall in other places.
 
 ## When something is wrong
 
@@ -248,10 +248,14 @@ Name it in the first line of the file:
 The site has the same file at \`/schema/character-${VERSION}.json\`, and \`characterSchema()\` returns it.
 The library never opens the address that stands there.
 The schema cannot say that the range of the height depends on the sex, so \`readCharacter\` has the last word.
+For a file with \`version: 1\`, such as those of the cast, name \`character-1.json\`.
 
 ## Versions
 
-\`version\` goes up only when something in a file comes to mean something else, or when a new value must be there.
+Before 1.0 a new minor version of the library may rename or change functions, and the release notes say so.
+A file or a link of a character that any released version wrote opens in every later one, as the same person.
+
+\`version\` of a file goes up only when something in it comes to mean something else, or when a new value must be there.
 New garments, moves and values that may be left out come without a new version.
 An older library that meets one of those says that a newer one may know it.
 `
