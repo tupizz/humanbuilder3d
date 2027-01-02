@@ -63,11 +63,13 @@ export function render(file: string, lang: Lang): Page {
       },
       image: ({ href, text }) => `<img src="${/^https?:/.test(href) ? href : `/${relative(root, join(root, dirname(file), href))}`}" alt="${escape(text)}" loading="lazy" />`,
       table(token) {
-        const { header, rows } = token, long = (text: string) => plainText(text).length
+        // a column where nothing is said is left out
+        const kept = token.header.map((_, i) => i).filter((i) => !i || token.rows.some((r) => r[i].text)), pick = (cells: typeof token.header) => kept.map((i) => cells[i])
+        const header = pick(token.header), rows = token.rows.map(pick), long = (text: string) => plainText(text).length
         /** Options: a table of five columns where there is room for it, and below that a list. */
         const wide = header.length === 5, longest = header.map((_, i) => Math.max(...rows.map((r) => long(r[i].text))))
         /** Any other table with more in a row than a phone has room for is a list there too: the first cell is its title. */
-        const stack = !wide && (header.length > 3 || longest.reduce((a, b) => a + b) > 105 || rows.some((r) => /^`[^`]{19,}`$/.test(r[0].text) || /\S{40}/.test(r[1].text)))
+        const stack = !wide && (header.length > 3 || (header.length > 2 && Math.max(...longest) > SHORT) || longest.reduce((a, b) => a + b) > 105 || rows.some((r) => /^`[^`]{19,}`$/.test(r[0].text) || /\S{40}/.test(r[1].text)))
         /** In a list a long text has the whole width, and a short value says the name of its column. */
         const named = (text: string, i: number) => (wide ? i === 4 : stack && header.length > 2 && i && long(text) <= SHORT) ? `<span class="of">${escape(plainText(header[i].text))}: </span>` : ''
         const kind = (text: string, i: number) => (wide ? (i === 2 && text.includes('`') ? 'list' : i === 4 ? (text === 'from the seed' ? 'same' : 'rest') : '') : stack ? (i && long(text) > SHORT ? 'whole' : '') : i && text.length < 9 ? 'short' : '')

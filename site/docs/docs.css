@@ -62,16 +62,15 @@ tr:has(+ .seen) td { border-bottom: 0; }
 .values { display: grid; grid-template-columns: repeat(var(--of), 1fr); width: 340px; max-width: 100%; margin-top: 6px; color: var(--soft); font: 12px/1.4 var(--mono); text-align: center; }
 .options :is(th, td) { padding-right: 12px; }
 .options :is(th, td):last-child { padding-right: 0; }
-.options td:nth-child(2) { min-width: 14.4em; }
-.options :is(th, td):nth-child(4) { min-width: 5.4em; }
-.options .rest { min-width: 9.4em; }
+.options td:nth-child(2) { min-width: 12em; }
+.options :is(th, td):nth-child(n + 4) { min-width: 5.4em; }
 /* what only a list says: the name of the column before a value, and the unit right after the numbers */
 .of, .unit { display: none; }
 th { font-weight: 650; }
-:is(th, td:first-child) > code, .short { white-space: nowrap; }
+:is(th, td:first-child, .rest) > code, .short { white-space: nowrap; }
 .stack td > code:not(:has(wbr)) { white-space: nowrap; }
-/* what has more columns than there is room for is a list: the first cell is its title */
-@container text (max-width: 755px) {
+/* the options are a list where their table would need a swipe: the first cell is the title. site/fits.ts says when this width is no longer the right one */
+@container text (max-width: 711px) {
   .options :is(table, tbody) { display: block; }
   .options thead, .options td:empty, .options .same { display: none; }
   .options tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; padding: 14px 0; border-bottom: 1px solid var(--line); }

@@ -1,8 +1,8 @@
 /**
  * node site/fits.ts [<folder for photos>] [docs|wait ...] : looks at the built site, in dist or in the folder DIST.
  * `wait` compares the drawing of the wait with the person who comes, on the start and in the demo, and says what to run when they are no longer the same. SOFT=1 does it without a graphics card.
- * `docs` opens every page of the built documentation, in both languages, on a phone 375 and 390 wide and on a desk.
- * Fails when a page or a table is wider than its screen, when a cell is cut or a word is broken in two, when a range stands on two lines, when a unit is read twice or not at all, when a row is much taller than what it says,
+ * `docs` opens every page of the built documentation, in both languages, on a phone 375 and 390 wide and on desks from 1280 to 1920, one of them 1440 less a scrollbar.
+ * Fails when a page or a table is wider than its screen, when a cell is cut or a word is broken in two, when a range stands on two lines, when the options are a list where their table has room, when a unit is read twice or not at all, when a row is much taller than what it says,
  * or when the pictures of the options differ in width, leave an empty hole until they arrive, or never arrive.
  */
 import { mkdirSync } from 'node:fs'
@@ -20,7 +20,7 @@ const paths = [...new Set(docs.flatMap((d) => [addressOf(d, 'en'), addressOf(d, 
 let tables = 0
 try {
   if (wants('wait')) wrong.push(...await waits(browser, server.base, soft, to))
-  if (wants('docs')) for (const width of [375, 390, 1440]) {
+  if (wants('docs')) for (const width of [375, 390, 1280, 1425, 1440, 1920]) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 2, ...(width < 600 && { isMobile: true, hasTouch: true }) }), page = await context.newPage()
     // the pictures of the options wait until the page was looked at without them, as somebody who scrolls fast sees it
     let arrive = () => {}, held = Promise.resolve()
@@ -35,10 +35,20 @@ try {
         if (document.documentElement.scrollWidth > screen) found.push(`the page is ${document.documentElement.scrollWidth} wide`)
         const all = [...document.querySelectorAll('table')]
         for (const table of all) {
-          const holder = table.parentElement!, shown = (e: Element) => e.checkVisibility()
+          const holder = table.parentElement!, shown = (e: Element) => e.checkVisibility(), list = getComputedStyle(table).display === 'block', first = table.querySelector('th')!
           for (const row of table.querySelectorAll('.options tbody tr')) {
             const unit = row.querySelector('.unit')
             if (unit && shown(unit) === shown(unit.parentElement!.nextElementSibling!)) found.push(`a unit ${shown(unit) ? 'twice' : 'nowhere'}: ${said(row)}`)
+          }
+          if (list && screen > 600 && holder.matches('.options')) {
+            // as a table, in the same place: more than a few pixels to spare, and it should have been one
+            const main = holder.closest('main')!
+            main.style.container = 'none'
+            table.style.minWidth = '0'
+            table.style.width = '0'
+            const needs = table.getBoundingClientRect().width, has = holder.parentElement!.clientWidth
+            main.style.container = table.style.minWidth = table.style.width = ''
+            if (needs + 8 < has) found.push(`a list where the table has room, ${needs.toFixed(0)} of ${has}: ${said(first)}`)
           }
           if (holder.scrollWidth > holder.clientWidth) found.push(`a table scrolls sideways: ${holder.scrollWidth} in ${holder.clientWidth}`)
           for (const cell of table.querySelectorAll('th, td')) if (boxes(cell).some((r) => r.right > screen + 0.5 || r.left < -0.5)) found.push(`cut: ${said(cell)}`)

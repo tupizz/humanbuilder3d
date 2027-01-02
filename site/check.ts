@@ -1,5 +1,5 @@
 /**
- * node site/check.ts [docs|examples|home|builder|scenes ...] : opens the pages of the built site, in dist or in the folder DIST, in both languages and at the sizes of a phone, a narrow window and a desk, and fails when
+ * node site/check.ts [docs|examples|home|builder|scenes ...] : opens the pages of the built site, in dist or in the folder DIST, in both languages and at the sizes of a phone, a narrow window and three desks, and fails when
  * a page is wider than its window, a word is cut, a table needs a swipe, a link leads nowhere, a finger has less than 44 px, the keyboard shows no focus or the console has an error.
  * SIZES=390x844,760x900 takes other sizes, and PHOTOS=<folder> keeps a picture of every page. Links to other sites are listed in the report and not opened.
  */
@@ -9,7 +9,7 @@ import { chromium, type Page } from 'playwright'
 import { addressOf, docs } from './pages.ts'
 import { serve } from './serve.ts'
 
-const SIZES = (process.env.SIZES ?? '390x844,430x932,760x900,1440x900').split(',').map((size) => size.split('x').map(Number) as [number, number])
+const SIZES = (process.env.SIZES ?? '390x844,430x932,760x900,1280x800,1440x900,1920x1080').split(',').map((size) => size.split('x').map(Number) as [number, number])
 const photos = process.env.PHOTOS, asked = process.argv.slice(2)
 if (photos) mkdirSync(photos, { recursive: true })
 
