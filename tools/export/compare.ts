@@ -3,6 +3,13 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
+// --page takes the names produced by wardrobe.ts and never reads out/before.
+if (process.argv[2] === '--page') {
+  const { comparePage } = await import('./page.ts')
+  await comparePage(process.argv.slice(3), false)
+  process.exit(0)
+}
+
 const list = process.argv.slice(2)
 const mode = list[0]?.startsWith('--') ? list.shift()!.slice(2) : 'compare'
 const cases = list.length ? list : ['sample-01', 'sample-02', 'sample-03', 'sample-05', 'sample-06', 'sample-08', 'laugh']

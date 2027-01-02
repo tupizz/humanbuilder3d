@@ -97,6 +97,12 @@ const FAR_OUT = 0.5 * deg
 const ALIKE = 0.03 * deg
 /** seconds after which a hand that found no way round is put there all the same, and metres a second that it is then reached for from further off */
 const CAUGHT_FOR = 0.4, REACHES = 0.4
+/** Metres ahead of the middle of the hips at which a hand that sets off for the chin or for an elbow goes there straight, and behind which it goes all the way round: past the side of the thigh, with the elbow bent before the forearm turns in. */
+const AHEAD_OF_HIPS = [0.02, 0.1]
+/** and those on that way from which on the forearm turns in, and where nothing of it is left */
+const PAST_HIPS = [0.14, 0.32]
+/** how far out from the body its upper arm is on that way and how far its forearm is turned in, radians; how much sooner it lifts; and the parts of the way at which it is out there, sets off inwards and is there; and the seconds that it takes at least to come in once the hips are behind it */
+const ROUND_BY = { out: 12 * deg, turned: 0, sooner: 1.35, from: 0.3, till: 0.45, in: 0.95, fades: 0.55 }
 /** seconds in which arms that have just come to rest find their elbows, and how fast they do at first */
 const FINDING = 0.6, QUICK = 20
 /** seconds in which arms go over to what is newly known of their body */
@@ -983,6 +989,10 @@ export class Touch {
   /** how far the arms were drawn from what was wished for last, and how fast each joint goes over to what was worked out, radians a second */
   private drawn?: number[]
   private going: number[] = this.drift
+  /** how far each hand goes round the hip on its way up, 0 to 1 */
+  private rounds = [0, 0]
+  /** and how far it is from having the hips behind it */
+  private passes = [0, 0]
   /** for how long each hand has rested, 0 to 1 */
   private calm = [0, 0]
   /** whether what carries a hand that rests moves, and its arm after it */
@@ -1264,20 +1274,31 @@ export class Touch {
       const s = i < N ? 0 : 1, side = SIDES[s], away = SIDES[1 - s], k = i % N, me = hold[side], other = hold[away], over = hold.over === side
       // both forearms are across the belly before the upper arms come up: the other way about, they reach out ahead
       const folds = !other.cross ? me.cross : me.cross / (k === 2 ? TURNED_BY[over ? 0 : 1] : k === 3 ? BENT_BY[over ? 0 : 1] : 1), fold = mix(folds, me.cross, this.unfolding)
-      const share = WAYS.map((w) => ease(w === 'cross' ? fold : me[w])), sum = share.reduce((a, b) => a + b), all = Math.max(1, sum)
+      const sooner = k === 0 || k === ELBOW ? mix(1, ROUND_BY.sooner, this.rounds[s]) : 1
+      const share = WAYS.map((w) => ease((w === 'cross' ? fold : me[w]) * (w === 'hip' ? 1 : sooner))), sum = share.reduce((a, b) => a + b), all = Math.max(1, sum)
       const at = [
         mix(mix(folded[away][s][k], folded[hold.over][s][k], ease(other.cross)), propped[away][s][k], ease(other.face)),
         hip[s][k],
         mix(face[s][k], propped[side][s][k], ease(other.cross)),
       ]
       const swung = ease(me.cross), round = over && k === 0 ? SWINGS * (1 - this.unfolding) * deg * 6.75 * swung * swung * (1 - swung) : 0
-      return (v * (all - sum) + at.reduce((t, a, w) => t + a * share[w], 0)) / all + round
+      const to = (v * (all - sum) + at.reduce((t, a, w) => t + a * share[w], 0)) / all + round
+      if (!this.passes[s] || (k !== 1 && k !== 2)) return to
+      const rises = Math.max(me.face, me.cross), aside = ease(this.passes[s]) * ease(rises / ROUND_BY.from) * (1 - ease((rises - ROUND_BY.till) / (ROUND_BY.in - ROUND_BY.till)))
+      return k === 1 ? mix(to, Math.max(to, ROUND_BY.out), aside) : mix(to, Math.min(to, ROUND_BY.turned), aside)
     })
   }
 
   /** The two arms, moved as little as the body asks for. `world` is the pose they would have had, `near` what is close of other people. */
   free(world: World, l: Arm, r: Arm, hold: Hold, tick: number, near: Ball[] = []): { l: Arm; r: Arm } {
     const folded = hold[hold.over].cross, changes = !this.hold || this.hold.over !== hold.over || SIDES.some((s) => WAYS.some((w) => hold[s][w] !== this.hold![s][w]))
+    for (const i of [0, 1]) {
+      const up = ({ face, cross }: Held) => Math.max(face, cross), own = up(hold[SIDES[i]])
+      // not before it is all the way up: it gets there sooner than that, and would be drawn back
+      if (!own || (own === 1 && this.put[i] === 1)) this.rounds[i] = this.passes[i] = 0
+      else if (this.last && this.hold && !up(this.hold[SIDES[i]])) this.rounds[i] = this.passes[i] = this.behind(world, i, AHEAD_OF_HIPS)
+      else if (this.passes[i]) this.passes[i] = Math.max(this.passes[i] - tick / ROUND_BY.fades, Math.min(this.passes[i], this.rounds[i] * this.behind(world, i, PAST_HIPS)))
+    }
     this.leaves = SIDES.map((s) => WAYS.some((w) => hold[s][w] < (this.hold?.[s][w] ?? 0)))
     this.hold = { l: { ...hold.l }, r: { ...hold.r }, over: hold.over }
     this.unfolding = clamp(this.unfolding + (folded < this.folded ? tick : -tick) / UNFOLDS, 0, 1)
@@ -1322,6 +1343,12 @@ export class Touch {
     // the digits close round what they hold as the arm is seen, in every tick
     const { l: left, r: right } = shown(calm, scene), arms = this.handed(calm, dt)
     return { l: { ...left, ...armOf(arms, 0) }, r: { ...right, ...armOf(arms, N) } }
+  }
+
+  /** How far a hand is from having come from one of these to the other, metres ahead of the middle of the hips, 0 to 1. */
+  private behind(world: World, i: number, [from, to]: number[]): number {
+    const trunk = this.shape.trunkOf(world), { balls } = this.shape.limb(trunk, world.rotation[CHEST], this.last!, i * N, SIGN[i])
+    return 1 - ease((this.shape.atRest(trunk, balls[ARM].at)[2] - from) / (to - from))
   }
 
   /** A hand does not find the way to where it should rest. */
@@ -1521,13 +1548,15 @@ export class Touch {
     const given = q, name = `${way} ${arm}`, before = this.slopes[name]
     let known = before && before.uses < GRIPS ? before.rows[0] : undefined
     for (let round = 0; round < 6 && deep > enough; round++) {
-      const old = known, slope = old ?? [0, 1, 2, 3].map((k) => {
+      const old = known, slope = old ? [...old] : [0, 1, 2, 3].map((k) => {
         const near = [...q]
         near[arm * N + k] += 0.5 * deg
         return (inside(near) - deep) / (0.5 * deg)
       })
       known = undefined
-      this.slopes[name] = { rows: [slope], uses: old ? before!.uses + 1 : 0, cost: 0 }
+      this.slopes[name] = { rows: [[...slope]], uses: old ? before!.uses + 1 : 0, cost: 0 }
+      // on its way round the hip it gets out to the side: back, and it is behind the body
+      if (slope[0] > 0) slope[0] *= 1 - this.rounds[arm]
       const steep = slope.reduce((s, v) => s + v * v, 0)
       if (steep < 1e-8 && old) continue
       if (steep < 1e-8) break

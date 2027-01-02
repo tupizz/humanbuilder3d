@@ -5,6 +5,8 @@ import { forward } from '../../src/body/pose.ts'
 import { grounded, POSES } from '../../src/body/poses.ts'
 import { BONES } from '../../src/body/skeleton.ts'
 import { clothesOf, personOf, readCharacter } from '../../src/character/character.ts'
+import { loadClothLevels } from '../../src/clothes/levels.ts'
+import { styleOf } from '../../src/clothes/style.ts'
 import { lying } from '../../src/clothes/moves.ts'
 import { outfit } from '../../src/clothes/outfit.ts'
 import { allowed, assets, curve } from '../../src/export/data.ts'
@@ -23,9 +25,10 @@ import { figure } from '../../src/viewer/person/figure.ts'
 
 const query = new URLSearchParams(location.search), file = '/out/pr/' + query.get('model')
 const sheet = readCharacter(await (await fetch(file + '.character.json')).text())
-const person = personOf(sheet), { body, base, plan, folds, cut, levels } = await assets()
+const person = personOf(sheet), { body, base, plan, folds, design, levels } = await assets()
 const shape = shapeWhole(body, base, plan, person), { measures } = shape, rest = exportJoints(shape)
-const worn = outfit(cut, shape.body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
+await loadClothLevels()
+const worn = outfit(design(styleOf(sheet.clothes)), shape.body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
 const whole = painted(body, plan, person, shape, hair.strands.head)
 const roots = {
   beard: rootOn({ ...plan, positions: whole.worn.positions }, hair.parts.beard),
@@ -47,9 +50,14 @@ if (sheet.mood) {
   original.express(expressionOf(name, strength), (mood.lids ?? 0) * strength, { forehead: 0, frown: 0, eyes: 0, cheeks: 0, ...mood.lines })
 }
 
-const model = await new GLTFLoader().loadAsync(file + '.glb')
+const wardrobe = query.has('wardrobe')
+const model = await new GLTFLoader().loadAsync(file + (wardrobe ? '-close-stand.glb' : '.glb'))
 const before = query.has('before') ? await new GLTFLoader().loadAsync(file.replace('/pr/', '/before/') + '.glb') : undefined
 const stage = await createStage(document.querySelector('canvas')!, { forceWebGL: true, time: 0 })
+if (wardrobe) {
+  await stage.renderer.setAnimationLoop(null)
+  for (const lamp of stage.scene.children) if (lamp instanceof THREE.DirectionalLight && lamp.castShadow) lamp.shadow.mapSize.set(512, 512)
+}
 stage.scene.add(original.object)
 for (const glb of before ? [before, model] : [model]) {
   stage.scene.add(glb.scene)
@@ -61,6 +69,10 @@ const mixer = new THREE.AnimationMixer(model.scene)
 const previous = before && new THREE.AnimationMixer(before.scene)
 const lay = lying(worn, shape.body, measures, folds, whole.scale)
 const [walk] = await motions(person, measures, requested(await allowed(), sheet.move?.name === 'walk' ? sheet.move : { name: 'walk' }, []).selections, curve)
+if (wardrobe) {
+  const { views } = await import('./views.ts')
+  Object.assign(window, { wardrobe: views(file, stage, original, model, measures, rest, worn, walk, lay) })
+}
 const pause = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 async function show(picture: string, exported: boolean) {
   const shoulder = picture === 'shoulder' || picture === 'nape'

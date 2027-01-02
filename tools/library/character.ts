@@ -45,7 +45,7 @@ export function characterPage(note: string): string {
   const { person, clothes: _, mood, move: __, ...own } = SHAPE.fields
   const pieces = Object.entries(PIECES).map(([place, names]) => {
     const glb = glbPieces.get(place)
-    return `| \`${place}\` | ${Object.entries(names).map(([name, about]) => `\`${name}\`: ${about}`).join(' ') || 'none yet'} | ${(COVERED as readonly string[]).includes(place) ? '' : 'yes'} | ${glb ? code([glb]) : 'none'} |`
+    return `| \`${place}\` | ${Object.entries(names).map(([name, about]) => `\`${name}\`: ${about}`).join(' ') || 'none yet'} | ${(COVERED as readonly string[]).includes(place) ? '' : 'yes'} | ${glb ? code(glb) : 'none'} |`
   })
   const moves = Object.entries(MOVES).map(([name, { about, options }]) => `| \`${name}\` | ${about} | ${Object.entries(options).map(([key, { range, unit, about }]) => `\`${key}\`: ${show(range[0])} to ${show(range[1])}${unit && ` ${unit}`}. ${about}`).join(' ')} |`)
   return `# Characters
@@ -150,7 +150,8 @@ Each slot takes one garment with a \`piece\` and a \`color\`.
 For a print, set \`pattern\` to one of ${code(PATTERNS)}.
 Omit it for a solid color.
 
-[GLB export](export.md) currently accepts only the three pieces in the last column, in solid colors and without socks.
+[GLB export](export.md) includes the pieces in the last column, with their colors and prints.
+A sock covered by a boot has no separate mesh.
 
 | Place | Garments | May be left out | GLB |
 | --- | --- | --- | --- |

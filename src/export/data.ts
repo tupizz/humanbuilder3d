@@ -1,6 +1,6 @@
 import { readFolds } from '../body/folds.ts'
 import { readSkin } from '../body/skin.ts'
-import { middleCut } from '../clothes/middle.ts'
+import { middleCut, patterns } from '../clothes/middle.ts'
 import { prepareBase } from '../head/base/face.ts'
 import { unpack } from '../head/base/file.ts'
 import { readLevels } from '../levels/file.ts'
@@ -47,7 +47,7 @@ async function open() {
   const plan = refineNeck(planNeck(neck, base.surfaces.skin, body), body)
   const cut = middleCut(body), wrong = misfits(signs, signed(body, base, plan, cut))
   if (wrong.length) throw new Error(`levels-1.bin does not match ${wrong.join(', ')}.`)
-  return { body, plan, base, cut, folds, levels, credits: [copyright, ...terms].join('\n\n') }
+  return { body, plan, base, cut, design: patterns(body, cut), folds, levels, credits: [copyright, ...terms].join('\n\n') }
 }
 
 let shared: ReturnType<typeof open> | undefined

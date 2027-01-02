@@ -278,15 +278,16 @@ Each slot takes one garment with a `piece` and a `color`.
 For a print, set `pattern` to one of `stripes`, `plaid`, `blocks`.
 Omit it for a solid color.
 
-[GLB export](export.md) currently accepts only the three pieces in the last column, in solid colors and without socks.
+[GLB export](export.md) includes the pieces in the last column, with their colors and prints.
+A sock covered by a boot has no separate mesh.
 
 | Place | Garments | May be left out | GLB |
 | --- | --- | --- | --- |
-| `top` | `tshirt`: A T-shirt. `turtleneck`: A folded collar and long sleeves. |  | `tshirt` |
+| `top` | `tshirt`: A T-shirt. `turtleneck`: A folded collar and long sleeves. |  | `tshirt`, `turtleneck` |
 | `over` | none yet | yes | none |
-| `bottom` | `trousers`: Long trousers. `shorts`: Shorts ending above the knee. |  | `trousers` |
-| `socks` | `ankle`: Ankle socks. `knee`: Socks ending below the knee. | yes | none |
-| `shoes` | `shoes`: Closed shoes. `sneakers`: Low lace-up sneakers. `boots`: Lace-up boots. |  | `shoes` |
+| `bottom` | `trousers`: Long trousers. `shorts`: Shorts ending above the knee. |  | `trousers`, `shorts` |
+| `socks` | `ankle`: Ankle socks. `knee`: Socks ending below the knee. | yes | `ankle`, `knee` |
+| `shoes` | `shoes`: Closed shoes. `sneakers`: Low lace-up sneakers. `boots`: Lace-up boots. |  | `shoes`, `sneakers`, `boots` |
 
 ### The mood
 
