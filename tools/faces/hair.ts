@@ -2,7 +2,7 @@
  * node tools/faces/hair.ts <other checkout> [first seed] [last seed] : is the hair of these people the same as there, hair by hair, and are their moles where they were?
  * It also counts the points of hair that lie more than half a millimetre under the skin between chin and brow, here and there: a cheek that rests another way could swallow a lock. Ends with 1 when the hair differs or a mole is more than 2 mm away.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { V3 } from '../../src/head/math.ts'
 
@@ -11,7 +11,7 @@ type Strands = { points: number[] }[]
 const checkout = async (root: string) => {
   const from = <T>(path: string) => import(join(root, 'src', path)) as Promise<T>, file = (path: string) => new Uint8Array(readFileSync(join(root, 'src', path)))
   const [skins, face, files, band, join_, people, wholes, hair, surface, paint] = await Promise.all([from<typeof import('../../src/body/skin.ts')>('body/skin.ts'), from<typeof import('../../src/head/base/face.ts')>('head/base/face.ts'), from<typeof import('../../src/head/base/file.ts')>('head/base/file.ts'), from<typeof import('../../src/person/band.ts')>('person/band.ts'), from<typeof import('../../src/person/join.ts')>('person/join.ts'), from<typeof import('../../src/person/person.ts')>('person/person.ts'), from<typeof import('../../src/person/whole.ts')>('person/whole.ts'), from<typeof import('../../src/hair/build.ts')>('hair/build.ts'), from<typeof import('../../src/hair/surface.ts')>('hair/surface.ts'), from<typeof import('../../src/skin/paint.ts')>('skin/paint.ts')])
-  const skin = await skins.readSkin(file('body/data/person-2.bin')), base = face.prepareBase(await files.unpack(file('head/data/head-1.bin'))), plan = band.refineNeck(join_.planNeck(await files.unpack(file('person/data/neck-1.bin')), base.surfaces.skin, skin), skin)
+  const skin = await skins.readSkin(file('body/data/person-2.bin')), base = face.prepareBase(await files.unpack(file(`head/data/${readdirSync(join(root, 'src/head/data')).find((name) => /^head-\d+\.bin$/.test(name))}`))), plan = band.refineNeck(join_.planNeck(await files.unpack(file('person/data/neck-1.bin')), base.surfaces.skin, skin), skin)
   return (seed: number) => {
     const person = people.createPerson(seed), start = performance.now(), shape = wholes.shapeWhole(skin, base, plan, person), under = wholes.underHair(plan, shape), ms = performance.now() - start, { strands, parts } = hair.buildHair(person, shape.head, under), { positions, landmarks: l } = shape.head
     const whole = wholes.painted(skin, plan, person, shape, strands.head), near = surface.closeTo({ ...shape.worn, indices: plan.indices }, l.b2[1], l.gn[1])

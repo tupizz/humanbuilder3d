@@ -33,7 +33,7 @@ test('nothing to give is no failure: a bald head, no beard, and what is not ther
 })
 
 const beside = (path: string) => new URL(path, import.meta.url).href
-const files = { 'person-2.bin': beside('../body/data/person-2.bin'), 'folds-2.bin': beside('../body/data/folds-2.bin'), 'head-1.bin': beside('../head/data/head-1.bin'), 'neck-1.bin': beside('../person/data/neck-1.bin'), 'levels-1.bin': beside('../levels/data/levels-1.bin') }
+const files = { 'person-2.bin': beside('../body/data/person-2.bin'), 'folds-2.bin': beside('../body/data/folds-2.bin'), 'head-2.bin': beside('../head/data/head-2.bin'), 'neck-1.bin': beside('../person/data/neck-1.bin'), 'levels-1.bin': beside('../levels/data/levels-1.bin') }
 const curves = Object.fromEntries(CURVE_FILES.map((name) => [name, beside(`../motion/real/data/${name}`)]))
 const bytes = (value: unknown): number => (ArrayBuffer.isView(value) ? value.byteLength : value && typeof value === 'object' ? Object.values(value).reduce((sum: number, one) => sum + bytes(one), 0) : 0)
 /** How many things of a message are copied one by one: every object, list and number, an array of bytes being one. */

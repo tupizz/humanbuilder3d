@@ -16,7 +16,7 @@ import { createPerson } from '../../src/person/person.ts'
 import { buildWhole } from '../../src/person/whole.ts'
 
 const file = (name: string) => readFileSync(new URL(`../../src/${name}`, import.meta.url))
-const data = await readSkin(file('body/data/person-2.bin')), folds = await readFolds(file('body/data/folds-2.bin')), base = prepareBase(await unpack(file('head/data/head-1.bin')))
+const data = await readSkin(file('body/data/person-2.bin')), folds = await readFolds(file('body/data/folds-2.bin')), base = prepareBase(await unpack(file('head/data/head-2.bin')))
 const plan = refineNeck(planNeck(await unpack(file('person/data/neck-1.bin')), base.surfaces.skin, data), data), count = data.count, first = plan.cut.length
 // a point that head and body share has one name on both sides
 const same = new Map([...plan.cut.map((v, i) => [i, v] as const), ...plan.neck.filter((n) => n.vertex >= first + plan.own.length && n.ids.length === 1).map((n) => [n.vertex, n.ids[0]] as const)])

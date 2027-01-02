@@ -21,6 +21,8 @@ type Seal = { pairs: { upper: number; lower: number; step: V3; home: [V3, V3] }[
 export type Base = { seal: Seal; tables: Tables; surfaces: Record<keyof typeof surfaces, Surface>; zone: Uint8Array; expressions: string[]; ears: number[]; earSides: Ear[] }
 
 export function prepareBase(tables: Tables): Base {
+  // a file that was kept from before the head had controls
+  if (!tables.traitStart) throw new Error('head-2.bin holds the head of another version of humanbuilder3d.')
   const zone = tables.zone.data, corners = tables.triangles.data
   const cut = (zones: readonly number[]): Surface => {
     const index = new Int32Array(zone.length).fill(-1), vertices: number[] = [], indices: number[] = []
@@ -420,7 +422,7 @@ export function poser(base: Base, person: Person): ((expression?: Expression) =>
       for (let i = 0; i < all.length; i++) all[i] = by[i] + more[i]
       lids(base, now, seen, is, { by: all, eyes, resting: still })
     }
-    keepCreases(base, by, [...open, { before: shut, rest, finish }])
+    keepCreases(base, by, [...open.slice(0, -1), { before: shut, rest, finish }, ...open.slice(-1)])
     moved = { by, eyes, resting: still }
     calm.forEach((_, i) => (calm[i] = plain[i] + by[i]))
   }
@@ -504,9 +506,9 @@ function sum({ tables, expressions }: Base, moves: Expression, others: Expressio
 }
 
 const worn = new WeakMap<Base, Float32Array[]>()
-/** The faces besides the resting one and shut eyes in which no control may turn skin over: a smile, a laugh, and a mouth that speaks. */
+/** The faces besides the resting one and shut eyes in which no control may turn skin over: a smile, a laugh, a mouth that speaks and a frown. */
 function wornOf(base: Base): Float32Array[] {
-  const made = worn.get(base) ?? [expressionOf('smile'), expressionOf('laugh'), { jaw_drop: 0.35, lip_funneler: 0.4 }].map((moves) => sum(base, moves))
+  const made = worn.get(base) ?? [expressionOf('smile'), expressionOf('laugh'), { jaw_drop: 0.35, lip_funneler: 0.4 }, { brow_lowerer_l: 1, brow_lowerer_r: 1 }].map((moves) => sum(base, moves))
   worn.set(base, made)
   return made
 }

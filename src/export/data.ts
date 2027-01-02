@@ -35,7 +35,7 @@ export const copyright = [
 async function open() {
   const [body, base, neck, folds, { levels, signs }, ...terms] = await Promise.all([
     bytes(new URL('../body/data/person-2.bin', import.meta.url)).then(readSkin),
-    bytes(new URL('../head/data/head-1.bin', import.meta.url)).then(unpack).then(prepareBase),
+    bytes(new URL('../head/data/head-2.bin', import.meta.url)).then(unpack).then(prepareBase),
     bytes(new URL('../person/data/neck-1.bin', import.meta.url)).then(unpack),
     bytes(new URL('../body/data/folds-2.bin', import.meta.url)).then(readFolds),
     bytes(new URL('../levels/data/levels-1.bin', import.meta.url)).then(readLevels),

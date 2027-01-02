@@ -15,7 +15,7 @@ import { faced } from './faced.ts'
 import { lidded } from './lidded.ts'
 
 const read = (path: string) => new Uint8Array(readFileSync(new URL(path, import.meta.url)))
-const base = prepareBase(await unpack(read('../head/data/head-1.bin'))), body = await readSkin(read('../body/data/person-2.bin')), plan = refineNeck(planNeck(await unpack(read('../person/data/neck-1.bin')), base.surfaces.skin, body), body), table = muscles(base, plan)
+const base = prepareBase(await unpack(read('../head/data/head-2.bin'))), body = await readSkin(read('../body/data/person-2.bin')), plan = refineNeck(planNeck(await unpack(read('../person/data/neck-1.bin')), base.surfaces.skin, body), body), table = muscles(base, plan)
 /** the edges of the lids as points of the worn skin: upper and lower of the left eye, then of the right one */
 const place = new Map([...base.surfaces.skin.vertices].map((v, i) => [v, i])), worn = new Map(plan.own.map((v, i) => [v, plan.cut.length + i]))
 let first = 0

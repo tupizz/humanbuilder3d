@@ -39,7 +39,7 @@ const APART = 1e-5
 const PASSES = 20
 /** In the first of these passes the points that a control is measured by stay where it puts them. Later, in every other one, they give way by no more than `GIVES` metres in all. */
 const HOLDS = 4
-const GIVES = 0.0003
+const GIVES = 0.0001
 /** Of the way to where the fold would go as one piece, this much is made in one pass: skin is moved no more than it takes. */
 const EASE = 0.7
 

@@ -6,7 +6,7 @@ import type { V3 } from '../math.ts'
 import { poser, prepareBase, type Built } from './face.ts'
 import { unpack } from './file.ts'
 
-const base = prepareBase(await unpack(readFileSync(new URL('../data/head-1.bin', import.meta.url)))), place = new Map([...base.surfaces.skin.vertices].map((v, i) => [v, i]))
+const base = prepareBase(await unpack(readFileSync(new URL('../data/head-2.bin', import.meta.url)))), place = new Map([...base.surfaces.skin.vertices].map((v, i) => [v, i]))
 const PEOPLE = 60, AGES = [25, 45, 66, 80]
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length, share = (v: number[], is: (x: number) => boolean) => v.filter(is).length / v.length
 

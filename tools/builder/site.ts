@@ -83,7 +83,7 @@ try {
     await new Promise<void>((done) => slow.listen(0, '127.0.0.1', done))
     const address = slow.address()
     assert.ok(address && typeof address === 'object')
-    await page.context().route('**/head-1-*.bin*', (route) => route.continue({
+    await page.context().route('**/head-2-*.bin*', (route) => route.continue({
       url: 'http://127.0.0.1:' + address.port + new URL(route.request().url()).pathname,
     }))
     await page.goto(site.base + '/demo?lang=pt&gl=1', { waitUntil: 'domcontentloaded' })
@@ -107,7 +107,7 @@ try {
     await page.context().unrouteAll()
     await retry.tap()
     await ready()
-    observations.push({ blocked: 'head-1-*.bin', progress, silence, retry: 'rendered' })
+    observations.push({ blocked: 'head-2-*.bin', progress, silence, retry: 'rendered' })
   } else if (mode === 'signal') {
     await page.goto(site.base + '/demo?gl=1')
     await ready()

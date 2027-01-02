@@ -242,7 +242,7 @@ function bend(path: V3[]): number {
 /** Dresses people and grows their hair. Those who come one after the other with the same `body` share it, for hair changes neither body nor clothes. */
 export async function dresser() {
   const file = (path: string) => new Uint8Array(readFileSync(path))
-  const body = await readSkin(file('src/body/data/person-2.bin')), base = prepareBase(await unpack(file('src/head/data/head-1.bin'))), plan = refineNeck(planNeck(await unpack(file('src/person/data/neck-1.bin')), base.surfaces.skin, body), body), cut = middleCut(body)
+  const body = await readSkin(file('src/body/data/person-2.bin')), base = prepareBase(await unpack(file('src/head/data/head-2.bin'))), plan = refineNeck(planNeck(await unpack(file('src/person/data/neck-1.bin')), base.surfaces.skin, body), body), cut = middleCut(body)
   const made = (person: Person) => { const shape = shapeWhole(body, base, plan, person), worn = outfit(cut, shape.body, shape.measures); return { head: shape.head, worn, under: underHair(plan, shape, worn), bare: paintSkin(shape.head, person) } }
   let last: { of: string | undefined } & ReturnType<typeof made> | undefined
   return (person: Person, of?: string) => {

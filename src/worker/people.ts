@@ -28,7 +28,7 @@ import { LAID, lidMoves, mouthOf, painted as paintedWhole, rootOn, shapeWhole, u
 import { memoryOf } from './give.ts'
 import { endsOf, fitted, hold, nearby, type Ends, type Fitted, type Held, type Near } from './near.ts'
 
-export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin', 'levels-1.bin'] as const
+export const FILES = ['person-2.bin', 'folds-2.bin', 'head-2.bin', 'neck-1.bin', 'levels-1.bin'] as const
 export type FileName = (typeof FILES)[number]
 export type Lids = ReturnType<typeof lidMoves>
 export interface Fixed { plan: NeckPlan; mark: Uint8Array; folds: FoldData }
@@ -89,6 +89,8 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
   const thins = !follows && !!files['levels-1.bin']
   const count = follows ? undefined : counter(FILES.filter((name) => files[name]).length)
   const read = async (name: FileName): Promise<Uint8Array> => {
+    // the page names the files, and one of another version names others
+    if (!files[name]) throw new Error(`${name} is not among the files that this page knows: it comes from another version of humanbuilder3d than worker.js.`)
     const reply = await fetch(files[name]).catch((why) => { throw new Error(`${name} could not be fetched from ${files[name]} (${why instanceof Error ? why.message : why}).`) })
     if (!reply.ok) throw new Error(`${name} was not found at ${files[name]} (${reply.status}).`)
     const parts: Uint8Array<ArrayBuffer>[] = []
@@ -105,7 +107,7 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
     return bytes
   }
   const cutThere = helper && new Promise<Cut>((got) => (helper.onmessage = ({ data }) => got(data)))
-  const [body, base, neck, folds, thinner] = await Promise.all([read('person-2.bin').then((bytes) => (helper?.postMessage(bytes), readSkin(bytes))), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds), thins ? read('levels-1.bin').then(readLevels) : undefined])
+  const [body, base, neck, folds, thinner] = await Promise.all([read('person-2.bin').then((bytes) => (helper?.postMessage(bytes), readSkin(bytes))), read('head-2.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds), thins ? read('levels-1.bin').then(readLevels) : undefined])
   const plan = refineNeck(planNeck(neck, base.surfaces.skin, body), body)
   if (!follows) answer({ fixed: { plan, mark: body.worn.mark, folds } })
   let known: Promise<Cut> | undefined

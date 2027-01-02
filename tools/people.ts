@@ -17,7 +17,7 @@ import type { Solid } from './hair-render.ts'
 
 const file = (path: string) => new Uint8Array(readFileSync(path))
 const body = await readSkin(file('src/body/data/person-2.bin'))
-const base = prepareBase(await unpack(file('src/head/data/head-1.bin')))
+const base = prepareBase(await unpack(file('src/head/data/head-2.bin')))
 const plan = refineNeck(planNeck(await unpack(file('src/person/data/neck-1.bin')), base.surfaces.skin, body), body)
 const middle = createPerson(1, MIDDLE), asked = targets(middle), solved = solve(middle, asked)
 const cut = cutOut(learnedSkin(body, solved), learnedMeasures(middle, asked, solved))

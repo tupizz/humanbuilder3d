@@ -11,7 +11,7 @@ import type { V3 } from '../math.ts'
 import { poser, prepareBase } from './face.ts'
 import { unpack } from './file.ts'
 
-const base = prepareBase(await unpack(readFileSync(new URL('../data/head-1.bin', import.meta.url)))), { tables } = base
+const base = prepareBase(await unpack(readFileSync(new URL('../data/head-2.bin', import.meta.url)))), { tables } = base
 const place = new Map([...base.surfaces.skin.vertices].map((v, i) => [v, i])), PEOPLE = 120
 /** The table's forehead width has no landmark on this head. */
 const MISSING = ['forehead width Ft-Ft']

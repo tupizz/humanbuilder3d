@@ -8,7 +8,7 @@ import type { WorkshopOptions } from './options.ts'
 const beside = (): Record<FileName, URL> => ({
   'person-2.bin': new URL('../body/data/person-2.bin', import.meta.url),
   'folds-2.bin': new URL('../body/data/folds-2.bin', import.meta.url),
-  'head-1.bin': new URL('../head/data/head-1.bin', import.meta.url),
+  'head-2.bin': new URL('../head/data/head-2.bin', import.meta.url),
   'neck-1.bin': new URL('../person/data/neck-1.bin', import.meta.url),
   'levels-1.bin': new URL('../levels/data/levels-1.bin', import.meta.url),
 })

@@ -18,7 +18,7 @@ Nobody is copied: each head is a seeded draw, no photo goes in.
 
 ## Run it
 
-`GNM_DIR=<download> node tools/gnm/reduce.ts` writes `src/head/data/head-1.bin`: 100 modes at 8 bits, 3.58 MB compressed.
+`GNM_DIR=<download> node tools/gnm/reduce.ts` writes `src/head/data/head-2.bin`: 100 modes at 8 bits, 3.58 MB compressed.
 Run `node tools/gnm/traits.ts --write` after it: it adds how far each control of a face moves the head.
 `tools/gnm/cuts.ts <modes> <bits>` measures one cut.
 `node tools/neck/build.ts` writes `src/person/data/neck-1.bin`, 190 kB, from that head and the learned body. Run it again when the net of either changes.
@@ -128,9 +128,17 @@ Taking more of it away would take his years away too.
 The marks that a control is about get a place to go to, and all the other marks stay.
 Of every shape the model knows, the likeliest one that does this is taken and kept to its part of the face, so a wider jaw still looks like a jaw the model has seen.
 What the cut took off is put back around the marks.
+Brows, forehead, cheeks and the width of the face run out over some millimetres of skin (`soft`), or the end of their part would show as a crease near the temple and the ear.
+The cheek stops below the fold under the eye (`stops`): lifted with it, that fold would be deeper in a laugh.
 The distances were set by eye.
 
-The fields go into `head-1.bin` beside the modes and add 90 kB to it.
+A tight crease, such as the one over the lid, goes along as one piece where a control would turn its two sides over each other (`src/head/base/creases.ts`).
+That is looked at on the face at rest, smiling, laughing, speaking, frowning and with shut eyes, each against the same face without the controls.
+Two limits belong to the head they are on and change nothing of what is saved.
+The inner corners of the eyes come no closer together and no further apart than those of real eyes.
+And `brows`, `browArch` and `forehead` press on the same skin over the lid: each goes all the way by itself, but together they slow down before that skin would hang over the eye.
+
+The fields go into `head-2.bin` beside the modes and add 90 kB to it.
 `src/head/base/traits.ts` adds them to the head that seed, age and weight have made, before lids, lips and brows find their place on it.
 So a wider nose does not open the lips, and the eyeball, the lid and the lashes go aside together.
 `eyes` has no field: it is the muscle of the lid, held between where fright and sleep begin.
