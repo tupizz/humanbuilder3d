@@ -88,6 +88,7 @@ for (const height of [1.4, 2.08]) for (const heavy of [0, 1]) {
 const WIDE = 382, TALL = 787
 const passes: { from: CharacterMove; to?: CharacterMove }[] = [
   { from: { name: 'run', speed: 7 }, to: { name: 'run', speed: 0.2 } },
+  { from: { name: 'walk', speed: 2.5 } },
 ]
 for (const [who, { person, stands, fills }] of [
   ['anybody', body({ seed: 7 }, 0.5)],

@@ -47,9 +47,9 @@ export function framing(move: CharacterMove | undefined, person: Person) {
       if (previous) {
         const old = reach(previous, who)
         outgoing = outgoing ? together(outgoing, old) : old
-        // An arm takes 0.7 s to lower. After a sprint, hands can stay out for balance
-        // for 3.4 s, even though the feet have already stopped.
-        const hold = previous.name === 'run' ? 3.6 : previous.name === 'walk' ? 1.65 : previous.name === 'crouch' ? 1 : 0.75
+        // An arm takes 0.7 s to lower. Hands can stay out for balance for 3 s after a brisk walk
+        // and 3.4 s after a sprint, even though the feet have already stopped.
+        const hold = previous.name === 'run' ? 3.6 : previous.name === 'walk' ? 3.15 : previous.name === 'crouch' ? 1 : 0.75
         remaining = Math.max(remaining, hold)
       }
       move = next
