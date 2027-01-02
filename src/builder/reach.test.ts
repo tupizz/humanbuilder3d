@@ -12,13 +12,14 @@ import { measure } from '../person/measure.ts'
 import { solve } from '../person/solve.ts'
 import { targets } from '../person/targets.ts'
 import { LENS } from '../render/light.ts'
+import { RISE } from '../render/viewpoint.ts'
 import { framing } from './framing.ts'
 
 const data = await readSkin(readFileSync(new URL('../body/data/person-2.bin', import.meta.url)))
 const recordings = curves(Object.fromEntries(CURVE_FILES.map(n => [n, n])) as Record<CurveFile, string>,
   async n => JSON.parse(readFileSync(new URL('../motion/real/data/' + n, import.meta.url), 'utf8')))
 await Promise.all((['walk', 'wave', 'talk', 'crouch'] as const).map(name => recordings.bring(name)))
-const tan = Math.tan(LENS.person * Math.PI / 360), cos = 1 / Math.hypot(1, 0.07), sin = cos * 0.07
+const tan = Math.tan(LENS.person * Math.PI / 360), cos = 1 / Math.hypot(1, RISE), sin = cos * RISE
 const LONGEST = { arms: 2.5, hands: 2.5, shoulders: 1.5, legs: 2.5, feet: 2.5 }, USUAL = { arms: 0, hands: 0, shoulders: 0, legs: 0, feet: 0 }
 const SHORTEST = { arms: -2.5, hands: -2.5, shoulders: -1.5, legs: -2.5, feet: -2.5 }
 
@@ -34,21 +35,23 @@ function body(options: PersonOptions, heavy: number) {
       for (let i = 0; i < 60; i++) mind.tick()
       return mind
     },
-    /** The part of a picture of this frame that the body takes up from the side that needs the most, across and from top to bottom. */
-    fills(mind: Mind, { x, y, z, wide, tall }: ReturnType<typeof framing>['frame'], aspect = wide / tall) {
-      const shown = Math.max(tall, wide / aspect), side = tan * aspect, radius = Math.hypot(1, cos * side)
-      const [cx, , cz] = mind.center, [ox, oy, oz] = mind.root.at
-      let span = 0, above = 0, below = 0
+    /** The part of a picture that the body, as it is now, takes up from the side that needs the most, across and from top to bottom. */
+    fills(mind: Mind) {
       skin(positions, skinIndex, skinWeight, skinMatrices(rest, forward(rest, mind.pose(1).pose)), points)
-      for (let j = 0; j < points.length; j += 3) {
-        const dx = (points[j] + ox - cx) / person.height - x, dy = (points[j + 1] + oy) / person.height - y, dz = (points[j + 2] + oz - cz) / person.height - z
-        // Maximize the dot product with each frustum plane over all yaw angles.
-        const r = Math.sqrt(dx * dx + dz * dz)
-        span = Math.max(span, r * radius + dy * sin * side)
-        above = Math.max(above, dy * (cos + sin * tan) + r * Math.abs(cos * tan - sin))
-        below = Math.max(below, -dy * (cos - sin * tan) + r * (cos * tan + sin))
+      const [cx, , cz] = mind.center, [ox, oy, oz] = mind.root.at
+      return ({ x, y, z, wide, tall }: ReturnType<typeof framing>['frame'], aspect = wide / tall) => {
+        const shown = Math.max(tall, wide / aspect), side = tan * aspect, radius = Math.hypot(1, cos * side)
+        let span = 0, above = 0, below = 0
+        for (let j = 0; j < points.length; j += 3) {
+          const dx = (points[j] + ox - cx) / person.height - x, dy = (points[j + 1] + oy) / person.height - y, dz = (points[j + 2] + oz - cz) / person.height - z
+          // Maximize the dot product with each frustum plane over all yaw angles.
+          const r = Math.sqrt(dx * dx + dz * dz)
+          span = Math.max(span, r * radius + dy * sin * side)
+          above = Math.max(above, dy * (cos + sin * tan) + r * Math.abs(cos * tan - sin))
+          below = Math.max(below, -dy * (cos - sin * tan) + r * (cos * tan + sin))
+        }
+        return { across: 2 * span / (shown * aspect), down: 2 * Math.max(above, below) / shown }
       }
-      return { across: 2 * span / (shown * aspect), down: 2 * Math.max(above, below) / shown }
     },
   }
 }
@@ -78,7 +81,7 @@ test.each(Object.keys(MOVES) as MoveName[])('gives everybody the room they need 
         // Whoever comes near an edge is looked at in every tick.
         if (i % 4 && Math.max(across, down) < 0.95) continue
         // At the aspect of the frame both axes just fit. Wider or taller windows can only add room.
-        const now = fills(mind, frame)
+        const now = fills(mind)(frame)
         across = Math.max(across, now.across)
         down = Math.max(down, now.down)
       }
@@ -96,8 +99,8 @@ test.each(Object.keys(MOVES) as MoveName[])('gives everybody the room they need 
   expect(most).toBeGreaterThan(0.85)
 })
 
-/** The drawing area beside the controls of a 760 x 900 window, where the width decides. */
-const WIDE = 382, TALL = 787
+/** The drawing area beside the controls of a 760 x 900 window, where the width decides, and a wide one, where the height does. */
+const WINDOWS = [[382, 787], [1400, 1000]] as const
 const SPRINT = { name: 'run', speed: 7 } as const, BRISK = { name: 'walk', speed: 2.5 } as const
 const passes: [from: CharacterMove | undefined, to: CharacterMove | undefined][] = [
   [SPRINT, undefined], [BRISK, undefined], [{ name: 'wave' }, undefined], [SPRINT, { name: 'walk' }], [SPRINT, { name: 'run', speed: 0.2 }],
@@ -112,20 +115,29 @@ for (const [who, { person, stands, fills }] of [
   const sprint = from === SPRINT
   // The foot on which a move ends decides how far the arms go for balance.
   for (const ticks of sprint ? [720, 737] : [300, 317]) {
-    const mind = stands(), camera = framing(from, person)
+    const mind = stands(), pictures = WINDOWS.map(([width, height]) => ({ width, height, camera: framing(from, person), across: 0, down: 0 }))
     if (from) tell(mind, from)
     for (let i = 0; i < ticks; i++) mind.tick()
-    camera.change(from, to, person)
+    for (const { camera } of pictures) camera.change(from, to, person)
     // the builder lets everybody stand before they wave
     if (to?.name === 'wave') tell(mind, undefined)
     tell(mind, to)
-    let across = 0
     for (let i = 0; i < (sprint ? 9 : 6) * 60; i++) {
       mind.tick()
-      camera.step(1 / 60, mind.speed, WIDE, TALL, false)
-      if (i % 4 === 0 || across > 0.93) across = Math.max(across, fills(mind, camera.frame, WIDE / TALL).across)
+      for (const { camera, width, height } of pictures) camera.step(1 / 60, mind.speed, width, height, false)
+      if (i % 4 && !pictures.some(({ across, down }) => Math.max(across, down) > 0.93)) continue
+      const fill = fills(mind)
+      for (const picture of pictures) {
+        const { across, down } = fill(picture.camera.frame, picture.width / picture.height)
+        picture.across = Math.max(picture.across, across)
+        picture.down = Math.max(picture.down, down)
+      }
     }
-    expect(across).toBeLessThanOrEqual(1)
-    expect(camera.frame).toEqual(framing(to, person).frame)
+    for (const { camera, width, height, across, down } of pictures) {
+      const at = `${width} x ${height}`
+      expect(across, at).toBeLessThanOrEqual(1)
+      expect(down, at).toBeLessThanOrEqual(1)
+      expect(camera.frame, at).toEqual(framing(to, person).frame)
+    }
   }
 })
