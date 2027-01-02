@@ -1,4 +1,5 @@
 import { clothesOf, createStudio, People, personOf, type Character, type Human, type Progress, type Studio } from '../three/index.ts'
+import { framing } from './framing.ts'
 import { dice } from './dice.ts'
 import type { Part } from './edit.ts'
 import type { BuilderOptions } from './index.ts'
@@ -31,7 +32,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     const h = human.shown.height
     // The head bone follows a crouch too. Center the preview on it without changing the character's pose.
     people.object.position.set(0, 0, 0)
-    const [x, , z] = human.at
+    const [x, , z] = human.center
     if (close(part)) {
       const head = human.object.getObjectByName('head')
       if (head) {
@@ -41,27 +42,26 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     } else people.object.position.set(-x, 0, -z)
   }
 
-  let framed: { height: number; seed: number; distance: number; aspect: number } | undefined
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  let portrait: ReturnType<typeof framing>, seed: number | undefined
   function look(reset = false) {
     if (!studio || !human) return
-    const { height: h, seed } = human.shown, { camera, controls } = studio
-    const aspect = canvas.clientWidth / canvas.clientHeight
-    const keep = !reset && framed?.seed === seed ? framed : undefined
-    if (keep && keep.height === h) return
-    // The stage also scales full-length portraits on a narrow resize, without a new look.
-    const fit = (aspect: number) => Math.max(1, 0.5 / aspect)
-    const direction = camera.position.clone().sub(controls.target)
-    const zoom = keep ? direction.length() / keep.distance * fit(keep.aspect) / fit(aspect) : 1
+    const who = human.shown, h = who.height
+    const cut = reset || who.seed !== seed
+    if (who.seed !== seed) portrait = framing(current.move, who)
+    seed = who.seed
     if (close(part)) {
-      const wide = part === 'hair'
+      const wide = part === 'hair', aspect = canvas.clientWidth / canvas.clientHeight
       const height = Math.max(wide ? 0.56 : 0.4, (wide ? 0.48 : 0.32) / aspect)
-      studio.look([0, h - (wide ? 0.1 : 0.13), 0.035], height, wide ? 24 : 3)
-    } else studio.look([0, h * 0.535, 0], h * 1.24, part === 'move' ? 52 : 35)
-    const distance = controls.getDistance()
-    framed = { height: h, seed, distance, aspect }
-    if (keep) {
-      camera.position.copy(controls.target).add(direction.setLength(distance * zoom))
-      controls.update()
+      const at = [0, h - (wide ? 0.1 : 0.13), 0.035] as const
+      if (cut) studio.look(at, height, wide ? 24 : 3)
+      else studio.follow(at, height)
+    } else {
+      const { x, y, z, wide, tall } = portrait.frame
+      const at = [h * x, h * y, h * z] as const
+      if (cut) studio.look(at, h * tall, part === 'move' ? 52 : 35, h * wide)
+      else studio.follow(at, h * tall, h * wide, portrait.moving)
+      if (!portrait.moving) human.reconsiderDetail()
     }
   }
 
@@ -122,11 +122,18 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     human = person
     group.hold(person)
     look()
-    let shown = person.shown, waiting = !!ready, opening = true
+    let shown = person.shown, waiting = !!ready, opening = true, last: number | undefined
     room.onFrame((ms) => {
-      if (waiting) group.step(0)
-      else group.update(ms)
-      if (shown !== person.shown) { shown = person.shown; look() }
+      const width = canvas.clientWidth, height = canvas.clientHeight
+      const seconds = Math.min(Math.max(0, ms - (last ?? ms)) / 1000, 5 / 60)
+      last = waiting ? undefined : ms
+      group.step(seconds)
+      if (shown !== person.shown) {
+        shown = person.shown
+        portrait.resize(shown)
+        look()
+      }
+      if (portrait.step(seconds, person.speed, width, height, reduced.matches) && !close(part)) look()
       frame()
       if (!pending && ++frames === 3) {
         if (opening) { opening = false; progress('upload', 1) }
@@ -156,7 +163,10 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     current = next
     if (!people || !human || !studio) return
     if (!same(previous.mood, next.mood)) human.feel(next.mood?.name ?? null, next.mood?.strength)
-    if (!same(previous.move, next.move)) act(next, previous.move)
+    if (!same(previous.move, next.move)) {
+      portrait.change(previous.move, next.move, human.shown)
+      act(next, previous.move)
+    }
     busy()
     if (same(previous.person, next.person) && same(previous.clothes, next.clothes)) return
     const request = people.change(human, personOf(next), clothesOf(next), studio.scene)

@@ -222,6 +222,14 @@ Where they are now, on the floor between their feet, in the space of `people.obj
 get at(): Vec3;
 ```
 
+#### human.center
+
+Where the body in the picture is, in the same space as `at`, which can be a sixtieth of a second ahead of it. A camera that follows `center` keeps a runner steady.
+
+```ts signature
+get center(): Vec3;
+```
+
 #### human.facing
 
 The way they face, in radians: 0 along +Z, a quarter turn along +X.
@@ -905,8 +913,10 @@ interface Studio {
   controls: OrbitControls;
   // Calls `update` before every picture with the time in milliseconds, and returns what takes it out again.
   onFrame(update: (ms: number) => void): () => void;
-  // Points the camera at a place and shows this many meters of the world from top to bottom. Once the visitor has touched the camera, `look` keeps their angle and ignores the degrees.
-  look(at: readonly [number, number, number], height: number, degrees?: number): void;
+  // Points the camera at a place and shows this many meters of the world from top to bottom. The minimum width defaults to half the height. Once the visitor has touched the camera, `look` keeps their angle and ignores the degrees.
+  look(at: readonly [number, number, number], height: number, degrees?: number, width?: number): void;
+  // Moves the target and fits the new height and minimum width in meters. The minimum width defaults to half the height. Keeps the lens, lighting, orbit and zoom. Before the first `look` there are none to keep, and it frames the picture as `look` does. Set `moving` until the last frame to keep the previous zoom limit during a transition.
+  follow(at: readonly [number, number, number], height: number, width?: number, moving?: boolean): void;
   // Stops drawing and gives back what the studio made. People and whatever else you added are yours to dispose of, before this.
   dispose(): void;
 }

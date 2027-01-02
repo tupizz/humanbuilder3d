@@ -4,7 +4,8 @@ import * as THREE from 'three/webgpu'
 import { screenUV, texture, uniform, vec2 } from 'three/tsl'
 import { bonesOf } from './bones.ts'
 import { CAST } from './home/cast.ts'
-import { FRAME, meet, PICTURE } from './home/scene.ts'
+import { FRAME } from './home/portrait.ts'
+import { meet, PICTURE } from './home/scene.ts'
 import { between, lightOf, tonesOf } from './home/tones.ts'
 
 const studio = await createStudio(document.querySelector('canvas')!), { scene, camera, renderer } = studio

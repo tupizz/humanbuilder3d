@@ -139,9 +139,12 @@ export class Mind {
 
   /** Where the frame that the pose is written in stands in the world. */
   get root(): { at: Vec3; facing: number } { return { at: this.origin, facing: this.turn } }
-  get at(): Vec3 {
-    const { l, r } = this.now.step, x = this.now.com[0], z = this.now.com[2], y = this.mover.ground((l.x + r.x) / 2, (l.z + r.z) / 2)
-    return this.outside(x, y, z)
+  private under({ step: { l, r }, com: [x, , z] }: Frame): Vec3 { return this.outside(x, this.mover.ground((l.x + r.x) / 2, (l.z + r.z) / 2), z) }
+  get at(): Vec3 { return this.under(this.now) }
+  /** `at` of the pose last asked for, which lies between the last two ticks. */
+  get center(): Vec3 {
+    const a = this.under(this.before), b = this.under(this.now), mix = (i: number) => a[i] + (b[i] - a[i]) * this.share
+    return [mix(0), mix(1), mix(2)]
   }
   get facing(): number { return wrap(this.turn + this.now.heading) }
   get speed(): number { return this.now.speed }
