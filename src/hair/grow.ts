@@ -139,7 +139,7 @@ function drift(seed: number, p: V3, size: number): number {
 const BURNS: V3 = [0, -1, -0.38]
 
 /** Metres off the skin at the least. The field is a millimetre off in places, and hair that is pressed down or wound wider than its cut has it lies there everywhere. */
-const above = ({ owned }: HairSpec, least: number) => (owned ? least + 0.0008 : least)
+const above = ({ owned, own }: HairSpec, least: number) => (owned ? least + 0.0008 + 0.0012 * Math.max(0, -own.volumeTop) : least)
 
 /** The path of one cut lock. `burns`, 0..1, turns it the way of the sideburn. `length` and `height` in mm; `height` is how far off the skin it lies once it has left it. */
 function walk(g: Growth, root: Root, length: number, height: number, segments: number, stiff: number, lean = 0, burns = 0): V3[] {
@@ -405,10 +405,14 @@ function growLong(g: Growth): Strand[] {
     if (scalp.bangs(q)) return spec.bangs === 'full' ? brow + 0.003 * random.normal() - 0.0012 * Math.max(0, Math.abs(q[0]) - 42) : brow - 0.004 - 0.0016 * Math.abs(q[0]) + 0.009 * random.normal()
     return spec.level === null ? -Infinity : chin + (spec.level + 1.5 * random.normal() - 0.07 * Math.min(0, q[2])) / 1000
   }
+  // Over a deep parting the way down is longer, and what hangs beside the face has to reach the line of the cut as well.
+  const lined = owned && !curly && spec.level !== null
   const lockOf = ({ root, q }: { root: Root; q: V3 }, loose: number): Lock => {
     const front = scalp.bangs(q), line = cutLine(q)
-    const tuft = g.tufts!(q), ragged = uneven.normal(), layered = front ? 1 : (1 - 0.18 * own.layering * tuft.short) * (1 + 0.05 * own.tips * ragged)
-    const length = layered * (front ? 170 : scalp.length(q) * (curly ? 0.86 + 0.14 * random.next() : (full ? 0.88 : 0.8) - 0.25 * spec.chop + ((full ? 0.14 : 0.22) + 0.25 * spec.chop) * Math.sqrt(random.next())) * (1 - (full ? 0 : 0.12) * smoothstep(20, 80, q[2]))) * shrink
+    const tuft = g.tufts!(q), ragged = uneven.normal()
+    // Cut along a line, hair is layered from that line up. Shorter all the way, a whole tuft would end above it and leave a step.
+    const layered = front ? 1 : (1 - (spec.level === null ? 0.18 * own.layering * tuft.short : 0)) * (1 + 0.05 * own.tips * ragged)
+    const length = layered * (front ? 170 : scalp.length(q) * (curly ? 0.86 + 0.14 * random.next() : (full ? 0.88 : lined ? 0.94 : 0.8) - 0.25 * spec.chop + ((full ? 0.14 : 0.22) + 0.25 * spec.chop) * Math.sqrt(random.next())) * (1 - (full || lined ? 0 : 0.12) * smoothstep(20, 80, q[2]))) * shrink
     const rank = Math.min(1, Math.max(0, scalp.inside(q) / 105 + 0.25 * (random.next() - 0.5)))
     const height = (front ? 3 + 7 * random.next() : mass * (0.12 + 0.88 * rank)) * (1 + 0.25 * drift(noise, q, 25)) + loose
     const segments = Math.max(6, Math.round(length / (curly ? (rank < 0.35 ? 26 : 11.5) : spec.curl === 'wavy' ? ((rank < 0.35 ? 17 : 12.5) * Math.min(1, spec.waves.turn)) : rank < 0.35 ? 24 : 15)))
@@ -416,7 +420,7 @@ function growLong(g: Growth): Strand[] {
     const over = full ? 55 * smoothstep(0.35, 0.8, rank) : 0
     const points = hang(g, root, length, height, segments, 0.12 * drift(noise + 3, q, 30) + 0.06 * random.normal(), q[2] + 22 * drift(noise + 7, q, 28) + 10 * random.normal() > reach + over)
     // What lies under ends a little before what lies over it, and no two locks at the same height: cut off along one line they would be a row of blocks.
-    const left = cutBelow(points, line + (own.tips * (front ? 2 : 4.5) * ragged + (front ? 0 : own.layering * (11 * (1 - rank) + 7 * tuft.short))) * mm)
+    const left = cutBelow(points, line + (own.tips * (front ? 2 : 6) * ragged + (front ? 0 : own.layering * ((11 + 17 * smoothstep(20, -25, q[2])) * (1 - rank) + 7 * tuft.short * Math.min(1, 1.6 * tuft.near)))) * mm)
     return { root, q, length: length * left, rank, points, width: 0, column: 0 }
   }
   let locks = spread(g, curly ? (springs ? 1000 : 1300) : spec.cut === 'long' ? 450 : 530, 'hair.locks', (q) => scalp.density(q) * (1 - (spec.way === 'back' ? 1 : 0.92) * whisker(spec, q)) * smoothstep(2, 12, scalp.inside(q))).map((r) => lockOf(r, 0))
@@ -502,7 +506,14 @@ function growLong(g: Growth): Strand[] {
     if (owned && !curly && !full && spec.level !== null) {
       const long = smoothstep(-15, -30, spec.level)
       const turned = points.findIndex((p, i) => i > 3 && p[1] < chin + 0.01 && Math.hypot(p[0] - points[i - 1][0], p[2] - points[i - 1][2]) > lerp(0.75, 2.5, long * smoothstep(-25, -60, scalp.local(p)[2])) * (points[i - 1][1] - p[1]))
-      if (turned > 0) points.length = turned
+      if (turned > 0) {
+        points.length = turned
+        // A step of a lock is long: cut off a whole one, some would end a finger's breadth above those beside them. It hangs on down to where it would touch.
+        const from = points[turned - 1], way = scale(normalize(sub(from, points[turned - 2])), 2 * mm), down: V3 = [0.5 * way[0], Math.min(way[1], -1.6 * mm), 0.5 * way[2]]
+        let end = from, left = Math.min(Math.round(l.length / 15), 14)
+        while (left-- > 0 && end[1] > chin + spec.level * mm) { const next = add(end, down); if (field.distance(...next) < above(spec, 0.0008)) break; end = next }
+        if (from[1] - end[1] > 3 * mm) points.push(end)
+      }
     }
     if (full) {
       // On the back the outermost locks lie against the next ones, ever closer to the middle on the way down.
@@ -526,6 +537,8 @@ function growLong(g: Growth): Strand[] {
     // Fallen in between neck and collar it would look cut off along the edge of the shirt.
     if (full && points.slice(-3).some(([x, y, z]) => y < chin - 0.05 && z > at.origin[2] && Array.from({ length: 18 }, (_, i) => field.distance(x, y, z + 0.004 * (i + 1))).some((d) => d < -0.001))) continue
     if (astray(points, l.q) || ((column === Column.thin || column === Column.wisp) && overEar(g, points))) continue
+    // A thin lock that runs along the hairline is a straw across the forehead: its points are too far apart for the bend.
+    if (owned && curly && column >= Column.thin && !scalp.bangs(l.q) && points.filter((p) => { const q = scalp.local(p); return q[2] > 45 && q[1] > 0 && scalp.inside(q) < 3 }).length > 3) continue
     // What does not reach the line where the hair is cut runs out thin, or its end would show as a square.
     const cut = spec.level !== null && points[points.length - 1][1] < chin + (spec.level + 7) / 1000
     const shade = (width > 6 ? 0.3 : 0.55) * (random.next() - 0.5), ends = scalp.bangs(l.q) ? random.range(6, 16) : cut ? random.range(10, 32) : Math.min(0.4 * l.length, random.range(45, 90))
@@ -815,6 +828,22 @@ function cutBelow(points: V3[], line: number): number {
   points.length = i + 1
   points[i] = add(a, scale([b[0] - a[0], b[1] - a[1], b[2] - a[2]], t))
   return (i - 1 + t) / whole
+}
+
+/** A few locks that reach far out over the bare temple with no others round them are a tuft that belongs to nothing: they are cut where they leave the hair. */
+function trimStrays({ scalp }: Growth, locks: Lock[]) {
+  const ways = locks.map((l) => l.points.map(scalp.local)), OUT = -10, LEFT = -5, NEAR = 8
+  const strays = ways.flatMap((way, i) => {
+    const end = way[way.length - 1]
+    if (Math.abs(end[0]) < 35 || end[2] < -10 || scalp.inside(end) > OUT) return []
+    return ways.reduce((n, other, k) => n + +(k !== i && other.some((q) => distance(q, end) < NEAR)), 0) < 7 ? [i] : []
+  })
+  for (const i of strays) {
+    const { points } = locks[i], far = ways[i].map(scalp.inside), at = far.findIndex((d, k) => k > 0 && d < LEFT)
+    if (at < 1) continue
+    points[at] = lerpTo(points[at - 1], points[at], clamp((far[at - 1] - LEFT) / (far[at - 1] - far[at]), 0.2, 1))
+    points.length = at + 1
+  }
 }
 
 /** Cuts the corners off a path where it still turns sharply. */
@@ -1462,7 +1491,7 @@ function growShort(g: Growth): Strand[] {
     const column = curly ? (rank < 0.45 && edge > 0.75 && !leaves ? Column.coil : roll < 0.45 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp) : edge < 0.5 ? (roll < 0.35 ? Column.thin : Column.wisp) : rank < 0.5 && !leaves ? (roll < 0.8 ? Column.full : Column.lock) : roll < 0.4 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp
     // What is cut shorter in places, runs to a point or stands further off covers less, and gets that back in width.
     const covers = covering(g, q) * lerp(1, 1 / Math.min(1, ragged), 0.8) + 0.15 * Math.max(0, own.taper)
-    const width = covers * (curly ? (column === Column.coil ? 10 * Math.max(1, waves.size) ** 0.4 : 5) : rank < 0.5 && (bald || !leaves) ? 6.5 : 4.2) * Math.min(1, 0.35 + length / Math.min(1, ragged) / 45) * (0.55 + 0.9 * random.next()) * (0.45 + 0.55 * edge)
+    const width = covers * (curly ? (column === Column.coil ? 10 * Math.max(1, waves.size) ** 0.4 : 5 * Math.max(1, waves.turn)) : rank < 0.5 && (bald || !leaves) ? 6.5 : 4.2) * Math.min(1, 0.35 + length / Math.min(1, ragged) / 45) * (0.55 + 0.9 * random.next()) * (0.45 + 0.55 * edge)
     const points = path(root, length, tallAt(q, length) * (curly ? 1.7 : 1) * layer(rank) * (0.45 + 0.55 * edge), segments, 0.45, lean)
     return { root, q, length, rank, points, width, column }
   })
@@ -1496,6 +1525,7 @@ function growShort(g: Growth): Strand[] {
   const hold = (l: Lock) => smoothstep(3, spec.way === 'forward' ? 14 : 32, scalp.inside(l.q)) * smoothstep(0.2, 0.8, scalp.density(l.q))
   gather(locks, 70, bound(spec, 0.35), 38, random, hold)
   gather(locks, 260, bound(spec, 0.4 + 0.3 * spec.chop), 15, random, hold)
+  if (owned && !curly && spec.way !== 'forward') trimStrays(g, locks)
   for (const l of locks) {
     let points = l.points
     if (spec.way !== 'forward' && l.column <= Column.coil && overFace(g, points)) continue
