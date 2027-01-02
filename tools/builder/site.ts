@@ -58,6 +58,29 @@ try {
       await page.screenshot({ path: `out/pr/bar-${width}-${lang}.png`, clip: { x: 0, y: 0, width, height: 105 } })
     }
     await ready()
+    // the whole of a name can be read beside the buttons, up to the longest that a character may have
+    for (const lang of ['pt', 'en']) {
+      if (await page.locator('html').getAttribute('lang') !== (lang === 'pt' ? 'pt-BR' : 'en')) await page.locator('nav button').tap()
+      for (const width of [320, 360, 390, 760, 1440]) for (const name of ['Ana', 'Maria Fernanda', 'Maria Aparecida dos Santos Albuquerque', 'Wilhelmina-Magdalena von Württemberg-Ott']) {
+        await page.setViewportSize({ width, height: width > 700 ? 900 : 844 })
+        await page.locator('.name').fill(name)
+        await page.locator('.name').press('Enter')
+        const seen = await page.locator('.name').evaluate((node) => {
+          const field = node as HTMLTextAreaElement, bar = field.closest('.bar')!, { height, right } = field.getBoundingClientRect()
+          const style = getComputedStyle(field), lines = Number(style.getPropertyValue('--lines')), size = parseFloat(style.fontSize), hidden = field.scrollHeight - field.clientHeight
+          // the letters alone: with fewer lines than the field counts on, they would stand above the middle of the bar
+          field.style.cssText += ';height: 0; min-height: 0; padding-block: 0'
+          const written = Math.round(field.scrollHeight / (size * 1.2))
+          for (const key of ['height', 'min-height', 'padding-block']) field.style.removeProperty(key)
+          return { name: field.value, hidden, height, room: bar.querySelector('button')!.getBoundingClientRect().left - right, wide: bar.scrollWidth - bar.clientWidth, size, lines, written }
+        })
+        assert.ok(seen.name === name && seen.hidden <= 1 && seen.height === 44 && seen.room >= 0 && seen.wide <= 0 && seen.lines === seen.written, JSON.stringify({ width, lang, ...seen }))
+        observations.push({ width, lang, ...seen })
+        await page.screenshot({ path: `out/pr/name-${width}-${lang}-${name.length}.png`, clip: { x: 0, y: 0, width, height: 120 } })
+      }
+    }
+    await page.setViewportSize(viewport)
+    await page.locator('nav button').tap()
     await page.locator('.name').fill('Luz')
     await page.locator('.name').fill('Lua')
     await page.locator('nav .scenes').tap()

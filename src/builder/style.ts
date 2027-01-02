@@ -39,7 +39,7 @@ svg { width: 21px; height: 21px; flex: none; fill: none; stroke: currentColor; s
 h2,h3 { margin: 0; line-height: 1.2 }
 h2 { font-size: 22px; letter-spacing: -.8px }
 h3 { font-size: 14px; padding-block: 6px 3px }
-button,input,select { min-height: 44px; min-width: 44px; margin: 0; color: inherit; font: inherit; border: none; border-radius: var(--radius) }
+button,input,select,.name { min-height: 44px; min-width: 44px; margin: 0; color: inherit; font: inherit; border: none; border-radius: var(--radius) }
 button,select,input:is([type=color],[type=range]) { cursor: pointer; touch-action: manipulation }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; font-weight: 600; background: var(--mist) }
 button:has(>svg:only-child) { padding: 0 }
@@ -52,10 +52,17 @@ button:enabled:active { transform: scale(.96) }
 .bar button { background: transparent; flex-shrink: 0 }
 .identity { display: flex; flex: 1; min-width: 44px; gap: 4px; align-items: center }
 .identity svg { width: 16px; height: 16px; color: #d8d1c7 }
-.name { background: transparent; font-size: 17px; font-weight: 650; letter-spacing: -.4px; width: 0; flex: 1; padding: 0 3px; text-overflow: ellipsis }
+.name {
+  background: transparent; font-size: var(--size,17px); line-height: 1.2; font-weight: 650; letter-spacing: -.4px; width: 0; flex: 1;
+  height: 44px; padding: calc((44px - var(--lines,1) * var(--size,17px) * 1.2) / 2) 3px; resize: none; overflow: hidden; overflow-wrap: anywhere;
+}
 .name::placeholder { opacity: 1; color: #f5f2ec }
 .name:focus { background: #fff1 }
+/* a phone goes nearer to letters under 16 px while somebody writes, and does not come back */
+@media (pointer:coarse) { .long.writing .name { font-size: 16px; padding-block: 4px; overflow: auto } }
+.long .file span, .long .identity svg { display: none }
 .bar .file { background: var(--paper); color: var(--ink); margin-left: 6px; padding-inline: 14px }
+.long .file { padding-inline: 0 }
 .stage { position: relative; overflow: hidden; background: radial-gradient(85% 100% at 50% 36%, #46423e, var(--stage)) }
 canvas { display: block; width: 100%; height: 100%; touch-action: none }
 .loading { position: absolute; inset: 0; display: grid; place-content: center; color: white; gap: 12px; text-align: center }
@@ -131,7 +138,6 @@ input[type=color] { width: 44px; padding: 5px; background: transparent; border: 
   .bar { padding-inline: 6px }
   .file span { display: none }
   .bar .file { padding: 0; margin-left: 0 }
-  .name { font-size: 16px }
   .identity svg { display: none }
   .slider { font-size: 13px; grid-template-columns: minmax(56px,24%) minmax(44px,1fr) auto; gap: 6px }
   .options { grid-template-columns: 1fr }

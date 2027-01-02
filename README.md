@@ -54,7 +54,7 @@ Her file also says that she runs, and `move: undefined` keeps her where she stan
 
 | To | Read |
 | --- | --- |
-| Install it with Vite, React Three Fiber, Next.js or no build tool | [Install](docs/install.md), also [in Portuguese](docs/pt/install.md), and [five small projects](examples/README.md) |
+| Install it with Vite, React Three Fiber, Next.js or no build tool | [Install](docs/install.md), also [in Portuguese](docs/pt/install.md), and [six small projects](examples/README.md) |
 | Say who somebody is | [Create people](docs/guide/people.md), [Face, skin, hair and clothes](docs/guide/face.md), [every option](docs/parameters.md) |
 | Save a character, or send it as a link | [Characters](docs/character.md) |
 | Put the character builder on your own page | [Character builder](docs/builder.md) |

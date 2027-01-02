@@ -4,6 +4,7 @@ import { controls } from './controls.ts'
 import { catalog, historyOf, parts, randomize, type Part } from './edit.ts'
 import { buttons, element, icon, translateButtons } from './elements.ts'
 import { files } from './files.ts'
+import { nameField } from './name.ts'
 import type { preview } from './preview.ts'
 import { style } from './style.ts'
 import { words, type Language } from './words.ts'
@@ -103,11 +104,13 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   }
   const sheet = element('div', 'sheet'), editor = element('div', 'editor'), tabs = element('div', 'tabs')
   const heading = element('div', 'heading'), title = element('h2'), panel = element('div', 'panel')
-  const name = element('input', 'name')
+  const called = nameField(header), name = called.field
   name.placeholder = say('Name')
   name.setAttribute('aria-label', say('Name'))
-  name.autocomplete = 'off'
-  name.value = current().name ?? ''
+  const rename = () => {
+    name.value = current().name ?? ''
+    called.fit()
+  }
   const undo = button('Undo', () => step(false), 'undo', false)
   const redo = button('Redo', () => step(true), 'redo', false)
   const all = button('Randomize all', () => set(view?.roll() ?? randomize(current(), available)), 'dice', false)
@@ -122,6 +125,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   header.append(label, undo, redo, all, actions.trigger)
   shadow.append(element('style', '', style), root)
   parent.append(host)
+  rename()
 
   let view: ReturnType<typeof preview> | undefined, disposed = false
   const unlock = () => { header.inert = sheet.inert = false }
@@ -185,7 +189,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   function publish(before: Character, group?: string) {
     const next = current()
     if (before === next) return
-    if (group !== 'name') name.value = next.name ?? ''
+    if (group !== 'name') rename()
     if (group) fields.update()
     else fields.refresh()
     historyButtons()
@@ -212,13 +216,19 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
     publish(before)
   }
   name.oninput = () => {
+    // a name is one line, however it was pasted
+    if (/[\r\n]/.test(name.value)) name.value = name.value.replace(/\s*[\r\n]+\s*/g, ' ')
     if ([...name.value].length > catalog.nameLength) name.value = [...name.value].slice(0, catalog.nameLength).join('')
     if (!set({ ...current(), name: name.value.trim() ? name.value : undefined }, 'name')) name.value = current().name ?? ''
+    called.fit()
   }
-  name.onblur = () => { end(); name.value = current().name ?? '' }
+  name.onblur = () => { end(); rename() }
   root.onkeydown = (event) => {
     if (event.key === 'Escape') { actions.close(); return }
-    if (event.target === name && event.key === 'Enter') name.blur()
+    if (event.target === name && event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault()
+      name.blur()
+    }
     if (event.defaultPrevented || event.isComposing || !(event.metaKey || event.ctrlKey) || event.altKey) return
     const key = event.key.toLowerCase()
     if (key !== 'z' && key !== 'y') return
@@ -242,9 +252,10 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
       title.textContent = say(part)
       translateButtons(root, say)
       actions.translate()
+      called.fit()
       fields.refresh()
     },
     open,
-    dispose() { disposed = true; actions.dispose(); view?.dispose(); host.remove() },
+    dispose() { disposed = true; called.dispose(); actions.dispose(); view?.dispose(); host.remove() },
   }
 }

@@ -87,7 +87,7 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
     const way = calm.matches ? Number(gone > covered / 2) : Math.min(1, gone / (covered + innerHeight * 0.2)), share = way * way * (3 - 2 * way)
     // the buttons over the legs make room for the whole person, and the panel has the first of them
     root.classList.toggle('low', way > 0.15)
-    const { at, shows, width, crown, size } = portrait({ wide, tall, covered }, figure, share, stride)
+    const { at, shows, width, crown, size } = portrait({ wide, tall, covered, gone }, figure, share, stride)
     if (same) studio.follow(at, shows, width, stride > 0 && stride < 1)
     else {
       studio.look(at, shows, FRAME.side, width)

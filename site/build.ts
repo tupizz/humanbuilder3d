@@ -45,7 +45,7 @@ ${DOCS.map((g) => `## ${g.group}\n\n${g.pages.filter((d) => d.path !== '/docs/ag
 
 ## Examples
 
-- [Five small projects](/examples.md)
+- [Small projects](/examples.md)
 
 ## Em português
 
