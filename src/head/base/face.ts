@@ -397,8 +397,10 @@ export function poser(base: Base, person: Person): ((expression?: Expression) =>
   tables.kept.data.forEach((mode, row) => { for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k] })
   const { calm, resting, mouth } = aged(base, person, drawn.slice(), eyes, true), seen = eyes.slice(), own = withinReach(tables, person, [markOf(tables, calm, 42), markOf(tables, calm, 39)])
   /** At rest the muscles have moved the cheeks already, so that is where the jaws have to fit. */
-  const fit = (all: Float32Array, rests: Float32Array) => {
-    const rested = all.map((v, i) => v + rests[i]), unfitted = rested.slice()
+  const fit = (all: Float32Array, rests: Expression) => {
+    const rested = all.slice()
+    for (const [name, weight] of Object.entries(rests)) add(rested, tables.expression, base.expressions.indexOf(name), weight)
+    const unfitted = rested.slice()
     tuck(rested, base)
     settle(rested, base, mouth)
     rested.forEach((v, i) => (all[i] += v - unfitted[i]))
@@ -407,12 +409,11 @@ export function poser(base: Base, person: Person): ((expression?: Expression) =>
   const plain = calm.slice(), still = { ...resting }, added = addTraits(tables, own, calm, seen)
   if (added) seal(calm, base.seal)
   for (const [name, more] of Object.entries(restOf(own, upperLids(tables, calm, seen, resting)))) resting[name] = (resting[name] ?? 0) + more
-  const before = sum(base, still), rests = sum(base, resting, still, before)
-  fit(calm, rests)
+  fit(calm, resting)
   let moved: Moved | undefined
   if (added) {
-    const by = new Float32Array(calm.length)
-    fit(plain, before)
+    const by = new Float32Array(calm.length), before = sum(base, still), rests = sum(base, resting, still, before)
+    fit(plain, still)
     for (let i = 0; i < by.length; i++) by[i] = calm[i] - plain[i]
     const on = (rests: Float32Array, moves?: Float32Array) => { const all = new Float32Array(plain.length); for (let i = 0; i < all.length; i++) all[i] = plain[i] + rests[i] + (moves ? moves[i] : 0); return all }
     const open = [undefined, ...wornOf(base)].map((moves): Face => ({ before: on(before, moves), rest: on(rests, moves) }))
