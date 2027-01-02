@@ -24,6 +24,9 @@ const dye = fabricPrint<number, number[]>({
   blend: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t],
 })
 const ink = ({ color, pattern }: Garment) => dye(linear(color), pattern ? PATTERNS.indexOf(pattern) + 1 : 0)
+// Texels per meter, from close to far. Socks and shoes have finer trim.
+export const clothDensity = [1260, 900, 450]
+const layerDensity = [2100, 1500, 750]
 const axis = (p: Float32Array, original: boolean) => footAxis(p.length / 3, i => p[i * 3], original)
 
 function point(p: Float32Array, a: number, b: number, c: number, u: number, v: number) {
@@ -56,7 +59,7 @@ export function onCloth(piece: Garment, rest: Float32Array, posed: Float32Array,
 export async function leather(doc: Document, surface: Omit<Surface, 'material'>, rest: Float32Array, piece: Garment, level: number) {
   if (!piece.pattern) return { ...surface, material: doc.material('Shoes', 0.7, linear(piece.color)) }
   const { leather } = ink(piece), center = axis(rest, true)
-  const { mesh, image } = await atlas(surface, rest, (...args) => leather(point(rest, ...args), center), 3000 >> level)
+  const { mesh, image } = await atlas(surface, rest, (...args) => leather(point(rest, ...args), center), layerDensity[level])
   return { ...mesh, material: doc.material('Shoes', 0.7, undefined, doc.texture('Leather', image)) }
 }
 
@@ -67,7 +70,7 @@ export async function addLayer(doc: Document, l: Layer, piece: Garment, body: Fl
   const surface = { ...l, positions, normals: vertexNormals(positions, l.lists[0]), indices: layerLevels(l)[level] }
   const { layer } = ink(piece), center = axis(rest, false)
   const sample: Sample = (...args) => layer(point(rest, ...args), point(trim, ...args), center, sock)
-  const { mesh, image } = await atlas(surface, rest, sample, 3000 >> level)
+  const { mesh, image } = await atlas(surface, rest, sample, layerDensity[level])
   const material = doc.material(slot, sock ? 0.92 : 0.88, undefined, doc.texture(slot, image), { doubleSided: true, specular: sock ? 0.36 : 0.18 })
   doc.mesh(slot, [{ ...mesh, material }])
 }

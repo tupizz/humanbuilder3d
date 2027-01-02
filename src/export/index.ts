@@ -25,7 +25,7 @@ import { posedNeck } from './neck.ts'
 import { relief, seamCoordinates, seamMap } from './relief.ts'
 import { complexion, hairMap, iris, linear, ribbonLayers, skinPaint, weave } from './paint.ts'
 import { atlas } from './atlas.ts'
-import { addLayer, leather, onCloth } from './fabric.ts'
+import { addLayer, clothDensity, leather, onCloth } from './fabric.ts'
 import { glbPatterns, glbPieces } from './pieces.ts'
 
 export { boneMaps, type BoneMap } from './maps.ts'
@@ -133,7 +133,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
     const finish = { doubleSided: true, normalMap: turned ? roll : hem }
     if (coords) {
       const sample = onCloth(piece, g.positions, posed, coords, !shirt, turned)
-      const { mesh, image } = await atlas(surface, g.positions, sample, 1800 >> level)
+      const { mesh, image } = await atlas(surface, g.positions, sample, clothDensity[level])
       doc.mesh(name, [{ ...mesh, material: doc.material(name, 0.92, undefined, doc.texture(name, image), { ...finish, specular: 0.5 }) }])
     } else {
       const uv = new Float32Array(positions.length / 3 * 2)

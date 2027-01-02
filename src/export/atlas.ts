@@ -125,29 +125,48 @@ function paint(rgba: Uint8Array, width: number, ids: Uint32Array, indices: Uint3
   }
 }
 
-export async function atlas(surface: Fabric, rest: Float32Array, sample: Sample, density: number) {
-  const { indices: ids } = surface, patches = charts(rest, ids)
+const MAX_SIDE = 4096
+
+function pack(patches: ReturnType<typeof charts>, density: number) {
   const pad = Math.max(4, Math.ceil(density * 0.005)), border = 2 * pad + 2
   const widthOf = (w: number) => Math.ceil(w * density) + border
   const area = patches.reduce((a, p) => a + widthOf(p.w) * widthOf(p.h), 0)
   const width = Math.max(Math.ceil(Math.sqrt(area * 1.15)), ...patches.map(p => widthOf(p.w)))
-  const indices = new Uint32Array(ids.length), original: number[] = [], coords: number[] = []
   let x = 0, y = 0, height = 0
-  for (const p of patches) {
+  const placed = patches.map(p => {
     const w = widthOf(p.w), h = widthOf(p.h)
     if (x + w > width) { x = 0; y = height }
+    const origin = { p, x: x + pad, y: y + pad }
+    x += w
+    height = Math.max(height, y + h)
+    return origin
+  })
+  return { width, height, placed }
+}
+
+export async function atlas(surface: Fabric, rest: Float32Array, sample: Sample, density: number) {
+  const { indices: ids } = surface, patches = charts(rest, ids)
+  let layout = pack(patches, density)
+  // Repack before allocating the image. Rounding and row breaks can change
+  // as the density falls, so check the actual dimensions each time.
+  while (Math.max(layout.width, layout.height) > MAX_SIDE) {
+    density = Math.floor(density * MAX_SIDE / Math.max(layout.width, layout.height))
+    if (density < 1) throw new RangeError('Too many garment charts for a 4096 pixel texture.')
+    layout = pack(patches, density)
+  }
+  const { width, height, placed } = layout
+  const indices = new Uint32Array(ids.length), original: number[] = [], coords: number[] = []
+  for (const { p, x, y } of placed) {
     const seen = new Map<number, number>()
     for (const t of p.triangles) for (let i = t; i < t + 3; i++) {
       const v = ids[i]
       if (!seen.has(v)) {
         seen.set(v, original.length)
         original.push(v)
-        coords.push(x + pad + (rest[3 * v + p.x] - p.left) * density, y + pad + (rest[3 * v + p.y] - p.top) * density)
+        coords.push(x + (rest[3 * v + p.x] - p.left) * density, y + (rest[3 * v + p.y] - p.top) * density)
       }
       indices[i] = seen.get(v)!
     }
-    x += w
-    height = Math.max(height, y + h)
   }
 
   const rgba = new Uint8Array(width * height * 4), pixels = new Uint32Array(rgba.buffer)
