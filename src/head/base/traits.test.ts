@@ -60,7 +60,9 @@ describe.each(PEOPLE)('seed %i', (seed, patch) => {
   it.each(Object.entries(ABOUT))('%s moves its own part of the face and holds the rest', (name, { goes, stays }) => {
     for (const end of ENDS) {
       const other = build(seed, patch, { face: { [name]: end } })
-      for (const [mark, axis, least] of goes) expect(moved(plain, other, mark)[axis] / end, `${name} ${end}: ${mark}`).toBeGreaterThan(least)
+      // Eyes that are far apart already stop where no adult has them further apart, and have come at least a millimetre each by then.
+      const stopped = name === 'eyeSpacing' && end > 0 && 2000 * Math.abs(other.head.landmarks.en[0]) > 41.4
+      for (const [mark, axis, least] of goes) expect(moved(plain, other, mark)[axis] / end, `${name} ${end}: ${mark}`).toBeGreaterThan(stopped ? 1 / end : least)
       for (const mark of stays.split(' ')) expect(mm(plain.head.landmarks[mark], other.head.landmarks[mark]), `${name} ${end}: ${mark}`).toBeLessThan(0.5)
     }
   })
