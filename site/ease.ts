@@ -24,8 +24,8 @@ export function pixelsOf(canvas: HTMLCanvasElement, { renderer, onFrame }: Studi
     renderer.setPixelRatio(Math.max(Math.min(1, most), most * 0.8 ** steps))
   }
   set()
-  const sized = new ResizeObserver(set)
-  sized.observe(canvas)
+  // after the studio has taken the size of the page and before it draws: later, a new number of pixels would empty the canvas
+  const end = onFrame(set)
   return {
     ease() {
       let last = 0, wait = COUNT, before = 0, times: number[] = []
@@ -51,7 +51,7 @@ export function pixelsOf(canvas: HTMLCanvasElement, { renderer, onFrame }: Studi
         set()
       })
     },
-    end: () => sized.disconnect(),
+    end,
   }
 }
 

@@ -3,7 +3,7 @@
 ![Three people in front of their names: Lila smiles and looks around, Oscar grows taller and heavier, Iris walks](docs/film.webp)
 
 A character builder for three.js: create 3D people in the browser and reuse them in your own scene.
-Each one has a height, weight, age, face, skin and hair that you choose. They walk, look around, blink and smile.
+Each one has a height, weight, age, face, skin and hair that you choose. They walk, wave, carry things, look around, blink and smile.
 
 **[See it](https://humanbuilder3d.vercel.app)** · **[Create a character](https://humanbuilder3d.vercel.app/demo)** · **[Documentation](https://humanbuilder3d.vercel.app/docs)**
 
@@ -77,7 +77,11 @@ Free to use, also in products you sell: put this line and the package's `LICENSE
 
 Today it makes adults from 18 to 90. Children are planned, and no phone has been measured yet.
 It needs a `WebGPURenderer`, which also runs in browsers that only have WebGL 2.
-A [crowd](docs/guide/many.md#a-crowd) of simpler people who stand and walk is drawn in two calls.
+A [crowd](docs/guide/many.md#a-crowd) of simpler people who stand and walk is drawn in two calls. The package does not bring these people, and the guide shows how to make their file once, in a copy of the repository.
+
+Before 1.0 a new minor version may rename or change functions, and the release notes say so.
+A file or a link of a character that any released version wrote opens in every later one, as the same person.
+Stairs and [13 of the haircuts](docs/parameters.md#hair-styles) are experimental.
 
 three.js gives each light a shadow map of 512 pixels, and at that size the shadow of the chin on the neck comes out shorter than it should.
 For a sharper one, raise `light.shadow.mapSize`, as [examples/own-lights](examples/own-lights) does.
@@ -105,7 +109,5 @@ npm run check     # types and tests
 ```
 
 - [Contributing](CONTRIBUTING.md)
-- [The plan](docs/plano.md)
-- [The contract](docs/contract.md): how the parts fit together, and what may be used
 
 </details>

@@ -58,7 +58,7 @@ Opening a different character is one undo step.
 | `loading` | Your own element in place of the spinner. Style it on the page and remove it in `onReady`. When both are supplied the controls wait for the reveal. |
 | `onProgress({ part, share })` | Tracks the first preview from 0 to 1. The stages are `files`, `person`, `materials` and `upload`. Background preparation does not restart it. |
 | `onLoadError(error)` | Show your own retry action while your `loading` element is still on the page. Otherwise the editor shows its own error. |
-| `onReady(studio)` | Runs once when the preview has drawn its first character. Return a promise to hold the pose during a transition. The builder owns this camera. It frames the person again with each move and each new window size, and keeps the side, the tilt and the zoom the camera has. Opening or leaving Move, Face, Hair or Mood sets the zoom and the tilt again, and so does a person with another seed. The side is set again too, until the visitor has touched the camera. |
+| `onReady(studio)` | Runs once when the preview has drawn its first character. Return a promise to hold the pose during a transition. The builder owns this camera. It frames the person again with each move and each new window size, and keeps the side, the tilt and the zoom the camera has. Only the closest zoom can get lost: the camera comes no nearer than 0.4 m, which is less of a zoom in a wider window. Opening or leaving Move, Face, Hair or Mood sets the zoom and the tilt again, and so does a person with another seed. The side is set again too, until the visitor has touched the camera. |
 | `parts` | An array of tabs in display order. Choose at least one of `body`, `face`, `hair`, `clothes`, `mood`, `move`. All six appear by default. |
 | `initialPart` | The first tab to show. Defaults to the first visible tab. |
 | `language` | English (`en`, the default) or Brazilian Portuguese (`pt` or `pt-BR`). |
@@ -93,8 +93,8 @@ Tapping the die or picking a new cut on the current body gives the fitting prior
 Any caller can request the same priority with `people.prepare([person], { sooner: true })`, even if preparation has already started.
 Canceling a second request stops that caller's wait and leaves the original preparation available.
 
-**New face** changes the blend of facial features and keeps the skin tone.
-The current head model leaves the individual face fields in the file untouched.
+**New face** draws another face: the blend, every single feature and the asymmetry.
+The skin tone, the body and the hair stay.
 A file always holds the whole character, including hidden parts.
 
 **File** saves or opens a JSON file.

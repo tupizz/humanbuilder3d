@@ -68,3 +68,4 @@ Tirar `human.object` da cena não libera a memória. Use `people.remove(human)`,
 
 As mesmas opções dão a mesma pessoa dentro de uma versão.
 Uma versão nova pode desenhar essa pessoa de outro jeito.
+Um [personagem](../character.md) salvo continua a mesma pessoa.

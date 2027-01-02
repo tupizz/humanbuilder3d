@@ -497,27 +497,29 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   }
 
   let across = 0, down = 0
-  const resize = () => {
-    const { clientWidth: w, clientHeight: h } = canvas
-    if (!w || !h) return
-    across = w
-    down = h
+  /** Puts as much of the person as before, from the same side, in the middle of what is free. The canvas is left alone: whatever size it is given empties it, even the one it has. */
+  const compose = () => {
+    if (!down) return
     const was = fit()
-    renderer.setSize(w, h, false)
-    camera.aspect = w / h
-    open.value = 1 - Math.min(covered / h, 0.8)
-    free = Math.max(0.2, open.value - topped / h)
-    camera.setViewOffset(w, h, 0, ((1 - open.value) * h - topped) / 2, w, h)
-    // as much of the person as before, from the same side
+    camera.aspect = across / down
+    open.value = 1 - Math.min(covered / down, 0.8)
+    free = Math.max(0.2, open.value - topped / down)
+    camera.setViewOffset(across, down, 0, ((1 - open.value) * down - topped) / 2, across, down)
     const distance = fit()
     controls.maxDistance = Math.max(16, distance, refit(camera.position, controls.target, controls.target, was, distance))
   }
+  const resize = () => {
+    const { clientWidth: w, clientHeight: h } = canvas
+    if (!w || !h || (w === across && h === down)) return
+    across = w
+    down = h
+    renderer.setSize(w, h, false)
+    compose()
+  }
   camera.position.set(0, 0.9, 8)
   controls.target.copy(goal)
-  /** The observer speaks after the picture is drawn. Asking before it leaves no picture of the old size for the page to stretch. */
-  const sized = () => { if (canvas.clientWidth !== across || canvas.clientHeight !== down) resize() }
-  // for a page that draws in a loop of its own
-  const watch = new ResizeObserver(sized)
+  // The studio asks for the size as each of its pictures begins. The observer speaks after that picture, which a new size would take off the screen, so it is only for a page that draws by itself.
+  const watch = new ResizeObserver(() => { if (renderer.getAnimationLoop() !== draw) resize() })
   watch.observe(canvas)
   resize()
   frame(20)
@@ -527,9 +529,9 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   const timer = new THREE.Timer()
   timer.connect(document)
   let frames = 0
-  renderer.setAnimationLoop((now) => {
+  const draw = (now: number) => {
     const start = performance.now()
-    sized()
+    resize()
     timer.update(now)
     const passed = THREE.MathUtils.clamp(timer.getDelta(), 0, 1 / 20)
     const delta = frozen ? 0 : passed
@@ -547,7 +549,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     stats.drawCalls = renderer.info.render.drawCalls
     stats.triangles = renderer.info.render.triangles
     if (++frames === 4) (window as unknown as { READY: boolean }).READY = true
-  })
+  }
+  renderer.setAnimationLoop(draw)
 
   const stage: Stage = {
     renderer,
@@ -560,7 +563,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
       if (below === covered && above === topped) return
       covered = below
       topped = above
-      resize()
+      compose()
     },
     rig: { lock: (on) => void (locked = on), face },
     onFrame(update) {

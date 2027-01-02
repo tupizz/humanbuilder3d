@@ -1,6 +1,6 @@
 /** The camera of the builder against the skinned body: nothing may leave the picture from any side, in a move or between two. */
 import { readFileSync } from 'node:fs'
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { forward, skin, skinMatrices } from '../body/pose.ts'
 import { learnedSkin, readSkin } from '../body/skin.ts'
 import type { CharacterMove } from '../character/character.ts'
@@ -65,38 +65,42 @@ const [long, ...others] = [[2.08, 0], [2.08, 1], [1.4, 0], [1.4, 1]].map(([heigh
 const everybody = [anybody, long, ...others, body({ seed: 7, sex: 0, height: 1.65, proportions: SHORTEST }, 0.5)]
 /** Seconds until everything has been seen: the tallest are at full speed after eight, and talking has a whole bag of turns with gaps. */
 const LASTS: Record<MoveName, number> = { walk: 5, run: 12, wave: 9, talk: 40, crouch: 5 }
-test.each(Object.keys(MOVES) as MoveName[])('gives everybody the room they need to %s, and little more', { timeout: 120_000 }, name => {
+describe.each(Object.keys(MOVES) as MoveName[])('the room for %s', (name) => {
   const moves: CharacterMove[] = [{ name }, ...Object.entries(MOVES[name].options).flatMap(([key, { range: [min, max] }]) =>
     // Every run up to 2.5 m/s has the same picture.
     [min, (min + max) / 2, max, ...(name === 'run' ? [2.5] : [])].map(value => ({ name, [key]: value })))]
   let most = 0
+  // one at a time: all of them together took two thirds of the two minutes on GitHub
   for (const { person, stands, fills } of everybody) {
-    const who = `${person.height} m, ${Math.round(100 * person.fat)} % fat, legs ${person.proportions.legs}`, widest = new Map<number, number>()
-    for (const move of moves) {
-      const mind = stands(), { frame } = framing(move, person), at = `${who}, ${JSON.stringify(move)}`
-      let across = 0, down = 0
-      expect(tell(mind, move).status).toBe('running')
-      for (let i = 0; i < LASTS[name] * 60; i++) {
-        mind.tick()
-        // Whoever comes near an edge is looked at in every tick.
-        if (i % 4 && Math.max(across, down) < 0.95) continue
-        // At the aspect of the frame both axes just fit. Wider or taller windows can only add room.
-        const now = fills(mind)(frame)
-        across = Math.max(across, now.across)
-        down = Math.max(down, now.down)
+    const who = `${person.height} m, ${Math.round(100 * person.fat)} % fat, legs ${person.proportions.legs}`
+    test('is enough for ' + who + ', and little more', { timeout: 120_000 }, () => {
+      const widest = new Map<number, number>()
+      for (const move of moves) {
+        const mind = stands(), { frame } = framing(move, person), at = `${who}, ${JSON.stringify(move)}`
+        let across = 0, down = 0
+        expect(tell(mind, move).status).toBe('running')
+        for (let i = 0; i < LASTS[name] * 60; i++) {
+          mind.tick()
+          // Whoever comes near an edge is looked at in every tick.
+          if (i % 4 && Math.max(across, down) < 0.95) continue
+          // At the aspect of the frame both axes just fit. Wider or taller windows can only add room.
+          const now = fills(mind)(frame)
+          across = Math.max(across, now.across)
+          down = Math.max(down, now.down)
+        }
+        expect(across, at).toBeLessThanOrEqual(1)
+        expect(down, at).toBeLessThanOrEqual(1)
+        expect(frame.tall * person.height).toBeLessThan(2.7)
+        widest.set(frame.wide, Math.max(widest.get(frame.wide) ?? 0, across))
       }
-      expect(across, at).toBeLessThanOrEqual(1)
-      expect(down, at).toBeLessThanOrEqual(1)
-      expect(frame.tall * person.height).toBeLessThan(2.7)
-      widest.set(frame.wide, Math.max(widest.get(frame.wide) ?? 0, across))
-    }
-    // Where the width decides, a picture much wider than anything done in it makes the person tiny.
-    for (const [wide, across] of widest) {
-      expect(across, `${who}, ${wide} wide`).toBeGreaterThan(0.7)
-      most = Math.max(most, across)
-    }
+      // Where the width decides, a picture much wider than anything done in it makes the person tiny.
+      for (const [wide, across] of widest) {
+        expect(across, `${who}, ${wide} wide`).toBeGreaterThan(0.7)
+        most = Math.max(most, across)
+      }
+    })
   }
-  expect(most).toBeGreaterThan(0.85)
+  test('is filled by whoever needs the most', () => expect(most).toBeGreaterThan(0.85))
 })
 
 /** The drawing area beside the controls of a 760 x 900 window, where the width decides, and a wide one, where the height does. */

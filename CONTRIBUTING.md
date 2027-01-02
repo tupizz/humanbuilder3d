@@ -73,7 +73,7 @@ GitHub runs it too, on one phone screen with WebGL 2.
 - `site` is the website: start page, documentation, examples and the page around the demo.
 - `docs/api.md` and `docs/parameters.md` are written from the code by `node tools/library/reference.ts`.
 
-[docs/contract.md](docs/contract.md) says how the parts fit together, and [docs/releasing.md](docs/releasing.md) how a version gets to npm.
+[docs/releasing.md](docs/releasing.md) says how a version gets to npm.
 
 ## What cannot go in
 

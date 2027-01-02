@@ -22,6 +22,8 @@ Se você usa TypeScript, rode também `npm install -D @types/three@0.188`.
 
 O guia [Comece em cinco minutos](../guide/pt/start.md) vai de uma pasta vazia até uma pessoa que anda.
 
+A página [Export a character](../export.md), em inglês, mostra como salvar um GLB e usar as listas de ossos no Blender, no Godot, no Unity e no Unreal.
+
 ## Vite
 
 Em desenvolvimento, não há nada para configurar.
