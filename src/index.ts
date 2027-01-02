@@ -4,5 +4,7 @@ export { characterSchema, clothesOf, createCharacter, fromLink, personOf, readCh
 export type { Character, CharacterClothes, CharacterHair, CharacterMood, CharacterMove, CharacterOptions, CharacterPerson, Garment } from './character/character.ts'
 export { CharacterError, type Problem } from './character/check.ts'
 export { toQuery, fromQuery } from './person/url.ts'
+export type { Version } from './character/shape.ts'
+export type { FaceTrait, HairTrait, SideTrait, Traits } from './person/traits.ts'
 export type { Origins, Person, Proportions, Range, Skin } from './person/person.ts'
 export type { Action, Actions, Doing, Flight, Held, Job, Load, Spot, Target, Vec3 } from './human/act.ts'
