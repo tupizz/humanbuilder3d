@@ -23,9 +23,9 @@ const COLOURS: Record<string, PersonPatch> = {
 }
 
 describe('skin under hair', () => {
-  for (const [name, patch] of Object.entries(COLOURS)) it(`is never lighter than the hair or the bare skin: ${name}`, () => {
+  for (const [name, patch] of Object.entries(COLOURS)) for (const [sex, { head, body }] of heads.entries()) it(`is never lighter than the hair or the bare skin: ${name}, ${sex ? 'man' : 'woman'}`, () => {
     const worst: string[] = []
-    for (const style of STYLE_NAMES) for (const [sex, { head, body }] of heads.entries()) {
+    for (const style of STYLE_NAMES) {
       const person = createPerson(sex ? 4 : 9, { ...patch, sex, hair: { ...patch.hair, style } }), spec = hairSpec(person), n = head.positions.length / 3
       const paint = { color: Float32Array.from({ length: n * 3 }, (_, i) => SKINS[Math.floor(i / 3) % 3][i % 3]), stubble: new Float32Array(n), cavity: new Float32Array(n), oil: new Float32Array(n) }
       paintRoots(paint, head, person, undefined, buildHair(person, head, body).strands.head)
@@ -35,7 +35,7 @@ describe('skin under hair', () => {
         const c = Array.from(paint.color.subarray(i * 3, i * 3 + 3)) as Rgb
         over = Math.max(over, Math.max(...c) / LIGHTEST, toneOf(c) / Math.max(hair, toneOf(SKINS[i % 3])))
       }
-      if (over > 1.001) worst.push(`${style} ${sex ? 'man' : 'woman'} ${over.toFixed(2)}`)
+      if (over > 1.001) worst.push(`${style} ${over.toFixed(2)}`)
     }
     expect(worst).toEqual([])
   }, 240000)

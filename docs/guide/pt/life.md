@@ -16,7 +16,8 @@ Duas pessoas com a mesma seed têm o mesmo ritmo, então dê uma seed a cada uma
 Logo depois que elas aparecem, as pálpebras ficam abertas: o worker calcula como elas se fecham quando todos que estavam na fila já foram criados.
 Quem foi criado antes, com [`prepare`](many.md), pisca desde o começo.
 
-As pessoas ainda não falam nem gesticulam.
+Elas não gesticulam sozinhas: peça [um aceno, um gesto de apontar ou uma conversa](movement.md#acenar-apontar-e-conversar) com `do`.
+Não há fala: nem som, nem lábios que acompanhem um som.
 
 ## Mostrar o que sente
 

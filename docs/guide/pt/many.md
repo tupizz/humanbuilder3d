@@ -218,7 +218,7 @@ Em uma cena que nunca foi desenhada, todos são calculados a cada passo.
 
 ## Uma multidão
 
-`Crowd` desenha uma rua cheia em duas chamadas de desenho, sejam vinte pessoas ou mil.
+`Crowd` desenha uma rua cheia em duas chamadas de desenho, sejam vinte pessoas ou mil, e em mais duas para uma luz com sombras.
 Elas são mais simples que as pessoas de `People`.
 São 24 pessoas diferentes, adultas, de camiseta e calça comprida, que ficam paradas, começam a andar, andam e param, e o rosto delas não se mexe.
 A aparência é boa até cerca de 140 pontos de altura na tela.

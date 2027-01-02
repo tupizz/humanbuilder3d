@@ -89,7 +89,7 @@ export const readCharacter = (source: string | object): Character => (typeof sou
 export const writeCharacter = (character: Character): string => `${JSON.stringify(checked(character), null, 2)}\n`
 
 /**
- * A whole character as the text of a web address, about 500 letters.
+ * A whole character as the text of a web address, about 350 letters.
  * @example const address = `https://example.com/play?${toLink(createCharacter({ person: { seed: 7 } }))}`
  */
 export const toLink = (character: Character): string => linkOf(checked(character))
