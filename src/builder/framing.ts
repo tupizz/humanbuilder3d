@@ -1,6 +1,8 @@
 import type { MoveName } from '../character/lists.ts'
 import type { CharacterMove } from '../character/character.ts'
+import { traits } from '../motion/traits.ts'
 import type { Person } from '../person/person.ts'
+import { targets } from '../person/targets.ts'
 
 /** Full-length portraits, in multiples of stature: where the middle is from where somebody stands, and the least that is seen. */
 const standing = { x: 0, y: 0.535, z: 0, tall: 1.24, wide: 0.62 }
@@ -51,21 +53,31 @@ function together(a: Frame, b: Frame): Frame {
 
 const equal = (a: Frame, b: Frame) => a.x === b.x && a.y === b.y && a.z === b.z && a.wide === b.wide && a.tall === b.tall
 
+/**
+ * The speed at which a move no longer needs the room of the one before it. Up to 2.5 m/s every run has the same picture, and the slowest sways above the speed it was asked for.
+ * Whoever is not told how fast to run does it at their own pace, which is above 3 m/s for the tall and the strong.
+ */
+const settles = (move: CharacterMove | undefined, person: Person) =>
+  0.15 + (move?.name === 'run' ? Math.max(2.5, move.speed ?? traits(person, targets(person)).running) : 2.5)
+
 /** Keep the current picture as the starting point even if a slider or another tap interrupts a move. */
 export function framing(move: CharacterMove | undefined, person: Person) {
   let current = reach(move, person), start = current, end = current, elapsed = 0
-  let outgoing: Frame | undefined, remaining = 0
+  let outgoing: Frame | undefined, remaining = 0, calm = 0
   function aim(next: Frame) {
     if (equal(end, next)) return
     start = current
     end = next
     elapsed = 0
   }
+  function plan() {
+    const wanted = reach(move, person)
+    calm = settles(move, person)
+    aim(outgoing ? together(outgoing, wanted) : wanted)
+  }
   function advance(seconds: number, speed: number, width: number, height: number, reduced: boolean) {
     if (outgoing && (remaining -= seconds) <= 0) {
-      // The slowest run sways above the speed it was asked for, and up to 2.5 m/s all of them need the same room.
-      const pace = move?.name === 'run' ? Math.max(2.5, move.speed ?? 3) : 2.5
-      if (speed <= pace + 0.15) {
+      if (speed <= calm) {
         outgoing = undefined
         aim(reach(move, person))
       }
@@ -106,13 +118,11 @@ export function framing(move: CharacterMove | undefined, person: Person) {
       }
       move = next
       person = who
-      const wanted = reach(move, person)
-      aim(outgoing ? together(outgoing, wanted) : wanted)
+      plan()
     },
     resize(who: Person) {
       person = who
-      const wanted = reach(move, person)
-      aim(outgoing ? together(outgoing, wanted) : wanted)
+      plan()
     },
     /** Slow pictures take the same path as sixty in a second, so the camera meets a rising hand at the same moment on every device. */
     step(seconds: number, speed: number, width: number, height: number, reduced: boolean) {

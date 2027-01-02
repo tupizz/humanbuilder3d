@@ -23,9 +23,9 @@ const tan = Math.tan(LENS.person * Math.PI / 360), cos = 1 / Math.hypot(1, RISE)
 const LONGEST = { arms: 2.5, hands: 2.5, shoulders: 1.5, legs: 2.5, feet: 2.5 }, USUAL = { arms: 0, hands: 0, shoulders: 0, legs: 0, feet: 0 }
 const SHORTEST = { arms: -2.5, hands: -2.5, shoulders: -1.5, legs: -2.5, feet: -2.5 }
 
-/** `heavy` goes from the least to the most this person can weigh. */
-function body(options: PersonOptions, heavy: number) {
-  const [least, most] = weightLimits(createPerson(options)), person = createPerson({ ...options, weight: least + (most - least) * heavy })
+/** `heavy` goes from the least to the most this person can weigh. Left out, the options say what they weigh. */
+function body(options: PersonOptions, heavy?: number) {
+  const [least, most] = weightLimits(createPerson(options)), person = createPerson(heavy === undefined ? options : { ...options, weight: least + (most - least) * heavy })
   const asked = targets(person), shape = solve(person, asked), measures = measure(person, asked, shape), rest = [...measures.rest!]
   const { positions, skinIndex, skinWeight } = learnedSkin(data, shape), points = new Float32Array(positions.length)
   return {
@@ -106,11 +106,13 @@ const passes: [from: CharacterMove | undefined, to: CharacterMove | undefined][]
   [SPRINT, undefined], [BRISK, undefined], [{ name: 'wave' }, undefined], [SPRINT, { name: 'walk' }], [SPRINT, { name: 'run', speed: 0.2 }],
   [undefined, { name: 'wave' }], [{ name: 'crouch' }, { name: 'wave', width: 0 }],
 ]
-for (const [who, { person, stands, fills }] of [
-  ['anybody', anybody],
-  ['somebody short and heavy', body({ seed: 7, sex: 0, height: 1.4 }, 0.8)],
-  ['somebody tall with long limbs', long],
-] as const) test.each(passes)('keeps ' + who + ' whole from %j to %j, and comes to rest', (from, to) => {
+for (const [who, { person, stands, fills }, changes] of [
+  ['anybody', anybody, passes],
+  ['somebody short and heavy', body({ seed: 7, sex: 0, height: 1.4 }, 0.8), passes],
+  ['somebody tall with long limbs', long, passes],
+  // who runs faster than 3 m/s when nobody says how fast, as after undoing a sprint
+  ['somebody tall and strong', body({ seed: 7, sex: 1, age: 25, height: 2, muscle: 24, fat: 0.1 }), [[SPRINT, { name: 'run' }]] as typeof passes],
+] as const) test.each(changes)('keeps ' + who + ' whole from %j to %j, and comes to rest', (from, to) => {
   // A sprint takes ten seconds or more to reach its speed, and more than six to slow down to a jog.
   const sprint = from === SPRINT
   // The foot on which a move ends decides how far the arms go for balance.
