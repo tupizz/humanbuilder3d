@@ -37,7 +37,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 clamp(16px, 2.6vw, 40px); background: var(--ground); font-size: 16px; }
 .bar a { text-decoration: none; }
-.name { font-weight: 650; letter-spacing: -0.01em; }
+.name { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; letter-spacing: -0.01em; }
 .bar nav { display: flex; align-items: center; margin-right: -10px; }
 .bar nav > * { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0 clamp(8px, 1.2vw, 14px); color: var(--soft); background: none; border: 0; }
 .bar nav > :hover, .bar nav > [aria-current] { color: var(--ink); }
@@ -47,6 +47,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .bar nav { display: contents; }
   .bar nav > * { position: relative; min-width: 0; padding: 0; }
   .bar nav > *::before { content: ''; position: absolute; inset: 0 -8px; }
+  /* two letters, so the finger has the room up to the edge of the screen too */
+  .bar nav > .tongue::before { right: -16px; }
 }
 @media (max-width: 350px) { .bar { font-size: 14px; } }
 
