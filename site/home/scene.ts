@@ -9,22 +9,12 @@ import { createGaze } from './gaze.ts'
 import { moveByKeys } from './keys.ts'
 import { steady, type Part } from './making.ts'
 import { nameOf } from './name.ts'
+import { FRAME, portrait } from './portrait.ts'
 import { createStretch } from './stretch.ts'
 
 type Progress = (step: { part: Part; share: number }) => void
-/**
- * How somebody is framed on the first screen: how much of them the picture shows from top to bottom, how far down it their crown is, both as shares, from which side they are seen, and how many meters before their feet the middle of them is: arms hang before the body, so whoever is seen from the side would stand beside the middle of the picture.
- * site/media.ts draws the pictures of the cast through the same window, a little larger on all sides, as `.figure` in home.css says.
- */
-export const FRAME = { shows: 0.8, crown: 0.14, side: 20, middle: 0.06 }
 /** What the pictures of the cast show of that window: from this share of it above its top, and this many times its height. */
 export const PICTURE = { above: 0.035, tall: 1.5 }
-/** How wide somebody is from hand to hand, for the root of their weight in kilos over their height in meters: measured on the eight of the cast, 0.079 to 0.089. And the pixels that a narrow screen keeps free on both sides. */
-const BROAD = { each: 0.085, free: 26 }
-/** A full step seen from the side, in body heights, including the distance to the aim in front of the feet. */
-const STRIDE = 0.82
-/** Below the first screen: meters that stand between the bar and the feet, so that a tall person is seen to be taller, and the pixels kept free above and below. */
-const WHOLE = { meters: 2.04, above: 60, below: 34 }
 
 /** Milliseconds in which the picture has gone most of the way after somebody who shifts their weight. */
 const AFTER = 250
@@ -76,45 +66,35 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
   people.hold(human)
 
   // ---- the camera
-  /** The height of whoever the first screen is framed for. */
-  let base = person.height, broad = 0, seen = '', stride = 0, remaining = 0
+  const girth = (who: typeof person) => Math.sqrt(weigh(who) / who.height)
+  /** Whoever the first screen is framed for. */
+  let figure = { height: 0, girth: 0 }, seen = '', stride = 0, remaining = 0
   /** How much broader than in their picture whoever is asked for shall be, for their height. */
   let stout = 1
-  const girth = (who: typeof person) => Math.sqrt(weigh(who) / who.height)
   const measure = () => {
-    base = person.height
-    broad = BROAD.each * girth(person)
+    figure = { height: person.height, girth: girth(person) }
     const usual = personOf(star.character)
-    stout = Math.sqrt((girth(person) / base) / (girth(usual) / usual.height))
+    stout = Math.sqrt((figure.girth / figure.height) / (girth(usual) / usual.height))
   }
   measure()
   const root = document.documentElement, panel = hero.querySelector<HTMLElement>('.panel')!, picture = hero.querySelector<HTMLElement>('.figure')!
   /** From the first screen to the whole person, as far as the page has been scrolled. */
   const frame = (stepping = false) => {
-    const { clientWidth: wide, clientHeight: tall } = canvas, gone = Math.max(0, -hero.getBoundingClientRect().top), covered = panel.offsetHeight, now = [wide, tall, covered, gone, base, broad, stout].join()
+    const { clientWidth: wide, clientHeight: tall } = canvas, gone = Math.max(0, -hero.getBoundingClientRect().top), covered = panel.offsetHeight, now = [wide, tall, covered, gone, figure.height, figure.girth, stout].join()
     const same = now === seen
     if (!tall || (same && !stepping)) return
     seen = now
     const way = calm.matches ? Number(gone > covered / 2) : Math.min(1, gone / (covered + innerHeight * 0.2)), share = way * way * (3 - 2 * way)
     // the buttons over the legs make room for the whole person, and the panel has the first of them
     root.classList.toggle('low', way > 0.15)
-    const { above, below } = WHOLE
-    /** pixels of a meter, and how far down the picture the floor is */
-    const most = tall / (FRAME.shows * base), near = Math.min(most, (wide - 2 * BROAD.free) / broad), far = Math.max(1, tall - covered - below - above) / WHOLE.meters
-    const usual = near * (far / near) ** share
-    // Keep the crown under the title while the hands and feet make room for a step.
-    const fit = (scale: number) => stride ? scale * Math.min(1, wide / (STRIDE * base * scale)) ** stride : scale
-    const pixels = fit(usual), floor = (FRAME.crown * tall + base * fit(near)) * (1 - share) + (tall - covered - below) * share
-    const at = [0, (floor - tall / 2) / pixels, FRAME.middle] as const
-    const width = pixels < usual ? wide / pixels : undefined
-    if (same) studio.follow(at, tall / usual, width, stride > 0 && stride < 1)
+    const { at, shows, width, crown, size } = portrait({ wide, tall, covered }, figure, share, stride)
+    if (same) studio.follow(at, shows, width, stride > 0 && stride < 1)
     else {
-      studio.look(at, tall / usual, FRAME.side, width)
+      studio.look(at, shows, FRAME.side, width)
       framed()
     }
     // the picture that stands in for somebody who is on their way goes along, and answers the finger as well as a picture can
-    const size = pixels / most, crown = floor - base * pixels
-    picture.style.transform = share || near < most || stout !== 1 ? `translate(-50%, ${crown + PICTURE.above * tall - (FRAME.crown + PICTURE.above) * tall * size}px) scale(${size * stout}, ${size})` : ''
+    picture.style.transform = share || size !== 1 || stout !== 1 ? `translate(-50%, ${crown + PICTURE.above * tall - (FRAME.crown + PICTURE.above) * tall * size}px) scale(${size * stout}, ${size})` : ''
   }
 
   /** Who is on the screen, and what the scene was last told that they do. */
