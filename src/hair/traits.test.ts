@@ -32,6 +32,21 @@ function height(one: ReturnType<typeof grow>, region: 'top' | 'sides' | 'back') 
   }
   return mean([...cells.values()])
 }
+/** % of the top of the head where a lock stands more than 2.5 mm out of those around it, looked at from the middle of the head in cells of 4 degrees */
+function stepsOnTop(one: ReturnType<typeof grow>) {
+  const scalp = scalpOf(placesOf(one.body.head!), one.hair.spec, one.person.seed), cells = new Map<string, number>(), cell = (4 * Math.PI) / 180
+  for (const { points: P } of locks(one.hair.strands.head)) for (let i = 3; i + 3 < P.length; i += 3) for (const t of [0, 0.25, 0.5, 0.75]) {
+    const [x, y, z] = scalp.local([0, 1, 2].map((k) => P[i + k] + (P[i + 3 + k] - P[i + k]) * t) as [number, number, number]).map((v, k) => v - [0, 25, -10][k]), far = Math.hypot(x, y, z), down = Math.acos(y / far), flat = Math.hypot(x, z)
+    if (down > 1.05) continue
+    const key = `${Math.round((down * x) / flat / cell)},${Math.round((down * z) / flat / cell)}`
+    cells.set(key, Math.max(cells.get(key) ?? 0, far))
+  }
+  const out = [...cells].flatMap(([key, far]) => {
+    const [a, b] = key.split(',').map(Number), near = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => (i || j ? [cells.get(`${a + i},${b + j}`) ?? []].flat() : [])))
+    return near.length === 8 ? [far - near.sort((p, q) => p - q)[4]] : []
+  })
+  return (100 * out.filter((v) => v > 2.5).length) / out.length
+}
 /** how often a lock turns from one side to the other in ten centimetres of its way, and how far it goes aside, mm */
 function waves(strands: Strand[]) {
   const turns: number[] = [], wide: number[] = []
@@ -95,6 +110,10 @@ describe('which of the two ways hair is drawn in', () => {
 
 describe('one trait at a time', () => {
   const regions = ['top', 'sides', 'back'] as const
+  for (const [name, seed, patch] of [['bob', 8240, CUTS[0][2]], ['long straight', 31, { sex: 0, age: 30, hair: { style: 'long', type: 'straight' } }]] as [string, number, PersonPatch][]) it(`${name}: volume on top raises it as one piece, and no lock stands out of its neighbours like a step`, () => {
+    const at = (volumeTop: number) => stepsOnTop(grow(person(seed, patch, { hair: { volumeTop, part: 0.5, draw: 2 } })))
+    expect(at(1) - at(0)).toBeLessThan(3)
+  }, 60_000)
   for (const name of ['bob', 'curly', 'afro']) for (const region of regions) it(`${name}: volume of the ${region} stays there`, () => {
     const key = ({ top: 'volumeTop', sides: 'volumeSides', back: 'volumeBack' } as const)[region], [less, more] = [-1, 1].map((v) => made(name, { hair: { [key]: v } }))
     expect(height(more, region) - height(less, region)).toBeGreaterThan(3)

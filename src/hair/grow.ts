@@ -321,7 +321,49 @@ function firstWhites(g: Growth, strands: Strand[]): Strand[] {
   return [...strands, ...added]
 }
 
-export const growHead = (g: Growth): Strand[] => { const grown = { ...g, tufts: tuftsOf(g) }; return firstWhites(grown, growAll(grown)) }
+/** Radians between the places of the layer that `settle` looks at, about 8 mm of the head. */
+const PLACE = 0.075
+/**
+ * Every lock climbs by itself to the volume on top, and the higher they go the more those side by side differ: they stand out of each other like steps.
+ * So they are brought towards the layer they form together. Only points move: which locks there are, and all that was drawn for them, stays.
+ */
+function settle({ spec, scalp, field }: Growth, strands: Strand[]): Strand[] {
+  const much = spec.steady && spec.way === 'parted' && spec.curl !== 'curly' && closes(spec) ? spec.own.volumeTop : 0
+  if (much <= 0) return strands
+  const size = 64, sum = new Float64Array(size * size), weight = new Float64Array(size * size), middle: V3 = [0, 25, -10], softly = 3
+  /** how far out a point is from the middle of the head, mm, and its place on a map that keeps distances from the top */
+  const seen = (q: V3) => { const [x, y, z] = sub(q, middle), far = Math.hypot(x, y, z), turn = Math.acos(y / far) / PLACE / (Math.hypot(x, z) || 1); return { far, u: size / 2 + x * turn, v: size / 2 + z * turn } }
+  const around = (u: number, v: number, visit: (at: number, share: number) => void) => {
+    const i = Math.floor(u - 0.5), j = Math.floor(v - 0.5)
+    // Three places wide and smooth, so that nothing jumps when a slider moves a lock from one to the next.
+    for (let b = j; b < j + 3; b++) for (let a = i; a < i + 3; a++) if (a >= 0 && b >= 0 && a < size && b < size) visit(a + size * b, soft(u - a) * soft(v - b))
+  }
+  const points = (s: Strand) => Array.from({ length: s.points.length / 3 }, (_, i) => scalp.local([s.points[i * 3], s.points[i * 3 + 1], s.points[i * 3 + 2]]))
+  const high = strands.flatMap((s) => { const at = points(s); return at.some((q) => q[1] > 45) ? [{ s, at }] : [] })
+  for (const { s, at } of high) if (s.column < Column.hair) for (let i = 1; i < at.length; i++) for (const t of [0.25, 0.5, 0.75, 1]) {
+    const q = lerpTo(at[i - 1], at[i], t)
+    if (q[1] < 35) continue
+    // What lies on top counts most: it is the layer that one sees.
+    const { far, u, v } = seen(q), counts = Math.exp((far - 100) / softly)
+    around(u, v, (k, share) => { sum[k] += share * counts * far; weight[k] += share * counts })
+  }
+  for (const { s, at } of high) at.forEach((q, i) => {
+    // The roots, and what lies on the skin and covers it, stay where they are.
+    const p = s.points.slice(i * 3, i * 3 + 3) as V3, hold = !i || q[1] < 45 ? 0 : 0.75 * Math.min(1, 2 * much) * smoothstep(45, 75, q[1]) * smoothstep(0.002, 0.006, field.distance(...p))
+    if (!hold) return
+    const { far, u, v } = seen(q)
+    let total = 0, counts = 0
+    around(u, v, (k, share) => { total += share * sum[k]; counts += share * weight[k] })
+    if (!counts) return
+    // What lies just under the layer comes up to it, and all of it a little further out, or the hair would lose the volume that it is given.
+    const over = far - total / counts - 2.4, down = scale(sub(q, middle), (-over * smoothstep(-10, 0, over) * hold * 0.001) / far)
+    for (let k = 0; k < 3; k++) s.points[i * 3 + k] = p[k] + down[k]
+  })
+  return strands
+}
+const soft = (d: number) => (Math.abs(d) < 0.5 ? 0.75 - d * d : Math.max(0, 1.5 - Math.abs(d)) ** 2 / 2)
+
+export const growHead = (g: Growth): Strand[] => { const grown = { ...g, tufts: tuftsOf(g) }; return firstWhites(grown, settle(grown, growAll(grown))) }
 
 function growAll(g: Growth): Strand[] {
   const { spec } = g
