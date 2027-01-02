@@ -37,6 +37,18 @@ describe('the public pages', () => {
     expect(wrong).toEqual([])
   })
 
+  it('hand out the person that is on the page, from an address of any age', async () => {
+    const { createPerson, fromQuery, toQuery } = await import(join(pack, JSON.parse(readFileSync(join(pack, 'package.json'), 'utf8')).exports['.'].import ?? '')) as typeof import('../../src/index.ts')
+    /** what the line that adds the person asks for, run with the package */
+    const given = (text: string) => { const asked = text.match(/people\.add\(([\s\S]*)\)\n$/)![1], who = new Function('fromQuery', `return ${asked}`)(fromQuery); return who.face ? who : createPerson(who) }
+    const now = createPerson({ seed: 7 })
+    for (const address of ['s=7', 's=7&age=61', 's=12&sex=0&h=1.62', 'gen=2&s=7', toQuery(now), toQuery(createPerson({ seed: 7, age: 61 })), toQuery({ ...now, traits: undefined })]) {
+      const shown = fromQuery(address)
+      expect(given(handOut(shown)), address).toEqual(shown)
+    }
+    expect(given(handOut(now, { seed: 7 }))).toEqual(now)
+  })
+
   it('show no code in a language that nobody checks', () => {
     // the tests of examples and snippets in tools/library/try compile and run the tsx
     expect(all.filter((s) => !['ts', 'tsx', 'sh', 'js', 'json', 'html', 'css', 'text'].includes(s.lang)).map((s) => `${s.page}:${s.line} ${s.lang}`)).toEqual([])
