@@ -182,7 +182,8 @@ Hanging locks use a two-sided material so they stay visible from underneath.
 Keep the top of the head single-sided to avoid a dark outline.
 Duplicating the triangles with reversed winding can turn even white hair black in Blender Cycles.
 A second UV set places a normal map along the hems.
-On the close and medium meshes, cloth folds look softer than on the page, especially where the trousers meet the shoes.
+On the close and medium meshes, cloth folds look softer than on the page, and the fold where the trousers meet the shoes almost disappears.
+Small in the picture, striped and checked clothes look a little darker and flatter than on the page.
 The smaller meshes simplify the teeth, gums and tongue.
 For a distant character with closed lips and no editable shapes, the exporter leaves out the inside of the mouth and the lashes.
 The exported material uses ordinary metallic-roughness shading.
