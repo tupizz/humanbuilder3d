@@ -206,6 +206,30 @@ test.each([[1.3, 2.5], [2.5, 2.9], [2.9, 2.5]])('a picture of a whole person tha
   expect([stage.camera.fov, ...shadow()]).toEqual(before)
 })
 
+test('a picture is never drawn in the size that the page had before it', async () => {
+  const page = canvas()
+  let told = () => {}
+  const observer = globalThis.ResizeObserver
+  globalThis.ResizeObserver = class { constructor(then: () => void) { told = then } observe() {} disconnect() {} } as never
+  stage.dispose()
+  stage = await createStage(page)
+  globalThis.ResizeObserver = observer
+  const { renderer, camera } = stage, drawn: number[][] = [], draw = renderer.render, size = renderer.setSize
+  let sizes = 0
+  renderer.render = function (...of) { if (of[1] === camera) drawn.push([page.width, page.height, camera.aspect]); return draw.apply(this, of) }
+  renderer.setSize = function (...of) { sizes++; return size.apply(this, of) }
+  pictures(2)
+  // a browser resizes the page, draws, and tells the observer last: to size the canvas again would wipe the picture out
+  Object.assign(page, { clientWidth: 390, clientHeight: 417 })
+  pictures()
+  told()
+  pictures()
+  Object.assign(page, { clientWidth: 0, clientHeight: 0 })
+  pictures()
+  expect(drawn).toEqual([[800, 600, 800 / 600], [800, 600, 800 / 600], [390, 417, 390 / 417], [390, 417, 390 / 417], [390, 417, 390 / 417]])
+  expect(sizes).toBe(1)
+})
+
 test.each([3.8, 4.2])('ten people %d m from the middle, where the floor ends, leave the one in the middle their shades', (front) => {
   const middle = somebody()
   stage.scene.add(middle.group, ...Array.from({ length: 10 }, (_, i) => somebody((i - 4.5) * 0.35, front).group))

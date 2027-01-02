@@ -496,9 +496,12 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     place()
   }
 
+  let across = 0, down = 0
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
+    across = w
+    down = h
     const was = fit()
     renderer.setSize(w, h, false)
     camera.aspect = w / h
@@ -511,7 +514,10 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   }
   camera.position.set(0, 0.9, 8)
   controls.target.copy(goal)
-  const watch = new ResizeObserver(resize)
+  /** The observer speaks after the picture is drawn. Asking before it leaves no picture of the old size for the page to stretch. */
+  const sized = () => { if (canvas.clientWidth !== across || canvas.clientHeight !== down) resize() }
+  // for a page that draws in a loop of its own
+  const watch = new ResizeObserver(sized)
   watch.observe(canvas)
   resize()
   frame(20)
@@ -523,6 +529,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   let frames = 0
   renderer.setAnimationLoop((now) => {
     const start = performance.now()
+    sized()
     timer.update(now)
     const passed = THREE.MathUtils.clamp(timer.getDelta(), 0, 1 / 20)
     const delta = frozen ? 0 : passed
