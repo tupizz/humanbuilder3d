@@ -169,3 +169,22 @@ describe('a brow that several controls pull down', () => {
     expect(person.traits!.face).toMatchObject(three)
   })
 })
+
+describe('who is asked for again and again while a weight or an age goes up', () => {
+  // Each step is only about the face, and the exact one comes when the finger rests: if they were far apart, it would jump then.
+  for (const key of ['fat', 'age'] as const) it(`goes through nearly the same faces: ${key}`, () => {
+    const steps = key === 'fat' ? [0.2, 0.21, 0.22, 0.23, 0.24] : [44, 45, 46, 47, 48], who = (v: number) => like(12, { sex: 1, age: 45, [key]: v }, { face: { brows: -2, browArch: -1, cheeks: 2, chin: 1 } }), other = prepareBase(base.tables)
+    for (const v of steps) {
+      const [exact, near] = [poser(base, who(v))(), poser(other, who(v), { about: true })()], P = exact.head.positions, Q = near.head.positions
+      const far = Array.from({ length: P.length / 3 }, (_, i) => 1000 * Math.hypot(P[i * 3] - Q[i * 3], P[i * 3 + 1] - Q[i * 3 + 1], P[i * 3 + 2] - Q[i * 3 + 2])).sort((a, b) => a - b)
+      expect(far[Math.floor(0.98 * far.length)], `${v}`).toBeLessThan(0.1)
+      expect(far.at(-1), `${v}`).toBeLessThan(3)
+    }
+  }, 60_000)
+  it('and who was only made about is made exactly when that is asked for', () => {
+    const other = prepareBase(base.tables), [a, b] = [0.2, 0.24].map((fat) => like(12, { sex: 1, age: 45, fat }, { face: { cheeks: 2 } }))
+    poser(other, a)
+    poser(other, b, { about: true })
+    expect(poser(other, b)().head.positions).toEqual(poser(base, b)().head.positions)
+  }, 60_000)
+})

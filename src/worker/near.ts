@@ -195,7 +195,7 @@ function listening(positions: Float32Array, skin: Float32Array, points: number[]
  * The ends may have been made for the same person at another height or age, and then clothes lie a few millimetres from where they should.
  */
 export function nearby(data: SkinData, base: Base, plan: NeckPlan, { skin, points, hair, clothes }: Held, person: Person, ends?: Ends, sure = ends ? 1 : 0): Near {
-  const shape = shapeWhole(data, base, plan, person), near: Near = { shape, hair: {} }, bare = skinOf(shape)
+  const shape = shapeWhole(data, base, plan, person, { about: true }), near: Near = { shape, hair: {} }, bare = skinOf(shape)
   if (clothes) Object.assign(near, guessed(clothes, ends, sure, person, bare))
   const now = near.clothes ? joined(bare, near.clothes.subarray(0, skin.length - bare.length)) : bare, moved = new Float32Array(points.length * 3)
   points.forEach((v, p) => { for (let k = 0; k < 3; k++) moved[p * 3 + k] = now[v * 3 + k] - skin[v * 3 + k] })

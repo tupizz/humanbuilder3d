@@ -144,15 +144,17 @@ const UNDER = 0.0012, LINED = 0.001
 /** Finds which of these points is nearest to a place, the first of them where two are as near; -1 when there are none. */
 function finder(positions: Float32Array, points: number[]): (x: number, y: number, z: number) => number {
   // from one side of the face to the other: the search goes out from the place both ways, and ends where the way across alone is longer than to the best so far
-  const order = Uint32Array.from(points).sort((a, b) => positions[a * 3] - positions[b * 3]), at = Float64Array.from([...order].flatMap((i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]])), count = order.length
+  const order = Uint32Array.from(points).sort((a, b) => positions[a * 3] - positions[b * 3]), at = Float64Array.from({ length: order.length * 3 }, (_, n) => positions[order[Math.trunc(n / 3)] * 3 + (n % 3)]), count = order.length
+  // Who asks goes along a surface, so the last answer is near the next one, and little is left to look through.
+  let last = -1
   return (x, y, z) => {
-    let low = 0, high = count, best = Infinity, found = -1
+    let low = 0, high = count, best = last < 0 ? Infinity : (at[last * 3] - x) ** 2 + (at[last * 3 + 1] - y) ** 2 + (at[last * 3 + 2] - z) ** 2, found = last < 0 ? -1 : order[last]
     while (low < high) { const mid = (low + high) >> 1; if (at[mid * 3] < x) low = mid + 1; else high = mid }
     for (const way of [-1, 1]) for (let i = way < 0 ? low - 1 : low; i >= 0 && i < count; i += way) {
       const across = (at[i * 3] - x) ** 2
       if (across > best) break
       const d = across + (at[i * 3 + 1] - y) ** 2 + (at[i * 3 + 2] - z) ** 2
-      if (d < best || (d === best && order[i] < found)) (best = d), (found = order[i])
+      if (d < best || (d === best && order[i] < found)) (best = d), (found = order[i]), (last = i)
     }
     return found
   }
@@ -349,7 +351,7 @@ function upperLids({ lines: { data, shape } }: Tables, all: Float32Array, eyes: 
 }
 
 /** How far the controls of a face moved each of its points, and the centres of its eyes and the muscles it rested with without them. */
-interface Moved { by: Float32Array; eyes: Float32Array; resting: Expression }
+interface Moved { by: Float32Array; eyes: Float32Array; resting: Expression; /** for who asks many times about one expression: the skin near each eye, once it is known */ near?: number[][] }
 
 /**
  * Lifts a moved lid off the eyeball and off the dome of the cornea, which stands further out where the eye looks.
@@ -357,15 +359,20 @@ interface Moved { by: Float32Array; eyes: Float32Array; resting: Expression }
  */
 function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Float32Array, gaze: V3, much: number, moved?: Moved, first = 0) {
   const by = moved?.by, was = [0, 1, 2].map((k) => (moved ? moved.eyes[first + k] : eye[k]))
-  for (let i = 0; i < skin.length; i++) {
+  const known = moved?.near?.[first / 3], near: number[] = [], count = known?.length ?? skin.length
+  for (let n = 0; n < count; n++) {
+    const i = known ? known[n] : n
     if (zone[i] !== Region.skin && zone[i] !== Region.lid) continue
     const v = skin[i] * 3, x = all[v] - (by ? by[v] : 0) - was[0], y = all[v + 1] - (by ? by[v + 1] : 0) - was[1], z = all[v + 2] - (by ? by[v + 2] : 0) - was[2], deep = Math.hypot(x, y, z)
+    // with room for what is lost in adding and taking away
+    if (!known && moved?.near && z > 0.005 && deep < 0.021) near.push(i)
     if (z < 0.006 || deep > 0.02 || deep < 0.011) continue
     const d: V3 = [all[v] - eye[0], all[v + 1] - eye[1], all[v + 2] - eye[2]], far = by ? Math.hypot(...d) : deep
     const globe = 0.0147 + 0.0021 * smoothstep(0.008, 0.001, Math.sqrt(Math.max(0, far * far - Math.max(0, dot(d, gaze)) ** 2))) + (zone[i] === Region.skin ? 0.0007 : 0.0001)
     const grow = 1 + much * Math.max(0, globe / far - 1)
     for (let k = 0; k < 3; k++) all[v + k] = eye[k] + d[k] * grow
   }
+  if (!known && moved?.near) moved.near[first / 3] = near
 }
 
 export type Expression = Record<string, number>
@@ -388,8 +395,22 @@ export const buildBaseHead = (base: Base, person: Person, expression: Expression
  * One person, ready to be built with any expression; every build has the same vertices in the same order.
  * `before` is the head as years and weight left it, before the rest took any of that back and without what the controls of the face add. `shift` is how far those move each vertex of the skin. Hair and moles find their places there: drawn on the face as it rests,
  * a millimetre at the mouth would draw every one of them anew. Its mouth is not fitted, for nothing grows in there.
+ * `about` is for who is asked for again and again while a weight or an age goes up or down, only at rest: what keeps the creases whole is taken from somebody nearly the same, which costs half as much.
  */
-export function poser(base: Base, person: Person): ((expression?: Expression) => Built) & { before(): Head; shift(): Float32Array | undefined } {
+export function poser(base: Base, person: Person, { about = false } = {}): Poser {
+  const { hair: _, traits, ...face } = person, key = JSON.stringify([face, traits?.face, traits?.sides]), known = latest.get(base)
+  if (known?.key === key && (about || !known.about)) return known.make
+  const make = poserOf(base, person, about)
+  latest.set(base, { key, about, make })
+  return make
+}
+type Poser = ((expression?: Expression) => Built) & { before(): Head; shift(): Float32Array | undefined }
+/** The face that was made last: body, lids and mouth of one person ask for it one after the other, and a control of hair leaves it as it is. */
+const latest = new WeakMap<Base, { key: string; about: boolean; make: Poser }>()
+/** What kept the creases of the last face whole: how much further it moved each point than the controls alone. */
+const mended = new WeakMap<Base, { like: string; by: Float32Array }>()
+
+function poserOf(base: Base, person: Person, about: boolean): Poser {
   const { tables } = base, identity = identityOf(base, person), drawn = new Float32Array(tables.template.data.length)
   add(drawn, tables.template, 0, 1)
   addAll(drawn, tables.identity, Array.from(tables.kept.data, (mode) => identity[mode]))
@@ -411,21 +432,25 @@ export function poser(base: Base, person: Person): ((expression?: Expression) =>
   for (const [name, more] of Object.entries(restOf(own, upperLids(tables, calm, seen, resting)))) resting[name] = (resting[name] ?? 0) + more
   fit(calm, resting)
   let moved: Moved | undefined
-  if (added) {
+  const like = added ? JSON.stringify([person.seed, person.sex, Math.round(person.age / 8), Math.round(person.fat / 0.08), own.traits?.face, own.traits?.sides]) : '', same = mended.get(base)
+  if (added && about && same?.like === like) calm.forEach((v, i) => (calm[i] = v + same.by[i]))
+  else if (added) {
     const by = new Float32Array(calm.length), before = sum(base, still), rests = sum(base, resting, still, before)
     fit(plain, still)
     for (let i = 0; i < by.length; i++) by[i] = calm[i] - plain[i]
     const on = (rests: Float32Array, moves?: Float32Array) => { const all = new Float32Array(plain.length); for (let i = 0; i < all.length; i++) all[i] = plain[i] + rests[i] + (moves ? moves[i] : 0); return all }
     const open = [undefined, ...wornOf(base)].map((moves): Face => ({ before: on(before, moves), rest: on(rests, moves) }))
-    const was = together(still, LIDS.shut), is = together(resting, LIDS.shut), closes = sum(base, was, still, before), shut = on(closes), rest = on(sum(base, is, was, closes)), more = rest.map((v, i) => v - shut[i]), all = new Float32Array(by.length)
+    const was = together(still, LIDS.shut), is = together(resting, LIDS.shut), closes = sum(base, was, still, before), shut = on(closes), rest = on(sum(base, is, was, closes)), leans = rest.map((v, i) => v - shut[i]), all = new Float32Array(by.length)
     lids(base, shut, eyes, was)
+    const going: Moved = { by: all, eyes, resting: still, near: [] }
     const finish = (now: Float32Array) => {
-      for (let i = 0; i < all.length; i++) all[i] = by[i] + more[i]
-      lids(base, now, seen, is, { by: all, eyes, resting: still })
+      for (let i = 0; i < all.length; i++) all[i] = by[i] + leans[i]
+      lids(base, now, seen, is, going)
     }
     keepCreases(base, by, [...open.slice(0, -1), { before: shut, rest, finish }, ...open.slice(-1)])
     moved = { by, eyes, resting: still }
-    calm.forEach((_, i) => (calm[i] = plain[i] + by[i]))
+    const more = calm.map((v, i) => (calm[i] = plain[i] + by[i]) - v)
+    mended.set(base, { like, by: more })
   }
   return Object.assign((expression = {}) => {
     const { head, all } = pose(base, own, calm, seen, resting, expression, moved), { cornea, upper, lower, gums, tongue } = base.surfaces
