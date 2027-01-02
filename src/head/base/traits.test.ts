@@ -96,6 +96,34 @@ describe.each(PEOPLE)('seed %i', (seed, patch) => {
       for (const { upper, lower, step } of base.seal.pairs) expect(1000 * (y(upper) - y(lower) - step[1])).toBeLessThan(0.7)
     }
   })
+  /** mm2 of the triangles that face away from a neighbour and did not in another build: a crease that went over. What is smaller than a hair is wide is no crease. */
+  const folded = (a: Built, b: Built) => {
+    const I = a.head.indices, V = base.surfaces.skin.vertices, first = new Map<number, number>()
+    const way = ({ head: { positions: P } }: Built, t: number) => {
+      const [i, j, l] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], u = [0, 1, 2].map((k) => P[j + k] - P[i + k]), w = [0, 1, 2].map((k) => P[l + k] - P[i + k])
+      return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+    }
+    const size = (n: number[]) => Math.hypot(...n) * 5e5, apart = (m: number[], n: number[]) => m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < 0
+    let area = 0
+    for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) {
+      const [p, q] = [V[I[t + k]], V[I[t + ((k + 1) % 3)]]], key = Math.min(p, q) * 1e6 + Math.max(p, q), s = first.get(key)
+      if (s === undefined) { first.set(key, t); continue }
+      const [m, n] = [way(b, s), way(b, t)], least = Math.min(size(m), size(n))
+      if (least > 0.05 && apart(m, n) && !apart(way(a, s), way(a, t))) area += least
+    }
+    return area
+  }
+  it.each([['at rest', {}], ['that smiles', expressionOf('smile')], ['that speaks', { jaw_drop: 0.35, lip_funneler: 0.4 }], ['with shut eyes', LIDS.shut]] as [string, Expression][])('a face %s has no crease that the controls turned over', (_, move) => {
+    const plain = build(seed, patch, undefined, move)
+    for (const face of [ALL, TURNED]) expect(folded(plain, build(seed, patch, { face, sides }, move))).toBeLessThan(1)
+  })
+  it('the eyes stay as far apart as eyes are', () => {
+    for (const end of ENDS) {
+      const { en } = build(seed, patch, { face: { eyeSpacing: end } }).head.landmarks
+      expect(2000 * Math.abs(en[0])).toBeGreaterThan(22)
+      expect(2000 * Math.abs(en[0])).toBeLessThan(43)
+    }
+  })
   it('one brow and one lid can rest higher, by little, and both go back when the face shuts its eyes', () => {
     const apart = ({ head: { lashes } }: Built) => 1000 * (Math.max(...lashes[0].map((p) => p[1])) - Math.max(...lashes[2].map((p) => p[1])))
     const left = build(seed, patch, { sides: { lids: 1 } }), right = build(seed, patch, { sides: { lids: -1 } })

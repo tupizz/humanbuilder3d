@@ -11,6 +11,17 @@ const OPENS = { upper: 0.3, lower: 0.14 }
 /** Above the middle of the pupil the upper lid rests no higher and no lower, mm: fright and sleep begin there. */
 const RESTS = [2.9, 5.15] as const
 
+/** Metres between the inner corners of the eyes: no control takes them closer together or further apart. Worn, a head is up to a tenth smaller or larger. What the seed draws beyond that stays. */
+const APART = [0.0238, 0.0428] as const
+
+/** The person as their own head lets the controls go: `inner` are the inner corners of both eyes before any control. */
+export function withinReach({ traitEyes }: Tables, person: Person, inner: readonly [V3, V3]): Person {
+  const { traits } = person, asked = traits?.face.eyeSpacing
+  if (!traits || !asked) return person
+  const apart = Math.abs(inner[0][0] - inner[1][0]), one = 2 * traitEyes.data[FACE_TRAITS.indexOf('eyeSpacing') * 6], eyeSpacing = clamp(asked, Math.min(0, (APART[0] - apart) / one), Math.max(0, (APART[1] - apart) / one))
+  return eyeSpacing === asked ? person : { ...person, traits: { ...traits, face: { ...traits.face, eyeSpacing } } }
+}
+
 /** Moves every point of the head, in the order of the tables, and the middle of both eyeballs. Says whether there was anything to move. */
 export function addTraits({ traitStart, traitAt, traitBy, traitEyes }: Tables, person: Person, all: Float32Array, eyes?: Float32Array): boolean {
   const face = faceTraits(person)
