@@ -35,4 +35,4 @@ O [guia do WebGPURenderer](https://threejs.org/manual/#en/webgpurenderer) do thr
 Então esta versão ainda não é para o seu projeto, a não ser para pessoas distantes.
 `humanbuilder3d/crowd/lists` entrega uma multidão em listas que uma página WebGL 2 transforma em texturas, com a parte do shader que as lê: veja [Drawing it](../crowd.md#drawing-it), em inglês.
 
-Uma pessoa como arquivo GLB, que qualquer renderer mostra, foi testada e funciona, mas não faz parte da biblioteca.
+Você também pode [exportar uma pessoa como arquivo GLB](../export.md) para qualquer renderer compatível com glTF (página em inglês).
