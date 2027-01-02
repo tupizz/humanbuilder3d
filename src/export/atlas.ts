@@ -50,23 +50,25 @@ function charts(p: Float32Array, ids: Uint32Array) {
 
 // Keep the empty part of a chart the color of the nearest edge, so a
 // bilinear sample or a smaller mip level never reads a black background.
-function extend(rgba: Uint8Array, width: number, height: number, pad: number) {
+function extend(rgba: Uint8Array, width: number) {
   const pixels = new Uint32Array(rgba.buffer)
-  const queue = new Int32Array(width * height)
+  const queue = new Int32Array(pixels.length)
   let end = 0
   for (let i = width; i < pixels.length - width; i++) {
     if (pixels[i] && (!pixels[i - 1] || !pixels[i + 1] || !pixels[i - width] || !pixels[i + width])) queue[end++] = i
   }
-  let from = 0
-  for (let d = 0; d < 2 * pad; d++) {
-    const to = end
-    for (; from < to; from++) {
-      const i = queue[from]
-      for (const j of [i - 1, i + 1, i - width, i + width]) if (pixels[j] === 0) {
-        pixels[j] = pixels[i]
-        queue[end++] = j
-      }
-    }
+  function fill(i: number, j: number) {
+    if (pixels[j] !== 0) return
+    pixels[j] = pixels[i]
+    queue[end++] = j
+  }
+  // Even the last mip uses the entire image. Stop only when the fronts meet.
+  for (let from = 0; from < end; from++) {
+    const i = queue[from], x = i % width
+    if (x > 0) fill(i, i - 1)
+    if (x + 1 < width) fill(i, i + 1)
+    if (i >= width) fill(i, i - width)
+    if (i + width < pixels.length) fill(i, i + width)
   }
 }
 
@@ -122,7 +124,7 @@ export async function atlas(surface: Fabric, rest: Float32Array, sample: Sample,
       rgba[k + 3] = 255
     }
   }
-  extend(rgba, width, height, pad)
+  extend(rgba, width)
   const uv = Float32Array.from(coords, (v, i) => (v + 0.5) / (i % 2 ? height : width))
   const take = <A extends Float32Array | Uint16Array>(values: A, stride: number) => {
     const out = values instanceof Uint16Array ? new Uint16Array(original.length * stride) : new Float32Array(original.length * stride)
