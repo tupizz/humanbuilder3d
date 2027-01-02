@@ -9,7 +9,7 @@ import { createGaze } from './gaze.ts'
 import { moveByKeys } from './keys.ts'
 import { steady, type Part } from './making.ts'
 import { nameOf } from './name.ts'
-import { FRAME, portrait } from './portrait.ts'
+import { FRAME, portrait, sinking } from './portrait.ts'
 import { createStretch } from './stretch.ts'
 
 type Progress = (step: { part: Part; share: number }) => void
@@ -18,6 +18,9 @@ export const PICTURE = { above: 0.035, tall: 1.5 }
 
 /** Milliseconds in which the picture has gone most of the way after somebody who shifts their weight. */
 const AFTER = 250
+
+/** Milliseconds in which the arms of somebody who stops still swing. */
+const SWINGS = 3150
 
 /** Eyes and head to the camera, in the half second in which nobody blinks yet. The pictures of the cast are taken right after it too. */
 export function meet(human: Human, people: People, { camera }: Studio): void {
@@ -68,7 +71,7 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
   // ---- the camera
   const girth = (who: typeof person) => Math.sqrt(weigh(who) / who.height)
   /** Whoever the first screen is framed for. */
-  let figure = { height: 0, girth: 0 }, seen = '', stride = 0, remaining = 0
+  let figure = { height: 0, girth: 0 }, seen = '', stride = 0, sink = 0, remaining = 0
   /** How much broader than in their picture whoever is asked for shall be, for their height. */
   let stout = 1
   const measure = () => {
@@ -87,8 +90,8 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
     const way = calm.matches ? Number(gone > covered / 2) : Math.min(1, gone / (covered + innerHeight * 0.2)), share = way * way * (3 - 2 * way)
     // the buttons over the legs make room for the whole person, and the panel has the first of them
     root.classList.toggle('low', way > 0.15)
-    const { at, shows, width, crown, size } = portrait({ wide, tall, covered, gone }, figure, share, stride)
-    if (same) studio.follow(at, shows, width, stride > 0 && stride < 1)
+    const { at, shows, width, crown, size } = portrait({ wide, tall, covered, gone }, figure, share, stride, sink)
+    if (same) studio.follow(at, shows, width, (stride > 0 && stride < 1) || (sink > 0 && sink < 1))
     else {
       studio.look(at, shows, FRAME.side, width)
       framed()
@@ -122,13 +125,15 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
   const home = spot
   let last = 0
   studio.onFrame((ms) => {
-    const elapsed = Math.max(0, ms - last), before = stride
+    const elapsed = Math.max(0, ms - last), lived = Math.min(5000 / 60, elapsed), strode = stride, sunk = sink
     const step = calm.matches ? 1 : Math.min(1 / 18, elapsed / 300)
     // The last swing of an arm can outlast the feet. Count the same capped time as People.update.
-    remaining = walks ? 3150 : Math.max(0, remaining - Math.min(5000 / 60, elapsed))
+    remaining = walks ? SWINGS : Math.max(0, remaining - lived)
     const walking = remaining > 0 || (human.shown.seed === person.seed && human.speed > 0.05)
     stride = walking ? Math.min(1, stride + step) : Math.max(0, stride - step)
-    frame(before !== stride)
+    // the same for whoever asks for less motion: it goes along with a body that slows down
+    sink = sinking(sink, lived, SWINGS - remaining)
+    frame(stride !== strode || sink !== sunk)
     if (!live) return void (last = ms, people.step(0))
     people.update(ms)
     if (human.doing !== doing) name()
@@ -257,7 +262,7 @@ export async function open(hero: HTMLElement, { progress, fail, end }: { progres
     said = {}
     clothes = clothesOf(star.character)
     person = personOf(star.character)
-    stride = remaining = 0
+    stride = sink = remaining = 0
     seen = ''
     measure()
     if (walks) walk.click()
