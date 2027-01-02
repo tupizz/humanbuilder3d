@@ -386,7 +386,7 @@ function rounded(map: Float64Array, times: number): Float64Array {
   }
   return now
 }
-/** how much a place counts that is `d` places away: smooth, and nothing from 1.5 on */
+/** how much a place counts that is so many places away: smooth, and nothing from 1.5 on */
 const soft = (d: number) => (Math.abs(d) < 0.5 ? 0.75 - d * d : Math.max(0, 1.5 - Math.abs(d)) ** 2 / 2)
 
 export const growHead = (g: Growth): Strand[] => { const grown = { ...g, tufts: tuftsOf(g) }; return firstWhites(grown, settle(grown, growAll(grown))) }
