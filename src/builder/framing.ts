@@ -3,7 +3,8 @@ import type { CharacterMove } from '../character/character.ts'
 import type { Person } from '../person/person.ts'
 
 type Frame = typeof standing
-const DURATION = 0.3, TRAVEL = 4.3
+/** Seconds of a change, and how far one sixtieth of a second may zoom, and move the subject as a share of the height of the picture. */
+const DURATION = 0.3, TICK = 1 / 60, ZOOM = 0.044, TRAVEL = 0.0043
 const pixels = (f: Frame, width: number, height: number) => Math.min(height / f.tall, width / f.wide)
 const distance = (a: Frame, b: Frame, before: number, after: number) =>
   Math.hypot(a.x * before - b.x * after, (a.y - standing.y) * before - (b.y - standing.y) * after, a.z * before - b.z * after)
@@ -33,16 +34,40 @@ export function framing(move: CharacterMove | undefined, person: Person) {
     end = next
     elapsed = 0
   }
+  function advance(seconds: number, speed: number, width: number, height: number, reduced: boolean) {
+    if (outgoing && (remaining -= seconds) <= 0) {
+      // The slowest run sways above the speed it was asked for, and up to 2.5 m/s all of them need the same room.
+      const pace = move?.name === 'run' ? Math.max(2.5, move.speed ?? 3) : 2.5
+      if (speed <= pace + 0.15) {
+        outgoing = undefined
+        aim(reach(move, person))
+      }
+    }
+    if (current === end || !width || !height) return
+    const t = Math.min(1, (elapsed += seconds) / DURATION)
+    const next = t === 1 ? end : blend(start, end, t * t * (3 - 2 * t))
+    // Bound both the speed of the zoom and the travel of the subject on a tall screen.
+    const before = pixels(current, width, height), share = seconds / TICK, travel = TRAVEL * Math.max(1000, height)
+    const fits = (f: Frame) => {
+      const after = pixels(f, width, height)
+      return Math.abs(after / before - 1) <= ZOOM * share && distance(current, f, before, after) <= travel * share
+    }
+    if (reduced) current = end
+    else if (fits(next)) current = next
+    else {
+      // A change of the limiting axis makes the projected size nonlinear even within one step.
+      let low = 0, high = 1
+      for (let i = 0; i < 12; i++) {
+        const mid = (low + high) / 2
+        if (fits(blend(current, next, mid))) low = mid
+        else high = mid
+      }
+      current = blend(current, next, low)
+    }
+  }
   return {
     get frame() { return current },
     get moving() { return current !== end },
-    // A hand rising from a crouch can outrun a camera limited to a few pixels per frame.
-    // Budget the same number of frames for the gesture and the trip across the screen.
-    maxStep(width: number, height: number) {
-      if (current === end) return 5 / 60
-      const trip = distance(start, end, pixels(start, width, height), pixels(end, width, height))
-      return Math.min(1 / 30, DURATION * TRAVEL / trip)
-    },
     change(previous: CharacterMove | undefined, next: CharacterMove | undefined, who: Person) {
       if (previous) {
         const old = reach(previous, who)
@@ -62,37 +87,11 @@ export function framing(move: CharacterMove | undefined, person: Person) {
       const wanted = reach(move, person)
       aim(outgoing ? together(outgoing, wanted) : wanted)
     },
+    /** Slow pictures take the same path as sixty in a second, so the camera meets a rising hand at the same moment on every device. */
     step(seconds: number, speed: number, width: number, height: number, reduced: boolean) {
-      if (outgoing && (remaining -= seconds) <= 0) {
-        // The slowest run sways above the speed it was asked for, and up to 2.5 m/s all of them need the same room.
-        const pace = move?.name === 'run' ? Math.max(2.5, move.speed ?? 3) : 2.5
-        if (speed <= pace + 0.15) {
-          outgoing = undefined
-          aim(reach(move, person))
-        }
-      }
-      if (current === end || !width || !height) return false
-      const t = Math.min(1, (elapsed += seconds) / DURATION)
-      const next = t === 1 ? end : blend(start, end, t * t * (3 - 2 * t))
-      // Bound both the scale and the travel of the subject on a tall screen or a slow frame.
-      const before = pixels(current, width, height)
-      const fits = (f: Frame) => {
-        const after = pixels(f, width, height)
-        return Math.abs(after / before - 1) <= 0.044 && distance(current, f, before, after) <= TRAVEL
-      }
-      if (reduced) current = end
-      else if (fits(next)) current = next
-      else {
-        // A change of the limiting axis makes the projected size nonlinear even within one step.
-        let low = 0, high = 1
-        for (let i = 0; i < 12; i++) {
-          const mid = (low + high) / 2
-          if (fits(blend(current, next, mid))) low = mid
-          else high = mid
-        }
-        current = blend(current, next, low)
-      }
-      return true
+      const before = current
+      for (let left = seconds; left > 1e-9; left -= TICK) advance(Math.min(TICK, left), speed, width, height, reduced)
+      return current !== before
     },
   }
 }

@@ -125,7 +125,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     let shown = person.shown, waiting = !!ready, opening = true, last: number | undefined
     room.onFrame((ms) => {
       const width = canvas.clientWidth, height = canvas.clientHeight
-      const seconds = Math.min(Math.max(0, ms - (last ?? ms)) / 1000, reduced.matches ? 5 / 60 : portrait.maxStep(width, height))
+      const seconds = Math.min(Math.max(0, ms - (last ?? ms)) / 1000, 5 / 60)
       last = waiting ? undefined : ms
       group.step(seconds)
       if (shown !== person.shown) {
