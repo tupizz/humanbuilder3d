@@ -1,5 +1,5 @@
 /** The studio on pages that use it in their own way: the real three.js draws on a card in Node, and the shades are read from what the card was given. */
-import { canvas, draws, picture } from './testing.ts'
+import { canvas, draws, picture, shows } from './testing.ts'
 import * as THREE from 'three/webgpu'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { createStage, type Stage } from './stage.ts'
@@ -206,28 +206,99 @@ test.each([[1.3, 2.5], [2.5, 2.9], [2.9, 2.5]])('a picture of a whole person tha
   expect([stage.camera.fov, ...shadow()]).toEqual(before)
 })
 
-test('a picture is never drawn in the size that the page had before it', async () => {
-  const page = canvas()
-  let told = () => {}
-  const observer = globalThis.ResizeObserver
-  globalThis.ResizeObserver = class { constructor(then: () => void) { told = then } observe() {} disconnect() {} } as never
+/** Another stage on a page of this size, in place of the one that every test has. */
+async function paged(clientWidth: number, clientHeight: number) {
+  const page = Object.assign(canvas(), { clientWidth, clientHeight })
   stage.dispose()
   stage = await createStage(page)
-  globalThis.ResizeObserver = observer
-  const { renderer, camera } = stage, drawn: number[][] = [], draw = renderer.render, size = renderer.setSize
-  let sizes = 0
-  renderer.render = function (...of) { if (of[1] === camera) drawn.push([page.width, page.height, camera.aspect]); return draw.apply(this, of) }
-  renderer.setSize = function (...of) { sizes++; return size.apply(this, of) }
+  stage.look([0, 0.9, 0], 1.2, 0)
+  return page
+}
+/** Where chin, hips and knees lie on the canvas, in pixels from its top. */
+const rows = ({ camera, renderer } = stage) => {
+  camera.updateMatrixWorld()
+  return [1.4, 0.9, 0.5].map((y) => (1 - new THREE.Vector3(0, y, 0).project(camera).y) / 2 * renderer.domElement.clientHeight)
+}
+/** The same rows for somebody who has had this window and what covers it all along. */
+async function always(width: number, height: number, below: number, above: number) {
+  const mine = stage, page = Object.assign(canvas(), { clientWidth: width, clientHeight: height })
+  stage = await createStage(page)
+  stage.cover(below, above)
+  stage.look([0, 0.9, 0], 1.2, 0)
   pictures(2)
-  // a browser resizes the page, draws, and tells the observer last: to size the canvas again would wipe the picture out
-  Object.assign(page, { clientWidth: 390, clientHeight: 417 })
+  const all = rows()
+  stage.dispose()
+  stage = mine
+  return all.map((y) => expect.closeTo(y, 3))
+}
+
+test('a page that takes another size is drawn in it at once, and sized once', async () => {
+  const page = await paged(800, 600), { renderer } = stage, size = renderer.setSize
+  let sizes = 0
+  renderer.setSize = function (...of) { sizes++; return size.apply(this, of) }
+  const seen = ([[800, 600], [800, 600], [390, 417], [390, 417], [0, 0], [390, 417]] as const).map(([clientWidth, clientHeight]) => {
+    Object.assign(page, { clientWidth, clientHeight })
+    pictures()
+    return [...shows(page) ?? [], stage.camera.aspect]
+  })
+  const wide = [800, 600, 800 / 600], narrow = [390, 417, 390 / 417]
+  expect(seen).toEqual([wide, wide, narrow, narrow, narrow, narrow])
+  expect(sizes).toBe(1)
+})
+
+// the sheet of the viewer is 42 % of a low window, and the bar of a phone browser goes away
+test('a panel that grows with the window leaves the picture on the canvas, and the person in the middle of what is free', async () => {
+  const page = await paged(390, 560), panel = { clientWidth: 390, clientHeight: 235 }
+  const told = new ResizeObserver(() => stage.cover(panel.clientHeight, 58))
+  told.observe(panel as Element)
+  pictures(2)
+  const seen = Array.from({ length: 8 }, (_, i) => {
+    const clientHeight = 570 + i * 10
+    Object.assign(page, { clientHeight })
+    panel.clientHeight = Math.round(0.42 * clientHeight)
+    pictures()
+    return shows(page)
+  })
+  expect(seen).toEqual(Array.from({ length: 8 }, (_, i) => [390, 570 + i * 10]))
   pictures()
-  told()
+  expect(rows()).toEqual(await always(390, 640, 269, 58))
+  // and a panel that is opened by hand, in a window that stays
+  panel.clientHeight = 120
   pictures()
+  expect(shows(page)).toEqual([390, 640])
+  pictures()
+  expect(rows()).toEqual(await always(390, 640, 120, 58))
+  told.disconnect()
+})
+
+test.each([[800, 600], [390, 417]])('what covers the page while nobody sees it is free of the person when the page is shown again at %i by %i', async (width, height) => {
+  const page = await paged(800, 600)
+  pictures(2)
   Object.assign(page, { clientWidth: 0, clientHeight: 0 })
   pictures()
-  expect(drawn).toEqual([[800, 600, 800 / 600], [800, 600, 800 / 600], [390, 417, 390 / 417], [390, 417, 390 / 417], [390, 417, 390 / 417]])
-  expect(sizes).toBe(1)
+  stage.cover(240, 40)
+  pictures()
+  Object.assign(page, { clientWidth: width, clientHeight: height })
+  pictures()
+  expect(shows(page)).toEqual([width, height])
+  expect(rows()).toEqual(await always(width, height, 240, 40))
+})
+
+test('a page that has stopped the studio keeps its last picture when something covers it, and the next one it draws is right', async () => {
+  const page = await paged(800, 600)
+  pictures(2)
+  stage.renderer.setAnimationLoop(null)
+  stage.cover(240, 40)
+  pictures(2)
+  expect(shows(page)).toEqual([800, 600])
+  stage.renderer.render(stage.scene, stage.camera)
+  expect(rows()).toEqual(await always(800, 600, 240, 40))
+  // nobody else would size the canvas now
+  Object.assign(page, { clientWidth: 390, clientHeight: 417 })
+  pictures()
+  stage.renderer.render(stage.scene, stage.camera)
+  expect(shows(page)).toEqual([390, 417])
+  expect(rows()).toEqual(await always(390, 417, 240, 40))
 })
 
 test.each([3.8, 4.2])('ten people %d m from the middle, where the floor ends, leave the one in the middle their shades', (front) => {
