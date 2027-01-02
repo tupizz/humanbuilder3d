@@ -206,6 +206,20 @@ describe('a character with mistakes', () => {
     expect(() => fromLink(toLink(sample()).replace('=2_', '=3_'))).toThrow(/up to 2/)
   })
 
+  it.each([['1'], ['2'], [0], [-1], [1.5], [null], [undefined], [{}], ['two']])('a version of %j is the one thing told, whichever version the rest is of', (version) => {
+    for (const person of [made[0], saved[0]]) {
+      const file = JSON.parse(writeCharacter(createCharacter({ person }))) as Character, told = problems({ ...file, version })
+      expect(told.map((p) => p.path)).toEqual(['version'])
+      expect(told[0].message).toMatch(/\b1 or 2\b/)
+      // what is no character of ours at all is told as well
+      expect(problems({ ...file, version, format: 'gltf' }).map((p) => p.path)).toEqual(['format', 'version'])
+    }
+  })
+  it.each([1, 2])('a file of version %i is told everything else that is wrong', (version) => {
+    const file = JSON.parse(writeCharacter(createCharacter({ person: version === 1 ? saved[0] : made[0] }))) as Character
+    expect(file.version).toBe(version)
+    expect(problems({ ...file, person: { ...file.person, age: 17, height: 'tall' } }).map((p) => p.path)).toEqual(['person.age', 'person.height'])
+  })
   it('a name or a key that is like none of ours may come from a newer version, and the answer says so', () => {
     for (const [path, value] of [['clothes.top.piece', 'kimono'], ['clothes.top.print', 'stripes'], ['wings', {}], ['move.name', 'fly']] as const) expect(problems(withThis(path, value))[0].message, path).toMatch(/A newer humanbuilder3d may know more/)
     expect(problems(withThis('clothes.top.piece', 'tshrit'))[0].message).not.toMatch(/newer/)
