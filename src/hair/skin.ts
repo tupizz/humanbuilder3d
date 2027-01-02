@@ -52,6 +52,9 @@ function standing(strands: Strand[]): (p: V3) => number {
   }
 }
 
+/** How far the line of hanging hair is closed in paint behind its front, as `shut` of the scalp counts it */
+const LINED = 0.66
+
 /** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head, `strands` the hair that grew on it. */
 export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity' | 'oil'>, head: Head, person: Person, at: ArrayLike<number> | undefined, strands: Strand[]): void {
   const spec = hairSpec(person)
@@ -80,6 +83,8 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   const twists = spec.cut === 'locs' && !roped, closing = !roped && closes(spec), loose = roped || closing || spec.parting === null || spec.curl === 'coily' ? 0 : 1
   // How much light the paint in the gaps gives back. Black hair has little to give, bangs parted like a curtain hang over the line, and between curls one looks deep into the hair.
   const lift = 0.7 * (closing ? (1 - 0.6 * blackness(spec.color)) * (spec.bangs === 'curtain' ? 0.4 : 1) * (spec.curl === 'curly' ? 0.3 : 1) : loose)
+  // The skin was left bare for a centimetre to both sides of the line, and it shines through the thin hair there. The line closes over three centimetres at the forehead, so from the front the wide part behind them was a bald spot. Saved hair without a draw for each lock keeps its look.
+  const lined = spec.steady && flat ? LINED : 0
   const shaven = spec.male ? 0.2 * spec.adult : 0
   // Clipped hair is the tone itself, and its patches hide next to nothing.
   const stands = spec.cut === 'shaved' || spec.cut === 'bald' ? () => Infinity : standing(strands)
@@ -111,7 +116,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
     // Beside the parting the locks have only begun, and between them one looks at the skin of the line itself.
     // Along the line a gap in the hair has to look like the hair round it: in its shade it was a dark patch, and where hair closes the line, left bare it would be a spot of skin.
-    const beside = Math.abs(scalp.parting(q)), shut = closing ? scalp.shut(q) : 0, lit = lift * (closing ? shut : 1) * smoothstep(20, 8, beside), off = beside + 10 * shut, line = flat ? Math.max(smoothstep(4, 14, off), smoothstep(-10, -40, q[2])) : roped ? 1 : smoothstep(0.5, 5, off)
+    const beside = Math.abs(scalp.parting(q)), shut = closing ? Math.max(scalp.shut(q), lined * smoothstep(scalp.runs[1], scalp.runs[1] + 15, q[2])) : 0, lit = lift * (closing ? shut : 1) * smoothstep(20, 8, beside), off = beside + 10 * shut, line = flat ? Math.max(smoothstep(4, 14, off), smoothstep(-10, -40, q[2])) : roped ? 1 : smoothstep(0.5, 5, off)
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
     let under = (flat ? lerp(0.8, 0.95, smoothstep(30, 12, beside)) : 0.8) * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, falls ? 26 : 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(spec.curl === 'coily' ? 1 : 0, smoothstep(6, 18, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * line
     // Between braids one looks at the skin itself.

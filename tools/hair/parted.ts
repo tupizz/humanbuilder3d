@@ -28,6 +28,8 @@ export const DARK = 7, WIDE = 12
 export const OPEN = 12
 /** and a place on it is a cold stain when it is so many units of b* less yellow than hair and skin */
 export const COLD = 4
+/** and a line is a spot when so many mm across it look more like skin than like hair */
+export const SPOT = 6.5
 /** degrees that a rope turns within a centimetre and a half: from here on it looks broken */
 export const HOOK = 60
 /** mm at the sides: hair shorter than that leaves its parting open up to the forehead */
@@ -43,6 +45,8 @@ export interface Found {
   open?: number
   /** units of b* that a place on the line is less yellow than hair and skin */
   cold?: number
+  /** the widest place of the line behind its closed front, mm across that look more like skin than like hair; nothing where the hair is as light as the skin */
+  wide?: number
   /** ropes that come out through the shirt or vanish below it, by the skull where they start */
   through?: string[]
   /** the sharpest turn of each rope, degrees, the sharpest first */
@@ -139,6 +143,20 @@ function coldOf(seen: Float32Array, bare: Float32Array): number {
   let most = -Infinity
   for (let j = AHEAD + 4; j < AHEAD + 34; j++) most = Math.max(most, Math.min(mean(seen, j, -16, -9), mean(seen, j, 9, 16), mean(bare, j, -2, 2)) - mean(seen, j, -2, 2))
   return Math.round(most)
+}
+
+/** How wide the line looks behind the three centimetres that close. From the front one sees a short piece of it, and a wide one there is a bald spot. */
+function widthOf(seen: Float32Array, bare: Float32Array): number | undefined {
+  const wide = 2 * SIDE + 1, mean = (of: Float32Array, j: number, from: number, to: number) => { let sum = 0, n = 0; for (let k = j - 2; k <= j + 2; k++) for (let x = from; x <= to; x++) { const l = of[k * wide + SIDE + x]; if (Number.isFinite(l)) (sum += l), n++ } return sum / n }
+  let most: number | undefined
+  for (let j = AHEAD + 20; j < ALONG - 2; j++) {
+    const hair = Math.max(mean(seen, j, -18, -11), mean(seen, j, 11, 18)), skin = mean(bare, j, -3, 3)
+    if (!(skin - hair > DARK)) continue
+    let across = 0
+    for (let x = -10; x <= 10; x++) if (mean(seen, j, x, x) - hair > 0.4 * (skin - hair)) across++
+    most = Math.max(most ?? 0, across)
+  }
+  return most
 }
 
 /** The middle of each rope as it is drawn. */
@@ -259,6 +277,6 @@ export async function measurer(): Promise<(person: Person, body?: string) => Fou
     const { head, worn, hair, scalp, bare, paint } = dress(person, of), { style, curl, shade, side } = hair.spec, one = { style: style!, curl, shade }
     if (ROPES.includes(style!)) return { ...one, through: through(hair, worn.shirt, scalp), bends: [...ropes(hair.parts.head)].map(bend).sort((a, b) => b - a) }
     const { light, yellow } = flat(head, paint, hair, scalp), skin = flat(head, bare, undefined, scalp)
-    return { ...one, ...patchOf(light, skin.light), open: side < SHORT || curl === 'coily' ? undefined : openAt(light), cold: coldOf(yellow, skin.yellow) }
+    return { ...one, ...patchOf(light, skin.light), open: side < SHORT || curl === 'coily' ? undefined : openAt(light), cold: coldOf(yellow, skin.yellow), wide: side < SHORT || curl === 'coily' ? undefined : widthOf(light, skin.light) }
   }
 }
