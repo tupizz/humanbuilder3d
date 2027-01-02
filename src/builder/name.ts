@@ -38,6 +38,18 @@ export function nameField(bar: HTMLElement) {
   }
   field.addEventListener('focus', () => { writing = true })
   field.addEventListener('blur', () => { writing = false })
+  // a browser makes a space or nothing of a break in the line, also of the one at the end
+  field.addEventListener('paste', (event) => {
+    const copied = event.clipboardData?.getData('text/plain') ?? ''
+    if (!/[\r\n]/.test(copied)) return
+    event.preventDefault()
+    const line = copied.replace(/^\s*[\r\n]\s*|\s*[\r\n]\s*$/g, '').replace(/\s*[\r\n]\s*/g, ' ')
+    // the old command is the only way in that the browser can undo
+    if (line && !document.execCommand('insertText', false, line)) {
+      field.setRangeText(line, field.selectionStart ?? 0, field.selectionEnd ?? 0, 'end')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  })
   const sized = new ResizeObserver(fit)
   sized.observe(bar)
   return { box, field, fit, put, dispose: () => sized.disconnect() }

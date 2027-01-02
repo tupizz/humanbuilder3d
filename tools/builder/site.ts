@@ -111,6 +111,21 @@ try {
     await field.press('Enter')
     await field.tap({ position: { x: 20, y: 22 } })
     assert.ok(await field.evaluate((node) => (node as HTMLInputElement).selectionStart === (node as HTMLInputElement).selectionEnd), 'a tap took the whole name')
+    // what was copied with breaks is one line, and whoever writes stays where they were
+    const paste = async (text: string, at: number) => field.evaluate((node, [text, at]) => {
+      const field = node as HTMLInputElement, data = new DataTransfer()
+      data.setData('text/plain', text as string)
+      field.focus()
+      field.setSelectionRange(at as number, at as number)
+      // a made event pastes nothing by itself, so a text that is left to the browser changes nothing here
+      field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+      return [field.value, field.selectionStart]
+    }, [text, at] as const)
+    await field.fill('')
+    assert.deepEqual(await paste('Ana\n', 0), ['Ana', 3])
+    await field.fill('Ana Lima')
+    assert.deepEqual(await paste('\r\nMaria\r\nde\n', 4), ['Ana Maria deLima', 12])
+    await field.press('Enter')
     await page.setViewportSize(viewport)
     await page.locator('nav button').tap()
     await page.locator('.name').fill('Luz')
