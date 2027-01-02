@@ -124,7 +124,8 @@ describe('the same person again', () => {
   })
 
   it('who was saved before each lock had a draw of its own never gets one, whatever is changed about them', () => {
-    const links = [readFileSync(new URL('samples/character-2.txt', import.meta.url), 'utf8').trim(), ...Object.values(JSON.parse(readFileSync(new URL('samples/drawn-2.json', import.meta.url), 'utf8')) as Record<string, { link: string }>).map(({ link }) => link)]
+    const links = [readFileSync(new URL('samples/character-2.txt', import.meta.url), 'utf8').trim(), ...Object.entries(JSON.parse(readFileSync(new URL('samples/drawn-2.json', import.meta.url), 'utf8')) as Record<string, { link: string }>).filter(([name]) => !name.includes('draw of its own')).map(([, { link }]) => link)]
+    expect(links.length).toBe(4)
     for (const link of links) {
       const before = fromLink(link), person = personOf(before), steady = (one: Person) => [Object.hasOwn(one.traits!.hair, 'draw'), hairSpec(one).steady]
       expect(toLink(before)).toBe(link)
