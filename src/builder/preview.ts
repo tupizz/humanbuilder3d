@@ -43,7 +43,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
   }
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let portrait: ReturnType<typeof framing>, seed: number | undefined
+  let portrait: ReturnType<typeof framing>, seed: number | undefined, aspect = 1
   function look(reset = false) {
     if (!studio || !human) return
     const who = human.shown, h = who.height
@@ -51,9 +51,9 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     if (who.seed !== seed) portrait = framing(current.move, who)
     seed = who.seed
     if (close(part)) {
-      // A hidden page has no proportions to fit a head in. The observer comes back here when it is shown again.
-      if (!canvas.clientWidth || !canvas.clientHeight) return
-      const wide = part === 'hair', aspect = canvas.clientWidth / canvas.clientHeight
+      // The stage keeps its last proportions while a page hides the canvas, so the camera is in place when it is shown again.
+      aspect = studio.camera.aspect
+      const wide = part === 'hair'
       const height = Math.max(wide ? 0.56 : 0.4, (wide ? 0.48 : 0.32) / aspect)
       const at = [0, h - (wide ? 0.1 : 0.13), 0.035] as const
       if (cut) studio.look(at, height, wide ? 24 : 3)
@@ -67,19 +67,11 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     }
   }
 
-  let resizing = 0
   const resize = new ResizeObserver(() => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
-    if (starting) { starting = false; void start().catch(failed) }
-    else if (human && close(part)) {
-      // Let the stage update the projection first.
-      cancelAnimationFrame(resizing)
-      resizing = requestAnimationFrame(() => {
-        if (close(part) && canvas.clientWidth && canvas.clientHeight) look(true)
-      })
-    }
+    resize.disconnect()
+    void start().catch(failed)
   })
-  let starting = true
   resize.observe(canvas)
 
   function release() {
@@ -135,7 +127,9 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
         portrait.resize(shown)
         look()
       }
-      if (portrait.step(seconds, person.speed, width, height, reduced.matches) && !close(part)) look()
+      const moved = portrait.step(seconds, person.speed, width, height, reduced.matches)
+      // A head has to fit the new proportions of the window.
+      if (close(part)) { if (room.camera.aspect !== aspect) look(true) } else if (moved) look()
       frame()
       if (!pending && ++frames === 3) {
         if (opening) { opening = false; progress('upload', 1) }
@@ -194,6 +188,6 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
       busy()
       if (reset) look(true)
     },
-    dispose() { cancelAnimationFrame(resizing); resize.disconnect(); stop.abort(); release() },
+    dispose() { resize.disconnect(); stop.abort(); release() },
   }
 }
