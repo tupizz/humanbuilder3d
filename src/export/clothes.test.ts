@@ -63,7 +63,10 @@ function model(glb: Uint8Array) {
     const view = d.bufferViews[d.images[d.textures[index].source].bufferView]
     return glb.subarray(28 + n + view.byteOffset, 28 + n + view.byteOffset + view.byteLength)
   }
-  const image = (index: number) => bytes.getUint32(png(index).byteOffset - glb.byteOffset + 16)
+  const image = (index: number) => {
+    const data = png(index)
+    return new DataView(data.buffer, data.byteOffset).getUint32(16)
+  }
   const color = (p: Primitive) => d.materials[p.material].pbrMetallicRoughness.baseColorTexture
   const floats = (i: number) => {
     const view = d.bufferViews[d.accessors[i].bufferView]
@@ -116,8 +119,12 @@ test.each(['close', 'medium', 'far'] as const)('a printed outfit keeps four sepa
     expect(dye(parts('bottom')[0])(68, 493, 138)).toBe(sheet.clothes.bottom.color)
     expect(dye(parts('socks')[0])(51, 134, 25)).toBe(sheet.clothes.socks!.color)
     expect(shoe(113, 44, 7)).toBe(sheet.clothes.shoes.color)
-    expect(shoe(39, 0, 12)).toBe('#c2b9ad')
-    expect(shoe(113, 0, 12)).toBe('#c2b9ad')
+    // The heel and toe lie under different stripes. Allow one sRGB
+    // level for filtering where the sole turns up at the edge.
+    for (const sole of [shoe(39, 0, 12), shoe(67, 0, 152)]) {
+      const rgb = Buffer.from(sole.slice(1), 'hex')
+      for (const [i, c] of [194, 185, 173].entries()) expect(Math.abs(rgb[i] - c)).toBeLessThanOrEqual(1)
+    }
   }
   const maps = new Set<number>()
   let triangles = 0

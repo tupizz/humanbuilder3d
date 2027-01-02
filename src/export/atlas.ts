@@ -50,9 +50,7 @@ function charts(p: Float32Array, ids: Uint32Array) {
 
 // Keep the empty part of a chart the color of the nearest edge, so a
 // bilinear sample or a smaller mip level never reads a black background.
-function extend(rgba: Uint8Array, width: number) {
-  const pixels = new Uint32Array(rgba.buffer)
-  const queue = new Int32Array(pixels.length)
+function extend(pixels: Uint32Array, width: number, queue: Int32Array) {
   let end = 0
   for (let i = width; i < pixels.length - width; i++) {
     if (pixels[i] && (!pixels[i - 1] || !pixels[i + 1] || !pixels[i - width] || !pixels[i + width])) queue[end++] = i
@@ -74,6 +72,58 @@ function extend(rgba: Uint8Array, width: number) {
 
 const channel = (x: number) => Math.round(255 * Math.min(1, x < 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055))
 type Fabric = Pick<Surface, 'positions' | 'normals' | 'skinIndex' | 'skinWeight' | 'indices' | 'tangent' | 'uv1'>
+
+// Use the center samples to find edges. Neighbors in a uniform region
+// already represent the whole texel, so only keep sums at color changes.
+function refine(pixels: Uint32Array, width: number, edges: Int32Array) {
+  let count = 0
+  for (let i = width; i < pixels.length - width; i++) {
+    const c = pixels[i]
+    if (c && (c !== pixels[i - 1] || c !== pixels[i + 1] || c !== pixels[i - width] || c !== pixels[i + width]))
+      edges[i] = 4 * ++count
+  }
+  return new Float32Array(4 * (count + 1))
+}
+
+function paint(rgba: Uint8Array, width: number, ids: Uint32Array, indices: Uint32Array, coords: number[], sample: Sample, edges: Int32Array, sums?: Float32Array) {
+  // Sample through the same interpolated attributes as the shader. Include
+  // half a pixel around thin triangles, preferring any true interior sample.
+  for (let t = 0; t < ids.length; t += 3) {
+    const a = 2 * indices[t], b = 2 * indices[t + 1], c = 2 * indices[t + 2]
+    const x = coords[a], y = coords[a + 1], bx = coords[b] - x, by = coords[b + 1] - y
+    const cx = coords[c] - x, cy = coords[c + 1] - y, det = bx * cy - by * cx
+    if (!det) continue
+    const du = (Math.abs(cx) + Math.abs(cy)) * 0.5 / Math.abs(det)
+    const dv = (Math.abs(bx) + Math.abs(by)) * 0.5 / Math.abs(det)
+    const dw = (Math.abs(cx - bx) + Math.abs(cy - by)) * 0.5 / Math.abs(det)
+    const right = Math.ceil(x + Math.max(0, bx, cx)), bottom = Math.ceil(y + Math.max(0, by, cy))
+    const left = Math.floor(x + Math.min(0, bx, cx))
+    for (let j = Math.floor(y + Math.min(0, by, cy)); j <= bottom; j++) for (let i = left; i <= right; i++) {
+      const u = ((i - x) * cy - (j - y) * cx) / det, v = ((j - y) * bx - (i - x) * by) / det
+      if (u < -du || v < -dv || u + v > 1 + dw) continue
+      const k = (j * width + i) * 4
+      if (sums) {
+        const at = edges[k / 4]
+        if (!at) continue
+        // Integrate a 4 by 4 grid in linear light. Adjacent triangles
+        // contribute their own subpixels when the cell crosses a seam.
+        for (let dy = -0.375; dy < 0.5; dy += 0.25) for (let dx = -0.375; dx < 0.5; dx += 0.25) {
+          const s = u + (dx * cy - dy * cx) / det, r = v + (dy * bx - dx * by) / det
+          if (s < 0 || r < 0 || s + r > 1) continue
+          const color = sample(ids[t], ids[t + 1], ids[t + 2], s, r)
+          for (let n = 0; n < 3; n++) sums[at + n] += color[n]
+          sums[at + 3]++
+        }
+        continue
+      }
+      if (rgba[k + 3] && (u < 0 || v < 0 || u + v > 1)) continue
+      const sum = Math.max(0, 1 - u - v) + Math.max(0, u) + Math.max(0, v)
+      const color = sample(ids[t], ids[t + 1], ids[t + 2], Math.max(0, u) / sum, Math.max(0, v) / sum)
+      for (let n = 0; n < 3; n++) rgba[k + n] = channel(color[n])
+      rgba[k + 3] = 255
+    }
+  }
+}
 
 export async function atlas(surface: Fabric, rest: Float32Array, sample: Sample, density: number) {
   const { indices: ids } = surface, patches = charts(rest, ids)
@@ -100,31 +150,17 @@ export async function atlas(surface: Fabric, rest: Float32Array, sample: Sample,
     height = Math.max(height, y + h)
   }
 
-  const rgba = new Uint8Array(width * height * 4)
-  // Sample through the same interpolated attributes as the shader. Include
-  // half a pixel around thin triangles, preferring any true interior sample.
-  for (let t = 0; t < ids.length; t += 3) {
-    const a = 2 * indices[t], b = 2 * indices[t + 1], c = 2 * indices[t + 2]
-    const x = coords[a], y = coords[a + 1], bx = coords[b] - x, by = coords[b + 1] - y
-    const cx = coords[c] - x, cy = coords[c + 1] - y, det = bx * cy - by * cx
-    if (!det) continue
-    const du = (Math.abs(cx) + Math.abs(cy)) * 0.5 / Math.abs(det)
-    const dv = (Math.abs(bx) + Math.abs(by)) * 0.5 / Math.abs(det)
-    const dw = (Math.abs(cx - bx) + Math.abs(cy - by)) * 0.5 / Math.abs(det)
-    const right = Math.ceil(x + Math.max(0, bx, cx)), bottom = Math.ceil(y + Math.max(0, by, cy))
-    const left = Math.floor(x + Math.min(0, bx, cx))
-    for (let j = Math.floor(y + Math.min(0, by, cy)); j <= bottom; j++) for (let i = left; i <= right; i++) {
-      const u = ((i - x) * cy - (j - y) * cx) / det, v = ((j - y) * bx - (i - x) * by) / det
-      if (u < -du || v < -dv || u + v > 1 + dw) continue
-      const k = (j * width + i) * 4
-      if (rgba[k + 3] && (u < 0 || v < 0 || u + v > 1)) continue
-      const sum = Math.max(0, 1 - u - v) + Math.max(0, u) + Math.max(0, v)
-      const color = sample(ids[t], ids[t + 1], ids[t + 2], Math.max(0, u) / sum, Math.max(0, v) / sum)
-      for (let n = 0; n < 3; n++) rgba[k + n] = channel(color[n])
-      rgba[k + 3] = 255
-    }
+  const rgba = new Uint8Array(width * height * 4), pixels = new Uint32Array(rgba.buffer)
+  const scratch = new Int32Array(pixels.length)
+  paint(rgba, width, ids, indices, coords, sample, scratch)
+  const sums = refine(pixels, width, scratch)
+  paint(rgba, width, ids, indices, coords, sample, scratch, sums)
+  for (let i = 0; i < scratch.length; i++) {
+    const at = scratch[i]
+    if (!at || !sums[at + 3]) continue
+    for (let n = 0; n < 3; n++) rgba[4 * i + n] = channel(sums[at + n] / sums[at + 3])
   }
-  extend(rgba, width)
+  extend(pixels, width, scratch)
   const uv = Float32Array.from(coords, (v, i) => (v + 0.5) / (i % 2 ? height : width))
   const take = <A extends Float32Array | Uint16Array>(values: A, stride: number) => {
     const out = values instanceof Uint16Array ? new Uint16Array(original.length * stride) : new Float32Array(original.length * stride)
