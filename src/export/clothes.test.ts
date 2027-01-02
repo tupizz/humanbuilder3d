@@ -99,6 +99,16 @@ test('a half-white, half-black texel at a stripe edge holds half the light', asy
   expect([...rows.subarray(i, i + 4)]).toEqual([188, 188, 188, 255])
 })
 
+test('a line half a texel wide between two texel centers leaves its light in both', async () => {
+  const panel = patch()
+  // Texel centers sit on whole numbers of u * 64. The line covers a quarter of texels 16 and 17.
+  const line = (_a: number, _b: number, _c: number, u: number) => Array(3).fill(+(u * 64 > 16.25 && u * 64 < 16.75))
+  const { image, mesh } = await atlas(panel, panel.positions, line, 64, true)
+  const { rows, at } = pixels(image), { uv } = mesh
+  const read = (texel: number) => rows[at(uv[0] + texel / 64 * (uv[2] - uv[0]), 0.75 * uv[1] + 0.25 * uv[5])]
+  expect([15, 16, 17, 18].map(read)).toEqual([0, 137, 137, 0])
+})
+
 test('a long strip of cloth still fits a 4096 pixel texture', async () => {
   const panel = patch(2, 0.01)
   const { image } = await atlas(panel, panel.positions, () => [1, 1, 1], 3000)
@@ -144,6 +154,16 @@ test.each(['close', 'medium', 'far'] as const)('a printed outfit keeps four sepa
   expect(new Set(d.materials.map(m => m.name)).size).toBe(d.materials.length)
   expect(triangles).toBeLessThanOrEqual(size === 'close' ? 20_000 : 6_000)
   expect(d.accessors[parts('bottom')[0].attributes.POSITION].min[1]).toBeGreaterThan(0.25)
+})
+
+test('the thin line of a check crosses the shin of a short person seen from afar', async () => {
+  const sheet = createCharacter({
+    person: { seed: 140, sex: 0, age: 30, height: 1.4, fat: 0.16, muscle: 14, fatPattern: 0, proportions: { legs: -2.5, arms: -2.5, shoulders: -1.5, hips: -2.5, feet: -2.5, neck: -2.5, hands: -2.5, head: -2.5 } },
+    clothes: { top: { piece: 'tshirt' }, bottom: { piece: 'trousers', pattern: 'plaid', color: '#334260' }, shoes: { piece: 'boots' } },
+  })
+  const { parts, dye } = model((await exportGLB(sheet, { size: 'far', moves: [] })).glb)
+  // A line covers part of this texel and misses its center. Plain cloth here is a gap in the line.
+  expect(dye(parts('bottom')[0])(-23.1, 222.5, 47.7)).not.toBe(sheet.clothes.bottom.color)
 })
 
 test.each([['shorts', 'ankle', 0], ['trousers', 'knee', 0], ['shorts', 'knee', 1]] as const)(
