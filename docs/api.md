@@ -921,7 +921,7 @@ interface Studio {
   onFrame(update: (ms: number) => void): () => void;
   // Points the camera at a place and shows this many meters of the world from top to bottom. The minimum width defaults to half the height. Once the visitor has touched the camera, `look` keeps their angle and ignores the degrees.
   look(at: readonly [number, number, number], height: number, degrees?: number, width?: number): void;
-  // Moves the target and fits the new height and minimum width in meters. The minimum width defaults to half the height. Keeps the lens, lights, orbit and zoom. Where the picture is or was of a head, under 0.8 m, its shadow comes to reach as far as the new one. Before the first `look` there are none to keep, and it frames the picture as `look` does. Set `moving` until the last frame to keep the previous zoom limit during a transition.
+  // Moves the target and fits the new height and minimum width in meters. The minimum width defaults to half the height. Keeps the lens, lights, orbit and zoom. Where the picture is or was of a head, under 0.8 m, its shadow comes to reach as far as the new one. Before the first `look` there are none to keep, and it frames the picture as `look` does. Set `moving` during a transition to keep the previous zoom limit and shadow, and make one last call without it: only that call fits both to the new picture.
   follow(at: readonly [number, number, number], height: number, width?: number, moving?: boolean): void;
   // Stops drawing and gives back what the studio made. People and whatever else you added are yours to dispose of, before this.
   dispose(): void;

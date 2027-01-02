@@ -3,7 +3,7 @@
  * The real three.js draws on it. Nothing is seen: it keeps what every draw was given, and refuses the numbers that a browser refuses.
  */
 interface Bound { binding: number; resource: { buffer?: { data: ArrayBuffer } } }
-/** `page` says that it went to the canvas and not into a texture. */
+/** `page` says that it went to a canvas and not into a texture. */
 export interface Draw { count: number; copies: number; page: boolean; vertex: string; groups: Bound[][] }
 /** every draw since a test last emptied it */
 export const draws: Draw[] = []
@@ -15,12 +15,18 @@ const whole = (value: number, what: string) => {
 /** Something of the card that has these parts, and for the rest does nothing when it is called. */
 const thing = (parts: Record<string, unknown> = {}): any => new Proxy(parts as any, { get: (own, key) => (key in own || typeof key === 'symbol' || key === 'then' ? own[key] : (own[key] = () => thing())) })
 
-const pass = ({ colorAttachments }: { colorAttachments?: { view: { page?: boolean }; resolveTarget?: { page?: boolean } }[] }) => {
+interface Paper { width: number; height: number }
+const held = new WeakMap<object, [width: number, height: number]>()
+/** How many pixels the picture has that the browser shows on this canvas, and nothing where it is empty: drawing fills it, and any size it is given empties it, the same size too. */
+export const shows = (page: object) => held.get(page)
+
+const pass = ({ colorAttachments }: { colorAttachments?: { view: { page?: Paper }; resolveTarget?: { page?: Paper } }[] }) => {
   let vertex = ''
-  const page = !!colorAttachments?.some(({ view, resolveTarget }) => (resolveTarget ?? view).page)
+  const paper = colorAttachments?.map(({ view, resolveTarget }) => (resolveTarget ?? view).page).find(Boolean), page = !!paper
   const groups: Bound[][] = [], draw = (what: string) => (count: number, copies = 1) => {
     whole(count, what)
     whole(copies, what)
+    if (paper) held.set(paper, [paper.width, paper.height])
     draws.push({ count, copies, page, vertex, groups: [...groups] })
   }
   return thing({ setPipeline: (pipeline: { code: string }) => (vertex = pipeline.code), setBindGroup: (i: number, group: { entries: Bound[] }) => (groups[i] = group.entries), draw: draw('draw'), drawIndexed: draw('drawIndexed') })
@@ -56,17 +62,36 @@ const device = thing({
 const quiet = { addEventListener() {}, removeEventListener() {} }
 /** A canvas of 800 by 600 pixels on the page. */
 export const canvas = (): HTMLCanvasElement => {
-  const own: any = { ...quiet, style: {}, width: 800, height: 600, clientWidth: 800, clientHeight: 600, ownerDocument: document, setAttribute() {}, getRootNode: () => document }
-  own.getContext = (what: string) => (what === 'webgpu' ? thing({ getCurrentTexture: () => texture({ size: [own.width, own.height], format: 'bgra8unorm', page: true }) }) : null)
+  let width = 800, height = 600
+  const own: any = { ...quiet, style: {}, get width() { return width }, set width(to) { width = to; held.delete(own) }, get height() { return height }, set height(to) { height = to; held.delete(own) }, clientWidth: 800, clientHeight: 600, ownerDocument: document, setAttribute() {}, getRootNode: () => document }
+  own.getContext = (what: string) => (what === 'webgpu' ? thing({ getCurrentTexture: () => texture({ size: [own.width, own.height], format: 'bgra8unorm', page: own }) }) : null)
   return own
 }
 const waiting = new Map<number, FrameRequestCallback>()
 let asked = 0
-/** The browser shows a picture, so many milliseconds after the page was opened: whatever an animation frame throws comes out here. */
+/** Tells of a size after the animation frames, when the picture has been drawn, as a browser does. */
+class Observer {
+  static all = new Set<Observer>()
+  sizes = new Map<{ clientWidth: number; clientHeight: number }, string>()
+  told: () => void
+  constructor(told: () => void) { this.told = told }
+  observe(what: { clientWidth: number; clientHeight: number }) { this.sizes.set(what, ''); Observer.all.add(this) }
+  disconnect() { Observer.all.delete(this) }
+  look() {
+    let other = false
+    for (const [what, was] of this.sizes) {
+      const is = `${what.clientWidth} x ${what.clientHeight}`
+      if (is !== was) { this.sizes.set(what, is); other = true }
+    }
+    if (other) this.told()
+  }
+}
+/** The browser shows a picture, so many milliseconds after the page was opened: whatever an animation frame throws comes out here. What `shows` says after it is what the visitor sees. */
 export function picture(now: number): void {
   const all = [...waiting.values()]
   waiting.clear()
   for (const then of all) then(now)
+  for (const one of Observer.all) one.look()
 }
 
 const flags = (...names: string[]) => Object.fromEntries(names.map((name, i) => [name, 1 << i]))
@@ -75,7 +100,7 @@ Object.assign(globalThis, {
   ...quiet, window: globalThis, self: globalThis, devicePixelRatio: 1,
   document: { ...quiet, hidden: false, createElement: () => canvas(), createElementNS: () => canvas() },
   HTMLCanvasElement: class { static [Symbol.hasInstance](o: { getContext?: unknown } | undefined) { return !!o?.getContext } },
-  ResizeObserver: class { observe() {} disconnect() {} },
+  ResizeObserver: Observer,
   requestAnimationFrame: (then: FrameRequestCallback) => (waiting.set(++asked, then), asked),
   cancelAnimationFrame: (id: number) => waiting.delete(id),
   ...Object.fromEntries(['ImageBitmap', 'ImageData', 'VideoFrame', 'HTMLImageElement', 'HTMLVideoElement', 'OffscreenCanvas', 'GPURenderBundleEncoder', 'GPURenderPassEncoder'].map((name) => [name, class {}])),
