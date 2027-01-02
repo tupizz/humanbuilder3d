@@ -19,8 +19,9 @@ A página [Options of a person](../../parameters.md), em inglês, lista cada op�
 
 A seed é um número inteiro, e tudo o que você deixa de fora é sorteado a partir dela: rosto, pele, cabelo, proporções, roupas e também sexo, idade e altura.
 As mesmas opções com a mesma seed dão sempre a mesma pessoa, dentro de uma mesma versão da biblioteca.
-Uma versão posterior pode sortear outra pessoa a partir da seed sozinha: desde que cada um tem números próprios de rosto e cabelo, `{ seed: 7 }` tem outro rosto.
-Para conservar uma pessoa, salve o [personagem](../../character.md) ou o endereço, que guardam o que foi sorteado.
+Uma versão posterior pode sortear outra pessoa a partir da seed sozinha.
+Para conservar uma pessoa, salve o [personagem](../../character.md), em arquivo ou em link: ele guarda o que foi sorteado.
+O endereço curto de `toQuery` guarda só a seed e o que é diferente dela.
 
 Se você também deixa a seed de fora, `people.add` conta: a primeira pessoa recebe 1, a segunda 2, e assim por diante.
 Uma página que adiciona pessoas na mesma ordem mostra as mesmas pessoas depois de recarregar.
@@ -151,6 +152,9 @@ Para guardar também a roupa, um nome, o humor e o que ela faz, salve um [person
 
 `fromQuery` ignora o que não entende e mantém idade, altura, gordura e músculo dentro das suas faixas.
 Ele não confere os números da pele e das proporções.
+
+Um endereço que a demonstração escreveu antes da versão 0.1.0, como `?s=7`, ainda dá a mesma pessoa daquele tempo.
+Para ela, escreva `fromQuery('s=7')`, porque `{ seed: 7 }` é quem a seed dá hoje.
 
 ## O registro completo
 

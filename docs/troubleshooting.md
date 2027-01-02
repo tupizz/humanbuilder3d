@@ -68,3 +68,4 @@ Taking `human.object` out of the scene does not free it. Use `people.remove(huma
 
 The same options give the same person within one version.
 A new version may draw them another way.
+A saved [character](character.md) stays the same person.
