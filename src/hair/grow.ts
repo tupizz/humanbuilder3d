@@ -343,8 +343,8 @@ function settle({ spec, scalp, field }: Growth, strands: Strand[]): Strand[] {
   for (const { s, at } of high) if (s.column < Column.hair) for (let i = 1; i < at.length; i++) for (const t of [0.25, 0.5, 0.75, 1]) {
     const q = lerpTo(at[i - 1], at[i], t)
     if (q[1] < 35) continue
-    // What lies on top counts most: it is the layer that one sees.
-    const { far, u, v } = seen(q), counts = Math.exp((far - 100) / softly)
+    // What lies on top counts most: it is the layer that one sees. The short ones at the parting lie on it and hardly make it.
+    const { far, u, v } = seen(q), counts = Math.exp((far - 100) / softly) * (at.length > 8 ? 1 : 0.1)
     around(u, v, (k, share) => { sum[k] += share * counts * far; weight[k] += share * counts })
   }
   for (const { s, at } of high) at.forEach((q, i) => {
@@ -356,7 +356,7 @@ function settle({ spec, scalp, field }: Growth, strands: Strand[]): Strand[] {
     around(u, v, (k, share) => { total += share * sum[k]; counts += share * weight[k] })
     if (!counts) return
     // What lies just under the layer comes up to it, and all of it a little further out, or the hair would lose the volume that it is given.
-    const over = far - total / counts - 2.4, down = scale(sub(q, middle), (-over * smoothstep(-10, 0, over) * hold * 0.001) / far)
+    const over = far - total / counts - 3.5, down = scale(sub(q, middle), (-over * smoothstep(-10, 0, over) * hold * 0.001) / far)
     for (let k = 0; k < 3; k++) s.points[i * 3 + k] = p[k] + down[k]
   })
   return strands
