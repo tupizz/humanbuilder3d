@@ -156,6 +156,80 @@ test('somebody who is bound again in another rest pose stands on their new soles
   expect(strongest(group.position)).toBeCloseTo(FULL)
 })
 
+// A picture under 0.8 m is a head: its shadow map covers little, and so draws finer edges. From 2.7 m on it is a group, seen through a wider lens.
+test.each([
+  [0.79, 14, 0.4898], [0.8, 14, 1.2], [2.69, 14, 1.2], [2.7, 20, 2.2],
+])('a picture of %d m is taken through a lens of %d degrees, from a little above', (height, degrees, covers) => {
+  stage.look([0, 1.1, 0.2], height, 0)
+  pictures(2)
+  const { camera, scene } = stage, away = height / 2 / Math.tan((degrees / 2) * Math.PI / 180)
+  expect(camera.fov).toBe(degrees)
+  expect(camera.position.z - 0.2).toBeCloseTo(away, 6)
+  expect(camera.position.y - 1.1).toBeCloseTo(0.07 * away, 6)
+  const key = scene.children.find((one) => one instanceof THREE.DirectionalLight && one.castShadow) as THREE.DirectionalLight
+  expect(key.shadow.camera.right).toBeCloseTo(covers, 6)
+})
+
+const shadow = () => {
+  const key = stage.scene.children.find((one) => one instanceof THREE.DirectionalLight && one.castShadow) as THREE.DirectionalLight
+  return [key.shadow.camera.right, key.shadow.normalBias, key.shadow.bias]
+}
+/** The lens and the shadow of a picture that is taken anew. */
+const anew = async (height: number) => {
+  const mine = stage
+  stage = await createStage(canvas())
+  stage.look([0, 1.1, 0], height, 0)
+  const all = [stage.camera.fov, ...shadow()]
+  stage.dispose()
+  stage = mine
+  return all
+}
+
+test.each([[0.4, 0.784], [0.784, 0.4], [0.56, 1.18], [1.18, 0.56]])('the shadow reaches as far in a picture that goes from %d to %d m as in one taken anew', async (from, to) => {
+  stage.look([0, 1.1, 0], from, 0)
+  const before = shadow()
+  // its edges keep still until the camera does
+  for (const share of [0.3, 0.7, 1]) {
+    stage.follow([0, 1.1, 0], from + (to - from) * share, undefined, true)
+    expect(shadow()).toEqual(before)
+  }
+  stage.follow([0, 1.1, 0], to)
+  expect([stage.camera.fov, ...shadow()]).toEqual(await anew(to))
+})
+
+test.each([[1.3, 2.5], [2.5, 2.9], [2.9, 2.5]])('a picture of a whole person that goes from %d to %d m leaves the lens and the shadow as the page has them', (from, to) => {
+  stage.look([0, 1.1, 0], from, 0)
+  const key = stage.scene.children.find((one) => one instanceof THREE.DirectionalLight && one.castShadow) as THREE.DirectionalLight
+  key.shadow.camera.right = 1.7
+  const before = [stage.camera.fov, ...shadow()]
+  stage.follow([0, 1.1, 0], to)
+  expect([stage.camera.fov, ...shadow()]).toEqual(before)
+})
+
+test('a picture is never drawn in the size that the page had before it', async () => {
+  const page = canvas()
+  let told = () => {}
+  const observer = globalThis.ResizeObserver
+  globalThis.ResizeObserver = class { constructor(then: () => void) { told = then } observe() {} disconnect() {} } as never
+  stage.dispose()
+  stage = await createStage(page)
+  globalThis.ResizeObserver = observer
+  const { renderer, camera } = stage, drawn: number[][] = [], draw = renderer.render, size = renderer.setSize
+  let sizes = 0
+  renderer.render = function (...of) { if (of[1] === camera) drawn.push([page.width, page.height, camera.aspect]); return draw.apply(this, of) }
+  renderer.setSize = function (...of) { sizes++; return size.apply(this, of) }
+  pictures(2)
+  // a browser resizes the page, draws, and tells the observer last: to size the canvas again would wipe the picture out
+  Object.assign(page, { clientWidth: 390, clientHeight: 417 })
+  pictures()
+  told()
+  pictures()
+  Object.assign(page, { clientWidth: 0, clientHeight: 0 })
+  pictures()
+  expect(drawn).toEqual([[800, 600, 800 / 600], [800, 600, 800 / 600], [390, 417, 390 / 417], [390, 417, 390 / 417], [390, 417, 390 / 417]])
+  expect(sizes).toBe(1)
+})
+
 test.each([3.8, 4.2])('ten people %d m from the middle, where the floor ends, leave the one in the middle their shades', (front) => {
   const middle = somebody()
   stage.scene.add(middle.group, ...Array.from({ length: 10 }, (_, i) => somebody((i - 4.5) * 0.35, front).group))
