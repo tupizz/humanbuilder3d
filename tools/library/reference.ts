@@ -7,8 +7,9 @@ import { describe as fields, type Field } from '../../src/index.ts'
 import { BEARDS, CURLS, CUTS, LOSS_NAMES, SHADE_NAMES } from '../../src/hair/spec.ts'
 import { STYLE_NAMES } from '../../src/hair/styles.ts'
 import { ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS } from '../../src/person/person.ts'
+import { FACE_TRAITS, HAIR_TRAITS, SIDE_TRAITS } from '../../src/person/traits.ts'
 import { MOVES, PATTERNS, PIECES } from '../../src/character/lists.ts'
-import { FACE, FORMAT, VERSION } from '../../src/character/shape.ts'
+import { FACE, FORMAT, VERSION, VERSIONS } from '../../src/character/shape.ts'
 import { characterPage } from './character.ts'
 
 const root = join(import.meta.dirname, '../..')
@@ -129,8 +130,8 @@ const whole = (types: string, file: string) => [...parts(join(types, file)), ...
 const fence = (code: string, how = 'signature') => `\`\`\`ts${how ? ` ${how}` : ''}\n${code}\n\`\`\``
 const plain = (code: string) => spelled(code).replace(/\/\*\*[^]*?\*\/\n?/g, '').replace(/\n\s*\n/g, '\n').replace(/^ {4}/gm, '  ').replace(/\n\s+$/g, '\n')
 /** Names the code keeps in lists; the page spells them out, or sends the reader to the table where there are many. */
-const LISTS: Record<string, readonly string[]> = { ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS, CURLS, CUTS, BEARDS, LOSS_NAMES, SHADE_NAMES, STYLE_NAMES, FACE }
-const oneOf = (names: readonly string[]) => names.map((n) => `'${n}'`).join(' | '), valuesOf = (name: string) => fields().person.find((f) => f.name === name)!.values!
+const LISTS: Record<string, readonly (string | number)[]> = { VERSIONS, FACE_TRAITS, HAIR_TRAITS, SIDE_TRAITS, ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS, CURLS, CUTS, BEARDS, LOSS_NAMES, SHADE_NAMES, STYLE_NAMES, FACE }
+const oneOf = (names: readonly (string | number)[]) => names.map((n) => (typeof n === 'number' ? n : `'${n}'`)).join(' | '), valuesOf = (name: string) => fields().person.find((f) => f.name === name)!.values!
 const spelled = (code: string) => code.replace(/\(typeof (\w+)\)\[number\]/g, (_, list: string) => oneOf(LISTS[list])).replace('typeof FORMAT', `'${FORMAT}'`).replace('typeof VERSION', String(VERSION)).replace(/style\?: StyleName/, `style?: string`).replace(/color\?: Color;/, `color?: ${oneOf(valuesOf('hair.color'))};`).replace(/beard\?: Beard;/, `beard?: ${oneOf(valuesOf('hair.beard'))};`)
 /** Types that the code works out from its lists, as a reader would write them. */
 const WORKED_OUT: Record<string, string> = {
@@ -152,7 +153,7 @@ function written(part: Part): string {
 }
 
 const CROWD = ['Crowd', 'CrowdOptions', 'JoinOptions', 'Move', 'PlayOptions', 'Someone', 'Box'], LISTS_OF_IT = ['CrowdLists', 'ListsOptions', 'Eye', 'openStreet', 'openCrowd', 'CrowdData', 'CrowdNet', 'Table', 'GLSL']
-const CHARACTER = ['createCharacter', 'readCharacter', 'writeCharacter', 'toLink', 'fromLink', 'personOf', 'clothesOf', 'characterSchema', 'CharacterError', 'Problem', 'Character', 'CharacterOptions', 'CharacterPerson', 'CharacterHair', 'CharacterClothes', 'Garment', 'CharacterMood', 'CharacterMove']
+const CHARACTER = ['createCharacter', 'readCharacter', 'writeCharacter', 'toLink', 'fromLink', 'personOf', 'clothesOf', 'characterSchema', 'CharacterError', 'Problem', 'Character', 'Version', 'CharacterOptions', 'CharacterPerson', 'CharacterHair', 'CharacterClothes', 'Garment', 'CharacterMood', 'CharacterMove']
 const LATER = ['Actions', 'Action', 'Job', 'Doing', 'Spot', 'Target', 'Vec3', 'Flight', 'Load', 'Held']
 export function api(types: string): string {
   const draws = entry(types, 'three/index.d.ts'), record = entry(types, 'index.d.ts'), start = entry(types, 'early.d.ts').filter((p) => p.name === 'early'), one = (name: string) => [...draws, ...record, ...start].find((p) => p.name === name)!

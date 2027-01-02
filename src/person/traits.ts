@@ -14,7 +14,12 @@ export const SIDE_TRAITS = ['brows', 'lids', 'smile'] as const
 export type FaceTrait = (typeof FACE_TRAITS)[number]
 export type HairTrait = (typeof HAIR_TRAITS)[number]
 export type SideTrait = (typeof SIDE_TRAITS)[number]
-export interface Traits { face: Record<FaceTrait, number>; hair: Record<HairTrait, number>; sides: Record<SideTrait, number> }
+export interface Traits {
+  face: Record<FaceTrait, number>
+  /** `draw` is 2 for whoever is made now: every lock has a draw of its own, so that a number moves only what it is about. Without it all locks share one, as in the files before. */
+  hair: Record<HairTrait, number> & { draw?: 2 }
+  sides: Record<SideTrait, number>
+}
 export type TraitsPatch = { [Group in keyof Traits]?: Partial<Traits[Group]> }
 
 export const TRAITS = { face: FACE_TRAITS, hair: HAIR_TRAITS, sides: SIDE_TRAITS } as const
@@ -35,7 +40,7 @@ export function drawTraits(seed: number, part: number): Traits {
   const draw = (group: keyof Traits, name: string) => Math.min(2.4, Math.max(-2.4, createRng(seed, `traits.${group}.${name}`).normal()))
   return {
     face: Object.fromEntries(FACE_TRAITS.map((name) => [name, round(clamp(draw('face', name) * (FACE[name] ?? USUAL), [-MOST, MOST]))])) as Traits['face'],
-    hair: { part: round(part), ...Object.fromEntries(Object.entries(HAIR).map(([name, [middle, spread]]) => [name, round(clamp(middle + spread * draw('hair', name), traitRange('hair', name)))])) } as Traits['hair'],
+    hair: { part: round(part), ...Object.fromEntries(Object.entries(HAIR).map(([name, [middle, spread]]) => [name, round(clamp(middle + spread * draw('hair', name), traitRange('hair', name)))])), draw: 2 } as Traits['hair'],
     sides: Object.fromEntries(SIDE_TRAITS.map((name) => [name, round(clamp(SIDES[name] * draw('sides', name), WHOLE))])) as Traits['sides'],
   }
 }
@@ -43,7 +48,7 @@ export function drawTraits(seed: number, part: number): Traits {
 /** The traits of somebody of version 1: nothing added, and the parting where it is. */
 export function restTraits(part: number): Traits {
   const zero = <Name extends string>(names: readonly Name[]) => Object.fromEntries(names.map((name) => [name, 0])) as Record<Name, number>
-  return { face: zero(FACE_TRAITS), hair: { ...zero(HAIR_TRAITS), part }, sides: zero(SIDE_TRAITS) }
+  return { face: zero(FACE_TRAITS), hair: { ...zero(HAIR_TRAITS), part, draw: 2 }, sides: zero(SIDE_TRAITS) }
 }
 
 export const withTraits = (traits: Traits, { face, hair, sides }: TraitsPatch = {}): Traits => ({ face: { ...traits.face, ...face }, hair: { ...traits.hair, ...hair }, sides: { ...traits.sides, ...sides } })

@@ -40,6 +40,14 @@ White hairs, and the thin top of women, start at an age of each person's own and
 Twelve numbers in `person.traits.hair` vary a cut.
 `hairSpec` turns those the cut can show into places and sizes (`hairTraitsOf` says which), and `grow.ts` adds them to what the seed draws.
 At zero nothing is added, and a file of version 1 grows every hair where it always did: `src/hair/traits.test.ts` compares nine cuts point by point.
+A number that the cut cannot show is at rest here (`shownIn`), and so is one nearer to 0 than half a step of 0.01.
+
+`owned` is hair with any number that is not at rest, and it is drawn with more care at the forehead and the ends.
+Where the parting lies does not count, so a rounded file or another sex never turns it on or off.
+
+`draw: 2` makes owned hair `steady`: every lock takes its chance from a draw of its own (`dealt`).
+With one draw for all, a lock that was left out at some step of a slider dealt all that follow anew, and the hair flickered under the finger.
+Files of version 2 without `draw` keep the one draw and the shape they were saved with, down to the last digit, since a lock that moves would be another person's.
 
 - `part` and `partAngle` move and slant the line of the parting, and the combing goes with it.
 - `volumeTop`, `volumeSides` and `volumeBack` raise or press the hair in one region and leave the other two.
@@ -48,7 +56,7 @@ At zero nothing is added, and a file of version 1 grows every hair where it alwa
 
 The bob used to end in square blocks.
 Its locks were wide, and all of them stopped along one line.
-With traits each wide lock at the edge becomes two slimmer ones of unequal length, those that lie under end before those above, and a lock that the collar would bend aside ends above it.
+With traits each wide lock at the edge becomes two slimmer ones of unequal length, those that lie under end before those above, and a lock that the collar would bend aside hangs on straight until it would touch.
 
 Short hair combed to both sides of a parting left a bare triangle where the line meets the forehead.
 `fronted` lays fine locks there, some of which start beyond the line.

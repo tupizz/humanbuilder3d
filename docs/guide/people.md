@@ -19,6 +19,8 @@ Everybody is an adult, from 18 to 90 years old.
 
 The seed is a whole number, and everything you leave out is drawn from it: face, skin, hair, proportions, clothes, and also sex, age and height.
 The same options with the same seed give the same person every time, within one version of the library.
+A later version may draw somebody else from a seed alone: since each person has numbers of their own for face and hair, `{ seed: 7 }` has another face than before.
+To keep a person, save their [character](../character.md) or their address, which hold what was drawn.
 
 If you leave out the seed as well, `people.add` counts: the first person gets 1, the second 2, and so on.
 A page that adds people in the same order shows the same people after a reload.
@@ -149,6 +151,9 @@ To keep the clothes, a name, the mood and what they do as well, save a [characte
 
 `fromQuery` leaves out what it does not understand, and keeps age, height, fat and muscle inside their ranges.
 It does not check the numbers for the skin and the proportions.
+
+An address from before people had numbers of their own, such as `?s=7`, still gives who it gave then.
+For that person write `fromQuery('s=7')`, because `{ seed: 7 }` is who the seed gives today.
 
 ## The whole record
 

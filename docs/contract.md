@@ -295,9 +295,16 @@ Whoever changes the draw of the face, the moles, the eyes or the hair changes th
 **Version 2** adds the traits: 15 numbers in `person.face`, 12 in `person.hair` and 3 in `person.sides`, kept together as `Person.traits` in the code (`src/person/traits.ts`).
 Each one adds to what the seed draws and redraws nothing, so a person whose traits are all at rest looks the same as in version 1.
 Each comes from a random sequence of its own, `traits.<group>.<name>`, so a new one never shifts another.
+A number that the cut cannot show is kept and draws nothing.
 A file of version 1 has no traits. Its eight face values stay in the file, are still not drawn, and do not turn on by themselves.
 Someone of version 1 becomes version 2 when a trait is set: every other trait starts at rest, so only the one that was set shows.
 In the older addresses `gen=2` says the same; without it the person is of version 1.
+
+**`person.hair.draw`** is an optional field of version 2, and the way to change a draw without a new version: a file without it means what it always meant.
+With 2 every lock has a random sequence of its own, and the mistakes at the ends and the temples that the shared one had are mended.
+Whoever is made now has it, and so has somebody of version 1 from their first trait on.
+A file without it is grown with the shared sequence as on the day it was saved. Nothing adds the field on reading, on writing or when something else is changed.
+In the addresses it is `t.hair.draw=2`.
 
 **The link.** `character=1_...` or `character=2_...` holds the values in the order of `ORDER` in `src/character/link.ts`. A new value goes to the end of that list, whatever it belongs to.
 The older addresses, such as `?s=7&hr.style=bob&mood=smile`, stay readable.

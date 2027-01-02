@@ -582,6 +582,12 @@ interface Character {
 }
 ```
 
+### Version
+
+```ts signature
+type Version = 1 | 2;
+```
+
 ### CharacterOptions
 
 What `createCharacter` takes: a person and what is known about the rest.
@@ -634,7 +640,7 @@ interface CharacterPerson {
 The hair of a character. `bald` is a style here, and nothing but `loss` may be left to the seed. The numbers belong to version 2, which has them all.
 
 ```ts signature
-interface CharacterHair extends Partial<Record<HairTrait, number>> {
+interface CharacterHair extends Partial<Traits['hair']> {
   type: NonNullable<HairOptions['type']>;
   style: NonNullable<HairOptions['style']> | 'bald';
   color: NonNullable<HairOptions['color']>;
@@ -1488,6 +1494,37 @@ interface PersonOptions {
   // one side of the face against the other, -1 to 1: 1 lifts the left side of the person most, 0 is even
   sides?: Partial<Record<SideTrait, number>>;
   hair?: HairOptions;
+}
+```
+
+### FaceTrait
+
+```ts signature
+type FaceTrait = 'width' | 'jaw' | 'cheeks' | 'forehead' | 'noseWidth' | 'noseProfile' | 'eyes' | 'mouth' | 'brows' | 'browArch' | 'eyeSpacing' | 'noseBridge' | 'noseTip' | 'lips' | 'chin';
+```
+
+### HairTrait
+
+```ts signature
+type HairTrait = 'part' | 'partAngle' | 'waveSize' | 'waveRate' | 'volumeTop' | 'volumeSides' | 'volumeBack' | 'fall' | 'layering' | 'taper' | 'tips' | 'clumps';
+```
+
+### SideTrait
+
+```ts signature
+type SideTrait = 'brows' | 'lids' | 'smile';
+```
+
+### Traits
+
+```ts signature
+interface Traits {
+  face: Record<FaceTrait, number>;
+  // `draw` is 2 for whoever is made now: every lock has a draw of its own, so that a number moves only what it is about. Without it all locks share one, as in the files before.
+  hair: Record<HairTrait, number> & {
+      draw?: 2;
+  };
+  sides: Record<SideTrait, number>;
 }
 ```
 

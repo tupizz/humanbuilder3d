@@ -47,9 +47,12 @@ await people.change(ana, { face: { noseTip: 1.2, chin: -0.8 } })
 | `brows`, `browArch` | Higher brows, more arched brows |
 | `mouth`, `lips` | A wider mouth, fuller lips |
 
-The numbers count standard deviations from the face the seed gives, from -2.5 to 2.5, and 0 is that face.
+The numbers count standard deviations, from -2.5 to 2.5.
+The seed draws one for each feature, and you read them in `human.character.person.face`.
+What you write replaces the number of the seed: 0 is a feature with nothing added, and not the one the person came with.
+To get that one back, keep the number before you change it.
 One number leaves the other features where they are.
-The seed draws a value for each, which you read in `human.character.person.face`.
+`brows`, `browArch` and `forehead` share the skin over the eyelid: one alone goes all the way, and all three at their lowest go down a little less than their sum.
 
 `sides` makes the left side of the face differ from the right: `brows` by height, `lids` by how far the eyes open and `smile` by which corner of the mouth goes first.
 It goes from -1 to 1, where plus favors the person's left side and 0 makes both alike.
@@ -120,8 +123,9 @@ These numbers, also in `hair`, vary it without changing the cut:
 await people.change(ana, { hair: { part: -0.6, volumeTop: 0.5 } })
 ```
 
-A number that a cut cannot show is kept for the next cut: a shaved head has no parting, straight hair has no waves, and braids only take the parting.
+A number that a cut cannot show is kept for the next cut and changes nothing in this one: a shaved head has no parting, straight hair has no waves, and braids only take the parting.
 Changing the cut keeps the face and the numbers.
+In a slider, most locks stay where they are from one step to the next. Some change length or come to lie on another side, above all when you move the parting.
 
 `color` takes a name such as `darkbrown`, `blond` or `gray`.
 `gray` is a whole head of gray hair.
