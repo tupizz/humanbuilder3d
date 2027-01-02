@@ -165,6 +165,41 @@ test('hands come down when one of them does not get to where it should rest', ()
   }
 }, 120_000)
 
+/** seconds after which both hands rest, one at the chin and one under that elbow, whichever way their arms hung */
+const THERE = 2.5
+
+/** Who turned round for a ball, in which tick and to where it went, for how long they have stood since, and the hand for the chin: with each of these a hand that hung beside or behind the hips was caught behind the body. */
+test.each([
+  [2, 79, [-0.721, -0.594], 3.089, 'r'],
+  [2, 49, [0.744, -0.395], 3.708, 'r'],
+] as const)('person %i turns in tick %i to a ball at %j, and %f s later the hands find their way to the chin and the elbow: %s', (who, tick, [x, z], stood, side) => {
+  const own = Wait.prototype as unknown as { way(s: 'l' | 'r'): string; begin(): void; anywhere(): void }, { way, begin, anywhere } = own
+  const { kept } = unpack(readFileSync(new URL('./data/fits-1.bin', import.meta.url)))
+  let goes = false
+  own.way = (s) => (!goes ? '' : s === side ? 'face' : 'cross')
+  own.anywhere = () => {}
+  own.begin = function () {
+    begin.call(Object.assign(this, { hanging: true, rest: 'hang' }))
+  }
+  try {
+    const waiting = new Waiting([cast(0)[who]], true, undefined, [kept[who].fit], here), [p] = waiting.people, life = p.life!
+    let turned = false, still = 0, gone = 0
+    for (let i = 0; i < 20 * 60 && (!gone || Math.min(...life['touch']!['put']) < 1); i++) {
+      if (i === tick) waiting.roll(x, z)
+      if (goes) gone++
+      else if (still >= stood * 60) goes = true
+      waiting.step()
+      if (p.frame.state !== 'stand') turned = true
+      still = turned && p.frame.state === 'stand' && !life['attend'].turning ? still + 1 : 0
+    }
+    console.log('there after', (gone / 60).toFixed(2), 's')
+    expect(gone).toBeGreaterThan(60)
+    expect(gone / 60).toBeLessThan(THERE)
+  } finally {
+    Object.assign(own, { way, begin, anywhere })
+  }
+}, 120_000)
+
 test('a fit comes back from the file as it went in', () => {
   // as Node reads a file: a view into memory that others use too
   const mark = markOf(skin), file = pack('v', [{ key: 'a', mark, fit: FIT }]), [back] = unpack(Buffer.concat([Buffer.alloc(4), file]).subarray(4)).kept
